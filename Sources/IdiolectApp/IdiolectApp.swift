@@ -1,0 +1,240 @@
+import AppKit
+import SwiftUI
+
+private enum SelfTestRunner {
+    @MainActor
+    static func run() async -> Int32 {
+        print("[Idiolect --self-test] Starting Swift<->Rust FFI & pipeline checks...")
+        do {
+            let bridge = try RustBridge(dbPath: ":memory:")
+
+            // 1. Code-switching + filler removal + self-repair + app context
+            let t0 = ContinuousClock.now
+            let codeRes = try bridge.polish(
+                rawText: "어... 그 뭐냐 내일 두 시 아니 세 시에 리액트로 풀리퀘스트를 올릴게요",
+                bundleId: "com.microsoft.VSCode",
+                appName: "Visual Studio Code",
+                polishEnabled: true
+            )
+            let ms = Double(t0.duration(to: .now).components.attoseconds) / 1_000_000_000_000_000.0
+            assertOrFail(
+                codeRes.report.cleanedText == "내일 세 시에 React로 PR을 올릴게요",
+                "Expected Code polish output, got: \(codeRes.report.cleanedText)"
+            )
+            assertOrFail(codeRes.polishMs < 10.0, "Expected <10ms polish, got \(codeRes.polishMs)ms")
+            print(String(format: "  PASS [1] Code polish (%.3fms, FFI roundtrip %.3fms): %@", codeRes.polishMs, ms, codeRes.report.cleanedText))
+
+            // 2. Context-aware '뭐' preservation
+            let chatRes = try bridge.polish(
+                rawText: "어... 뭐랄까 내일 점심에 뭐 먹지",
+                bundleId: "com.kakao.KakaoTalkMac",
+                appName: "KakaoTalk",
+                polishEnabled: true
+            )
+            assertOrFail(
+                chatRes.report.cleanedText == "내일 점심에 뭐 먹지?",
+                "Expected interrogative '뭐' & '?' preserved, got: \(chatRes.report.cleanedText)"
+            )
+            print("  PASS [2] Context-aware '뭐' preserved: \(chatRes.report.cleanedText)")
+
+            // 3. Anti-poisoning: phonetic/cross-script edit vs semantic thought change
+            let learnEv = try bridge.analyzeCorrection(
+                injectedText: "수파베이스로 로그인 붙였어",
+                editedText: "Supabase로 로그인 붙였어",
+                bundleId: "com.microsoft.VSCode",
+                appName: "Code"
+            )
+            assertOrFail(learnEv.decision == .autoApplied, "Expected AutoApplied for Supabase")
+
+            let poisonEv = try bridge.analyzeCorrection(
+                injectedText: "오늘 점심에 파스타 먹을래",
+                editedText: "오늘 점심에 삼겹살 먹을래",
+                bundleId: "com.kakao.KakaoTalkMac",
+                appName: "KakaoTalk"
+            )
+            assertOrFail(poisonEv.decision == .rejectedThoughtChange, "Expected RejectedThoughtChange for 파스타->삼겹살")
+
+            let queryEv = try bridge.analyzeCorrection(
+                injectedText: "코리로 실행해",
+                editedText: "query로 실행해",
+                bundleId: "com.microsoft.VSCode",
+                appName: "Code"
+            )
+            assertOrFail(queryEv.decision == .autoApplied, "Expected AutoApplied for 코리->query")
+
+            let truncEv = try bridge.analyzeCorrection(
+                injectedText: "리트 만들어",
+                editedText: "리 만들어",
+                bundleId: "com.microsoft.VSCode",
+                appName: "Code"
+            )
+            assertOrFail(truncEv.decision == .noOp, "Expected NoOp for 1-char truncation 리트->리")
+            print("  PASS [3] Anti-poisoning & mid-typing truncation guard verified")
+
+            // 4. PCM long-silence compaction over FFI
+            var pcm = [Float]()
+            for i in 0..<6400 { pcm.append(sinf(Float(i) * 0.1) * 0.25) }
+            pcm.append(contentsOf: repeatElement(0.0, count: 16000))
+            for i in 0..<6400 { pcm.append(sinf(Float(i) * 0.1) * 0.25) }
+            let (compacted, pcmSummary) = try bridge.analyzeAndCompactPCM(samples: pcm, sampleRate: 16000, updateCadence: true)
+            assertOrFail(compacted.count < pcm.count, "Expected PCM silence compaction")
+            assertOrFail(pcmSummary.compactedSilences == 1, "Expected 1 compacted silence")
+            print("  PASS [4] PCM silence compaction (\(pcm.count) -> \(compacted.count) samples, pauses: \(pcmSummary.pauseSegments))")
+
+            // 5. Refinement timeout fallback safety
+            final class SlowMockEngine: RefinementEngine, @unchecked Sendable {
+                let displayName = "SlowMock"
+                let isLocalOnly = true
+                func refine(rawText _: String, baselineCleaned _: String, profile _: AppProfile) async throws -> String {
+                    try await Task.sleep(for: .milliseconds(900))
+                    return "너무 늦은 응답"
+                }
+            }
+            let profile = try bridge.classifyApp(bundleId: "com.apple.Notes", appName: "Notes")
+            let fallbackRes = await RefinementRunner.refineWithFallback(
+                engine: SlowMockEngine(),
+                rawText: "메모",
+                baselineCleaned: "빠른 기본 정제 결과.",
+                profile: profile,
+                timeoutMs: 120,
+                bridge: bridge
+            )
+            assertOrFail(fallbackRes.usedFallback, "Expected timeout fallback to activate")
+            assertOrFail(fallbackRes.text == "빠른 기본 정제 결과.", "Expected baseline fallback text")
+            print("  PASS [5] Refinement timeout fallback in \(fallbackRes.elapsedMs)ms: \(fallbackRes.fallbackReason ?? "")")
+
+            // 6. Over-rewriting guardrail check
+            let guardCheck = try bridge.validateLlmPolish(
+                baselineCleaned: "내일 세 시에 회의",
+                llmCandidate: "안녕하세요, 내일 오후 3시에 주간 회의 일정을 전달드리고자 연락드립니다."
+            )
+            assertOrFail(!guardCheck.accepted, "Expected over-rewriting LLM output to be blocked")
+            print("  PASS [6] LLM over-rewriting guardrail blocked expansion")
+
+            // 7. PasteboardSnapshot unit check (custom pasteboard so system clipboard stays untouched)
+            let customPB = NSPasteboard.withUniqueName()
+            let item = NSPasteboardItem()
+            item.setString("user-clipboard-value", forType: .string)
+            customPB.writeObjects([item])
+            let snap = PasteboardSnapshot.capture(from: customPB)
+            customPB.clearContents()
+            customPB.setString("transient-dictation", forType: .string)
+            snap.restore(to: customPB)
+            assertOrFail(customPB.string(forType: .string) == "user-clipboard-value", "Expected pasteboard snapshot restore")
+            customPB.releaseGlobally()
+            print("  PASS [7] Multi-UTI Pasteboard snapshot & restore verified")
+
+            // 8. PostEditWatcher diff-based range inference & trailing continuation trimming
+            let inferredRange = PostEditWatcher.inferInsertedRangeFromDiff(
+                preValue: "메모: 오늘 ",
+                postValue: "메모: 오늘 수파베이스로 배포함",
+                insertedText: "수파베이스로 배포함"
+            )
+            assertOrFail(inferredRange != nil, "Expected diff range inference when AXSelectedTextRange is nil")
+            let extractedWithContinuation = PostEditWatcher.extractEditedSpan(
+                currentValue: "메모: 오늘 Supabase로 배포함 그리고 내일 회의하자",
+                prefixContext: "메모: 오늘 ",
+                suffixContext: "",
+                injectedText: "수파베이스로 배포함"
+            )
+            assertOrFail(
+                extractedWithContinuation == "Supabase로 배포함",
+                "Expected trailing continuation trimmed, got: \(extractedWithContinuation ?? "nil")"
+            )
+            print("  PASS [8] PostEditWatcher nil-range diff & continuation trimming verified")
+
+            print("[Idiolect --self-test] ALL 8 CHECKS PASSED")
+            return 0
+        } catch {
+            fputs("[Idiolect --self-test] FAILED: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+
+    private static func assertOrFail(_ condition: Bool, _ message: String) {
+        if !condition {
+            fputs("ASSERTION FAILED: \(message)\n", stderr)
+            exit(1)
+        }
+    }
+}
+
+@MainActor
+final class IdiolectAppDelegate: NSObject, NSApplicationDelegate {
+    var coordinator: DictationCoordinator?
+
+    func applicationDidFinishLaunching(_: Notification) {
+        guard let coordinator else { return }
+        if coordinator.shouldAutoPresentOnboarding {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                AppWindowManager.shared.showOnboarding(coordinator: coordinator)
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag, let coordinator {
+            if coordinator.shouldAutoPresentOnboarding {
+                AppWindowManager.shared.showOnboarding(coordinator: coordinator)
+            } else {
+                AppWindowManager.shared.showStudio(coordinator: coordinator)
+            }
+        }
+        return true
+    }
+
+    func applicationWillTerminate(_: Notification) {
+        coordinator?.audioCapture.cancelCapture()
+        coordinator?.idiolectMLXSpeech.shutdown()
+    }
+}
+
+@main
+struct IdiolectApp: App {
+    @NSApplicationDelegateAdaptor(IdiolectAppDelegate.self) private var appDelegate
+    @State private var coordinator: DictationCoordinator?
+
+    init() {
+        if CommandLine.arguments.contains("--self-test") {
+            var finished = false
+            var exitCode: Int32 = 1
+            Task { @MainActor in
+                exitCode = await SelfTestRunner.run()
+                finished = true
+            }
+            while !finished {
+                RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.01))
+            }
+            exit(exitCode)
+        }
+
+        if let bridge = try? RustBridge() {
+            let coord = DictationCoordinator(bridge: bridge)
+            _coordinator = State(initialValue: coord)
+            appDelegate.coordinator = coord
+        }
+    }
+
+    var body: some Scene {
+        MenuBarExtra {
+            if let coordinator {
+                MenuBarPopoverView(coordinator: coordinator)
+            } else {
+                Text("Idiolect 코어 초기화 실패")
+                    .padding()
+            }
+        } label: {
+            Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
+        }
+        .menuBarExtraStyle(.window)
+    }
+
+    private var isMenuBarActive: Bool {
+        guard let coordinator else { return false }
+        switch coordinator.phase {
+        case .recording, .refining, .injecting: return true
+        default: return false
+        }
+    }
+}

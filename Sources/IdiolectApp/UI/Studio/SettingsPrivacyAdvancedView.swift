@@ -1,0 +1,183 @@
+import SwiftUI
+
+struct SettingsPrivacyAdvancedView: View {
+    @Bindable var coordinator: DictationCoordinator
+    var onOpenOnboarding: () -> Void = {}
+
+    @State private var exportedPathMessage: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                IdiolectSectionHeader(
+                    "기록 · 고급",
+                    subtitle: "로컬 데이터 보관, 내보내기, 그리고 외부 호환 API 연결을 관리합니다."
+                )
+
+                // Card 1: Local Utterance History (Opt-in)
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(isOn: Binding(
+                        get: { coordinator.snapshot.historyOptIn },
+                        set: { coordinator.setHistoryOptIn($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("로컬 발화 기록 저장")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            Text("꺼두면 발화 원문은 입력 즉시 폐기됩니다. 켜도 외부로 전송되지 않고 기기 내 0600 SQLite에만 저장됩니다.")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(IdiolectTheme.textMuted)
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        Text("저장된 발화 \(coordinator.snapshot.utterances.count)건")
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(IdiolectTheme.textSecondary)
+
+                        Spacer()
+
+                        IdiolectSecondaryButton(
+                            title: "JSONL 내보내기",
+                            systemImage: "square.and.arrow.up",
+                            isDisabled: coordinator.snapshot.utterances.isEmpty
+                        ) {
+                            if let url = coordinator.exportUtterancesJSONL() {
+                                exportedPathMessage = url.lastPathComponent
+                            }
+                        }
+
+                        IdiolectGhostButton(title: "기록 비우기") {
+                            coordinator.clearHistory()
+                            exportedPathMessage = nil
+                        }
+                    }
+
+                    if let exportedPathMessage {
+                        Text("바탕화면에 저장됨: \(exportedPathMessage)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                    }
+                }
+                .obsidianCard(padding: 18)
+
+                // Card 2: Personalization Data & App Utilities
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("개인화 데이터 · 앱 도구")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+
+                    utilityRow(
+                        title: "학습 이벤트 로그",
+                        detail: "수정 감지 및 오염 차단 이력 \(coordinator.snapshot.learningEvents.count)건 보관 중",
+                        buttonTitle: "학습 로그 비우기",
+                        isDisabled: coordinator.snapshot.learningEvents.isEmpty,
+                        action: { coordinator.clearLearningEvents() }
+                    )
+
+                    utilityRow(
+                        title: "초기 설정 가이드",
+                        detail: "권한 안내 및 단축키 온보딩 화면을 다시 확인합니다.",
+                        buttonTitle: "다시 열기",
+                        action: onOpenOnboarding
+                    )
+
+                    utilityRow(
+                        title: "앱 번들 위치",
+                        detail: "macOS 손쉬운 사용 목록에 추가할 앱 번들을 Finder에서 바로 엽니다.",
+                        buttonTitle: "Finder에서 보기",
+                        action: { coordinator.revealAppInFinder() }
+                    )
+                }
+                .obsidianCard(padding: 18)
+
+                // Card 3: External OpenAI-Compatible APIs
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("외부 OpenAI 호환 API (선택 사항)")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textPrimary)
+                        Text("사내/원격 음성 인식 또는 Chat Completions 호환 서버를 직접 연결할 때 사용합니다.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.textMuted)
+                    }
+
+                    Divider().overlay(IdiolectTheme.borderHairline)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("외부 STT (Audio Transcriptions)")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            Spacer()
+                            IdiolectSecondaryButton(
+                                title: coordinator.speechEngineKind == .openAICompatible ? "사용 중" : "활성화"
+                            ) {
+                                coordinator.speechEngineKind = .openAICompatible
+                            }
+                        }
+                        IdiolectTextField(placeholder: "STT Endpoint URL", text: $coordinator.openAISTTConfig.baseURL)
+                        HStack(spacing: 8) {
+                            IdiolectTextField(placeholder: "Model", text: $coordinator.openAISTTConfig.model)
+                            IdiolectTextField(placeholder: "API Key", text: $coordinator.openAISTTConfig.apiKey)
+                        }
+                    }
+
+                    Divider().overlay(IdiolectTheme.borderHairline)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("외부 문장 정제 (Chat Completions)")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            Spacer()
+                            IdiolectSecondaryButton(
+                                title: coordinator.refinementEngineKind == .openAICompatible ? "사용 중" : "활성화"
+                            ) {
+                                coordinator.refinementEngineKind = .openAICompatible
+                            }
+                        }
+                        IdiolectTextField(placeholder: "Chat Completions URL", text: $coordinator.openAIRefineConfig.baseURL)
+                        HStack(spacing: 8) {
+                            IdiolectTextField(placeholder: "Model", text: $coordinator.openAIRefineConfig.model)
+                            IdiolectTextField(placeholder: "API Key", text: $coordinator.openAIRefineConfig.apiKey)
+                        }
+                    }
+                }
+                .obsidianCard(padding: 18)
+            }
+            .padding(32)
+        }
+    }
+
+    private func utilityRow(
+        title: String,
+        detail: String,
+        buttonTitle: String,
+        isDisabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(IdiolectTheme.textPrimary)
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(IdiolectTheme.textMuted)
+            }
+            Spacer()
+            IdiolectSecondaryButton(title: buttonTitle, isDisabled: isDisabled, action: action)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: IdiolectTheme.cornerRadiusControl, style: .continuous)
+                .fill(IdiolectTheme.surfaceInput)
+                .overlay(
+                    RoundedRectangle(cornerRadius: IdiolectTheme.cornerRadiusControl, style: .continuous)
+                        .strokeBorder(IdiolectTheme.borderHairline, lineWidth: 1)
+                )
+        )
+    }
+}

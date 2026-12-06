@@ -1,0 +1,67 @@
+#ifndef IDIOLECT_CORE_H
+#define IDIOLECT_CORE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct IdiolectHandle IdiolectHandle;
+typedef struct AecProcessor AecProcessor;
+
+/// Creates an Idiolect core instance backed by the SQLite database at `db_path_utf8`.
+/// Pass NULL or ":memory:" for an in-memory database.
+IdiolectHandle* idiolect_create(const char* db_path_utf8);
+
+/// Destroys an Idiolect core instance created by `idiolect_create`.
+void idiolect_destroy(IdiolectHandle* handle);
+
+/// Executes a JSON command on the core engine and returns a newly allocated UTF-8 JSON response.
+/// The caller must release the returned string using `idiolect_free_str`.
+char* idiolect_invoke_json(IdiolectHandle* handle, const char* request_json_utf8);
+
+/// Analyzes 16kHz mono float32 PCM samples, trims excessive internal silences for batch STT,
+/// optionally updates cadence EWMA statistics, and writes compacted PCM to `out_samples`
+/// (which must hold at least `sample_count` floats).
+/// Returns the compacted sample count written to `out_samples`, and fills `out_meta_json`
+/// with a newly allocated JSON summary (caller frees with `idiolect_free_str`).
+size_t idiolect_analyze_pcm(
+    IdiolectHandle* handle,
+    const float* samples,
+    size_t sample_count,
+    int32_t sample_rate,
+    int32_t update_cadence,
+    float* out_samples,
+    char** out_meta_json
+);
+
+/// Frees a string returned by `idiolect_invoke_json` or `idiolect_analyze_pcm`.
+void idiolect_free_str(char* ptr);
+
+/// Creates a stateful 16kHz real-time PBFDAF acoustic echo canceller instance.
+AecProcessor* idiolect_aec_create(void);
+
+/// Resets internal delay lines and adaptive weights of an `AecProcessor`.
+void idiolect_aec_reset(AecProcessor* aec);
+
+/// Processes `len` 16kHz mono float32 microphone samples against `len` speaker reference samples
+/// (or NULL for silent reference) and writes up to `out_cap` cleaned samples to `out_ptr`.
+size_t idiolect_aec_process(
+    AecProcessor* aec,
+    const float* mic_ptr,
+    const float* ref_ptr,
+    size_t len,
+    float* out_ptr,
+    size_t out_cap
+);
+
+/// Destroys an `AecProcessor` created by `idiolect_aec_create`.
+void idiolect_aec_free(AecProcessor* aec);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* IDIOLECT_CORE_H */

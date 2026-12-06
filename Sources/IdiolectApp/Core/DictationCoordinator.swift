@@ -1,0 +1,1520 @@
+import AppKit
+@preconcurrency import AVFoundation
+import Foundation
+import OSLog
+import SwiftUI
+
+private let dictationLogger = Logger(subsystem: "com.leejongmin.idiolect", category: "dictation")
+
+private final class PendingAudioQueue: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffers: [AVAudioPCMBuffer] = []
+    private var readyEngine: SpeechEngine?
+
+    func enqueueOrForward(_ buffer: AVAudioPCMBuffer) {
+        let engine: SpeechEngine? = lock.withLock {
+            if let readyEngine {
+                return readyEngine
+            }
+            if buffers.count < 80 {
+                buffers.append(buffer)
+            }
+            return nil
+        }
+        engine?.appendAudioBuffer(buffer)
+    }
+
+    func markEngineReady(_ engine: SpeechEngine) {
+        let queued: [AVAudioPCMBuffer] = lock.withLock {
+            readyEngine = engine
+            let q = buffers
+            buffers.removeAll()
+            return q
+        }
+        for buf in queued {
+            engine.appendAudioBuffer(buf)
+        }
+    }
+
+    func clear() {
+        lock.withLock {
+            readyEngine = nil
+            buffers.removeAll()
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class DictationCoordinator {
+    let bridge: RustBridge
+    let modelCatalog = LightweightModelCatalog()
+
+    // Core services (lazily armed when monitoring starts)
+    let hotkeyManager = HotkeyManager()
+    let audioCapture = AudioCaptureService()
+    let appleSpeech = AppleSpeechEngine()
+    let idiolectMLXSpeech = IdiolectMLXSpeechEngine()
+    let textInjector = TextInjector()
+    let postEditWatcher = PostEditWatcher()
+
+    private let compactSpeech: CompactLocalSpeechEngine
+    private let openAISpeech: OpenAICompatibleSpeechEngine
+    private let corePolishEngine = IdiolectCorePolishEngine()
+    private let offRefinementEngine = OffRefinementEngine()
+    private let microLlamaEngine: LlamaCppMicroEngine
+    private let openAIRefineEngine: OpenAICompatibleRefinementEngine
+
+    private var hudController: FloatingHUDWindowController?
+
+    // UI-bound state
+    var phase: DictationPhase = .idle
+    var committedTranscript: String = ""
+    var volatileTranscript: String = ""
+    var audioLevels: [Float] = Array(repeating: 0.12, count: 7)
+    var activeAnchor: OriginTargetAnchor?
+    var activeCategory: AppCategory = .general
+    var activeEngineSupportsStreaming: Bool = true
+
+    var snapshot: CoreSnapshot
+    var lastDictation: LastDictationSummary?
+    var statusBanner: String?
+
+    // Onboarding & Permissions
+    var accessibilityTrusted: Bool = false
+    var inputMonitoringGranted: Bool = false
+    var microphoneGranted: Bool = false
+    var speechGranted: Bool = false
+    var eventTapActive: Bool = false
+    var hotkeyTransportLabel: String = "초기화 중"
+    var lastHotkeyTriggerAt: Date? = nil
+
+    var hasCompletedOnboarding: Bool {
+        didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: "idiolect.onboarding_done") }
+    }
+
+    var shouldAutoPresentOnboarding: Bool {
+        !hasCompletedOnboarding || !accessibilityTrusted || !microphoneGranted || !speechGranted
+    }
+
+    // Persisted Preferences
+    var hotkeyBinding: HotkeyBinding {
+        didSet {
+            saveJSON(hotkeyBinding, key: "idiolect.hotkey_binding")
+            hotkeyManager.binding = hotkeyBinding
+        }
+    }
+
+    // Personalization visualization metrics
+    var learnedTermCount: Int {
+        let userTerms = snapshot.lexicon.filter { $0.source != .builtinSeed }.count
+        return userTerms + snapshot.customFillers.count
+    }
+
+    var vocabularyProgress: Double {
+        min(1.0, Double(learnedTermCount) / 15.0)
+    }
+
+    var cadenceProgress: Double {
+        min(1.0, Double(snapshot.cadence.sampleCount) / 20.0)
+    }
+
+    var contextProgress: Double {
+        let configured = snapshot.profiles.filter { !$0.priorityTerms.isEmpty }.count
+        return min(1.0, Double(configured) / 4.0)
+    }
+
+    var personalizationScore: Double {
+        min(1.0, (vocabularyProgress * 0.45) + (cadenceProgress * 0.35) + (contextProgress * 0.20))
+    }
+
+    var mlxRuntimeStatus = IdiolectMLXRuntimeStatus(
+        runtimeInstalled: false,
+        modelInstalled: false,
+        daemonRunning: false,
+        modelLoaded: false,
+        modelName: "idiolect-asr-0.6b-koen-8bit",
+        modelSizeLabel: "확인 중",
+        lastLatencyMs: 0,
+        personalSampleCount: 0,
+        personalPendingCount: 0,
+        personalLoraActive: false,
+        isTrainingPersonal: false,
+        personalTrainStep: 0,
+        personalTrainTotalSteps: 0,
+        personalTrainLoss: 0,
+        lastPersonalTrainAt: ""
+    )
+    var isWarmingUpMLX: Bool = false
+    var mlxLastError: String? = nil
+
+    // Short-lived (15s max) in-memory PCM buffer for silent Personal LoRA feature extraction on user edit.
+    private var transientLastPCM: [Float] = []
+    private var transientLastVocab: [String] = []
+    private var transientPCMClearTask: Task<Void, Never>?
+
+    var idiolectMLXConfig: IdiolectMLXConfig {
+        didSet {
+            saveJSON(idiolectMLXConfig, key: "idiolect.mlx_config")
+            idiolectMLXSpeech.updateConfig(idiolectMLXConfig)
+        }
+    }
+
+    /// Scoped Recognition Vocabulary (Common + Per-App) fed to Apple Speech & Idiolect-ASR Top-5 phonetic router.
+    var recognitionVocab: [RecognitionVocabEntry] {
+        didSet {
+            saveJSON(recognitionVocab, key: "idiolect.recognition_vocab")
+        }
+    }
+
+    /// Unread indicators for auto-added recognition vocab and replacement lexicon items (cleared when viewed).
+    var unseenVocabIds: Set<UUID> = [] {
+        didSet {
+            saveJSON(Array(unseenVocabIds), key: "idiolect.unseen_vocab_ids")
+        }
+    }
+    var unseenLexiconIds: Set<Int64> = [] {
+        didSet {
+            saveJSON(Array(unseenLexiconIds), key: "idiolect.unseen_lexicon_ids")
+        }
+    }
+
+    var hasAnyUnseenPersonalization: Bool {
+        !unseenVocabIds.isEmpty || !unseenLexiconIds.isEmpty
+    }
+
+    func hasUnseenVocab(scopeKey: String) -> Bool {
+        recognitionVocab.contains { $0.scopeKey == scopeKey && unseenVocabIds.contains($0.id) }
+    }
+
+    func hasUnseenLexicon(scopeKey: String) -> Bool {
+        snapshot.lexicon.contains { entry in
+            let matches = (scopeKey == RecognitionVocabEntry.globalScopeKey)
+                ? (entry.appScope == nil)
+                : (entry.appScope == scopeKey)
+            return matches && unseenLexiconIds.contains(entry.id)
+        }
+    }
+
+    func hasUnseenPersonalization(scopeKey: String) -> Bool {
+        hasUnseenVocab(scopeKey: scopeKey) || hasUnseenLexicon(scopeKey: scopeKey)
+    }
+
+    func consumeUnseenVocab(scopeKey: String) -> Set<UUID> {
+        let matched = Set(
+            recognitionVocab
+                .filter { $0.scopeKey == scopeKey && unseenVocabIds.contains($0.id) }
+                .map(\.id)
+        )
+        if !matched.isEmpty {
+            unseenVocabIds.subtract(matched)
+        }
+        return matched
+    }
+
+    func consumeUnseenLexicon(scopeKey: String) -> Set<Int64> {
+        let matched = Set(
+            snapshot.lexicon
+                .filter { entry in
+                    let matches = (scopeKey == RecognitionVocabEntry.globalScopeKey)
+                        ? (entry.appScope == nil)
+                        : (entry.appScope == scopeKey)
+                    return matches && unseenLexiconIds.contains(entry.id)
+                }
+                .map(\.id)
+        )
+        if !matched.isEmpty {
+            unseenLexiconIds.subtract(matched)
+        }
+        return matched
+    }
+
+    private struct VocabFrequencyStat: Codable {
+        var displayForm: String
+        var totalCount: Int
+        var appCounts: [String: Int]
+        var lastSeenAt: Date
+    }
+
+    @ObservationIgnored
+    private var vocabFrequency: [String: VocabFrequencyStat] = [:]
+
+    @ObservationIgnored
+    private var appUtteranceTotals: [String: Int] = [:]
+
+    var speechEngineKind: SpeechEngineKind {
+        didSet {
+            UserDefaults.standard.set(speechEngineKind.rawValue, forKey: "idiolect.speech_engine")
+            if speechEngineKind == .idiolectMLX {
+                Task { [weak self] in
+                    await self?.warmupMLXRuntime()
+                }
+            } else {
+                Task { [weak self] in
+                    await self?.sleepMLXRuntime()
+                }
+            }
+        }
+    }
+
+    var refinementEngineKind: RefinementEngineKind {
+        didSet { UserDefaults.standard.set(refinementEngineKind.rawValue, forKey: "idiolect.refine_engine") }
+    }
+
+    var refinementTimeoutMs: Int {
+        didSet { UserDefaults.standard.set(refinementTimeoutMs, forKey: "idiolect.refine_timeout_ms") }
+    }
+
+    var modifierGraceMs: Int {
+        didSet {
+            UserDefaults.standard.set(modifierGraceMs, forKey: "idiolect.modifier_grace_ms")
+            hotkeyManager.modifierGracePeriodMs = Double(modifierGraceMs) / 1000.0
+        }
+    }
+
+    var clipboardRestoreDelayMs: Int {
+        didSet {
+            UserDefaults.standard.set(clipboardRestoreDelayMs, forKey: "idiolect.clipboard_restore_ms")
+            textInjector.clipboardRestoreDelayMs = clipboardRestoreDelayMs
+        }
+    }
+
+    var hudPlacement: HudPlacement {
+        didSet {
+            UserDefaults.standard.set(hudPlacement.rawValue, forKey: "idiolect.hud_placement")
+            hudController?.repositionIfVisible()
+        }
+    }
+
+    var systemEchoCancellationEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(systemEchoCancellationEnabled, forKey: "idiolect.system_aec_enabled")
+            audioCapture.setSpeakerAecEnabled(systemEchoCancellationEnabled)
+        }
+    }
+
+    var compactCLIConfig: CompactLocalCLIConfig {
+        didSet {
+            saveJSON(compactCLIConfig, key: "idiolect.compact_cli")
+            compactSpeech.updateConfig(compactCLIConfig)
+        }
+    }
+
+    var openAISTTConfig: OpenAISTTConfig {
+        didSet {
+            saveJSON(openAISTTConfig, key: "idiolect.openai_stt")
+            openAISpeech.updateConfig(openAISTTConfig)
+        }
+    }
+
+    var microLLMConfig: MicroLLMConfig {
+        didSet {
+            saveJSON(microLLMConfig, key: "idiolect.micro_llm")
+            microLlamaEngine.updateConfig(microLLMConfig)
+        }
+    }
+
+    var openAIRefineConfig: OpenAIRefineConfig {
+        didSet {
+            saveJSON(openAIRefineConfig, key: "idiolect.openai_refine")
+            openAIRefineEngine.updateConfig(openAIRefineConfig)
+        }
+    }
+
+    private var activeSpeechEngine: SpeechEngine {
+        switch speechEngineKind {
+        case .appleOnDevice: return appleSpeech
+        case .idiolectMLX: return idiolectMLXSpeech
+        case .compactLocalCLI: return compactSpeech
+        case .openAICompatible: return openAISpeech
+        }
+    }
+
+    private var activeRefinementEngine: RefinementEngine {
+        switch refinementEngineKind {
+        case .corePolish: return corePolishEngine
+        case .off: return offRefinementEngine
+        case .microLlamaCpp: return microLlamaEngine
+        case .openAICompatible: return openAIRefineEngine
+        }
+    }
+
+    private var sessionStartClock: ContinuousClock.Instant?
+    private var dismissHudTask: Task<Void, Never>?
+    private var startSessionTask: Task<Void, Never>?
+    private var audioStartTask: Task<Void, Never>?
+    private var activeSessionId: UUID?
+    private var pendingStartError: String?
+    private var audioPrerollQueue: PendingAudioQueue?
+
+    init(bridge: RustBridge, isHeadlessTest: Bool = false) {
+        self.bridge = bridge
+
+        let savedBinding: HotkeyBinding = Self.loadJSON(key: "idiolect.hotkey_binding") ?? .defaultRightOption
+        let savedSpeech = UserDefaults.standard.string(forKey: "idiolect.speech_engine")
+            .flatMap(SpeechEngineKind.init(rawValue:)) ?? .appleOnDevice
+        let savedRefine = UserDefaults.standard.string(forKey: "idiolect.refine_engine")
+            .flatMap(RefinementEngineKind.init(rawValue:)) ?? .corePolish
+        let savedTimeout = UserDefaults.standard.object(forKey: "idiolect.refine_timeout_ms") as? Int ?? 400
+        let savedGraceMs = UserDefaults.standard.object(forKey: "idiolect.modifier_grace_ms") as? Int ?? 75
+        let savedClipboardDelayMs = UserDefaults.standard.object(forKey: "idiolect.clipboard_restore_ms") as? Int ?? 450
+        let savedHudPlacement = UserDefaults.standard.string(forKey: "idiolect.hud_placement")
+            .flatMap(HudPlacement.init(rawValue:)) ?? .notch
+        let savedAecEnabled = UserDefaults.standard.object(forKey: "idiolect.system_aec_enabled") as? Bool ?? true
+
+        let mlxCfg: IdiolectMLXConfig = Self.loadJSON(key: "idiolect.mlx_config") ?? .defaultConfig
+        let savedRecVocab: [RecognitionVocabEntry] = {
+            if let existing: [RecognitionVocabEntry] = Self.loadJSON(key: "idiolect.recognition_vocab") {
+                return existing
+            }
+            // Smooth migration from earlier flat frequent_vocab list
+            let legacy: [String] = Self.loadJSON(key: "idiolect.frequent_vocab") ?? []
+            return legacy.map { RecognitionVocabEntry(term: $0) }
+        }()
+        let cliCfg: CompactLocalCLIConfig = Self.loadJSON(key: "idiolect.compact_cli") ?? .defaultConfig
+        let oaiSttCfg: OpenAISTTConfig = Self.loadJSON(key: "idiolect.openai_stt") ?? .defaultConfig
+        let llmCfg: MicroLLMConfig = Self.loadJSON(key: "idiolect.micro_llm") ?? .defaultConfig
+        let oaiRefCfg: OpenAIRefineConfig = Self.loadJSON(key: "idiolect.openai_refine") ?? .defaultConfig
+
+        self.hotkeyBinding = savedBinding
+        self.speechEngineKind = savedSpeech
+        self.refinementEngineKind = savedRefine
+        self.refinementTimeoutMs = savedTimeout
+        self.modifierGraceMs = savedGraceMs
+        self.clipboardRestoreDelayMs = savedClipboardDelayMs
+        self.hudPlacement = savedHudPlacement
+        self.systemEchoCancellationEnabled = savedAecEnabled
+        self.hotkeyManager.modifierGracePeriodMs = Double(savedGraceMs) / 1000.0
+        self.textInjector.clipboardRestoreDelayMs = savedClipboardDelayMs
+        self.audioCapture.setSpeakerAecEnabled(savedAecEnabled)
+        self.idiolectMLXConfig = mlxCfg
+        self.idiolectMLXSpeech.updateConfig(mlxCfg)
+        self.recognitionVocab = savedRecVocab
+        self.unseenVocabIds = Set(Self.loadJSON(key: "idiolect.unseen_vocab_ids") ?? [UUID]())
+        self.unseenLexiconIds = Set(Self.loadJSON(key: "idiolect.unseen_lexicon_ids") ?? [Int64]())
+        self.vocabFrequency = Self.loadJSON(key: "idiolect.vocab_frequency") ?? [:]
+        self.appUtteranceTotals = Self.loadJSON(key: "idiolect.app_utterance_totals") ?? [:]
+        self.compactCLIConfig = cliCfg
+        self.openAISTTConfig = oaiSttCfg
+        self.microLLMConfig = llmCfg
+        self.openAIRefineConfig = oaiRefCfg
+        self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "idiolect.onboarding_done")
+
+        self.compactSpeech = CompactLocalSpeechEngine(config: cliCfg)
+        self.openAISpeech = OpenAICompatibleSpeechEngine(config: oaiSttCfg)
+        self.microLlamaEngine = LlamaCppMicroEngine(config: llmCfg)
+        self.openAIRefineEngine = OpenAICompatibleRefinementEngine(config: oaiRefCfg)
+
+        self.snapshot = (try? bridge.snapshot()) ?? CoreSnapshot(
+            lexicon: [],
+            customFillers: [],
+            profiles: [],
+            appOverrides: [],
+            learningEvents: [],
+            cadence: .initial,
+            historyOptIn: false,
+            utterances: []
+        )
+
+        if !isHeadlessTest {
+            let hud = FloatingHUDWindowController(coordinator: self)
+            self.hudController = hud
+            hud.prewarm()
+            wireHotkeyCallbacks()
+            refreshPermissions()
+            _ = startHotkeyMonitoring()
+        }
+    }
+
+    func refreshSnapshot() {
+        if let snap = try? bridge.snapshot() {
+            self.snapshot = snap
+        }
+    }
+
+    func refreshPermissions() {
+        accessibilityTrusted = hotkeyManager.refreshAccessibilityStatus()
+        inputMonitoringGranted = hotkeyManager.isInputMonitoringGranted
+        eventTapActive = hotkeyManager.isGlobalHotkeyReady
+        hotkeyTransportLabel = hotkeyManager.activeTransportLabel
+        lastHotkeyTriggerAt = hotkeyManager.lastObservedTriggerAt
+        if Bundle.main.bundleIdentifier != nil {
+            microphoneGranted = audioCapture.hasMicrophonePermission()
+            speechGranted = appleSpeech.hasSpeechPermission()
+        }
+    }
+
+    func requestAllPermissions() async {
+        if !hotkeyManager.refreshAccessibilityStatus() {
+            hotkeyManager.requestAccessibilityPrompt()
+        }
+        if Bundle.main.bundleIdentifier != nil {
+            if !audioCapture.hasMicrophonePermission() {
+                _ = await audioCapture.requestMicrophonePermission()
+            }
+            if !appleSpeech.hasSpeechPermission() {
+                _ = await appleSpeech.requestSpeechPermission()
+            }
+        }
+        refreshPermissions()
+        _ = startHotkeyMonitoring()
+    }
+
+    func openAccessibilitySettings() {
+        hotkeyManager.requestAccessibilityPrompt()
+        let modernURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")
+        let legacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        if let modernURL, NSWorkspace.shared.open(modernURL) {
+            return
+        }
+        if let legacyURL {
+            NSWorkspace.shared.open(legacyURL)
+        }
+    }
+
+    func openMicrophoneSettings() {
+        let modernURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone")
+        let legacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        if let modernURL, NSWorkspace.shared.open(modernURL) { return }
+        if let legacyURL { NSWorkspace.shared.open(legacyURL) }
+    }
+
+    func openSpeechRecognitionSettings() {
+        let modernURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_SpeechRecognition")
+        let legacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition")
+        if let modernURL, NSWorkspace.shared.open(modernURL) { return }
+        if let legacyURL { NSWorkspace.shared.open(legacyURL) }
+    }
+
+    func openInputMonitoringSettings() {
+        let modernURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent")
+        let legacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+        if let modernURL, NSWorkspace.shared.open(modernURL) { return }
+        if let legacyURL { NSWorkspace.shared.open(legacyURL) }
+    }
+
+    func openSystemAudioSettings() {
+        let modernURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AudioCapture")
+        let legacyURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")
+        if let modernURL, NSWorkspace.shared.open(modernURL) { return }
+        if let legacyURL { NSWorkspace.shared.open(legacyURL) }
+    }
+
+    func openModelsFolder() {
+        let dir = LightweightModelCatalog.modelsDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+
+    func installedModelsTotalBytes() -> Int64 {
+        let fm = FileManager.default
+        let dir = LightweightModelCatalog.modelsDirectory
+        guard let urls = try? fm.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for url in urls {
+            if let size = (try? url.resourceValues(forKeys: [URLResourceKey.fileSizeKey]))?.fileSize {
+                total += Int64(size)
+            }
+        }
+        return total
+    }
+
+    func revealAppInFinder() {
+        let bundleURL = Bundle.main.bundleURL
+        NSWorkspace.shared.activateFileViewerSelecting([bundleURL])
+    }
+
+    func dismissHudNow() {
+        dismissHudTask?.cancel()
+        hudController?.hide()
+        phase = .idle
+    }
+
+    @discardableResult
+    func startHotkeyMonitoring() -> Bool {
+        hotkeyManager.binding = hotkeyBinding
+        hotkeyManager.modifierGracePeriodMs = Double(modifierGraceMs) / 1000.0
+        let started = hotkeyManager.startMonitoring()
+        accessibilityTrusted = hotkeyManager.isAccessibilityTrusted
+        inputMonitoringGranted = hotkeyManager.isInputMonitoringGranted
+        eventTapActive = hotkeyManager.isGlobalHotkeyReady
+        hotkeyTransportLabel = hotkeyManager.activeTransportLabel
+        lastHotkeyTriggerAt = hotkeyManager.lastObservedTriggerAt
+        return started
+    }
+
+    private func wireHotkeyCallbacks() {
+        hotkeyManager.onPreArm = { [weak self] in
+            self?.handlePreArm()
+        }
+        hotkeyManager.onStartRecording = { [weak self] in
+            self?.handleRecordingStarted()
+        }
+        hotkeyManager.onAbortArmedAsShortcut = { [weak self] in
+            self?.handleAbortArmed()
+        }
+        hotkeyManager.onStopAndFinalize = { [weak self] in
+            self?.handleStopAndFinalize()
+        }
+        hotkeyManager.onCancelRecording = { [weak self] in
+            self?.cancelActiveDictation()
+        }
+        hotkeyManager.onStatusChanged = { [weak self] in
+            guard let self else { return }
+            self.accessibilityTrusted = self.hotkeyManager.isAccessibilityTrusted
+            self.inputMonitoringGranted = self.hotkeyManager.isInputMonitoringGranted
+            self.eventTapActive = self.hotkeyManager.isGlobalHotkeyReady
+            self.hotkeyTransportLabel = self.hotkeyManager.activeTransportLabel
+            self.lastHotkeyTriggerAt = self.hotkeyManager.lastObservedTriggerAt
+        }
+    }
+
+    private func handlePreArm() {
+        dictationLogger.info("handlePreArm invoked")
+        dismissHudTask?.cancel()
+        startSessionTask?.cancel()
+        audioStartTask?.cancel()
+        postEditWatcher.cancelPending()
+
+        let sessionId = UUID()
+        activeSessionId = sessionId
+        pendingStartError = nil
+
+        let anchor = OriginTargetAnchor.captureCurrent()
+        activeAnchor = anchor
+        if let profile = try? bridge.classifyApp(bundleId: anchor.bundleId, appName: anchor.appName) {
+            activeCategory = profile.category
+        } else {
+            activeCategory = .general
+        }
+
+        phase = .armed
+        committedTranscript = ""
+        volatileTranscript = ""
+        audioLevels = Array(repeating: 0.14, count: 7)
+
+        let engine = activeSpeechEngine
+        let isHybridMLX = (speechEngineKind == .idiolectMLX)
+        activeEngineSupportsStreaming = engine.capabilities.supportsStreaming || isHybridMLX
+        let scopedVocabTerms = candidateRecognitionVocab(bundleId: anchor.bundleId)
+        let lexiconTerms = (try? bridge.contextualStrings(bundleId: anchor.bundleId, appName: anchor.appName)) ?? []
+        let axWindowTerms = anchor.extractContextVocabulary(maxTerms: 6)
+        var seenTermKeys = Set<String>()
+        var terms: [String] = []
+        // Priority order: 1) Common + current-app Recognition Vocab, 2) Live AX window/DOM context, 3) Replacement Lexicon terms
+        for t in scopedVocabTerms + axWindowTerms + lexiconTerms {
+            let trimmed = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let k = trimmed.lowercased()
+            if seenTermKeys.insert(k).inserted {
+                terms.append(trimmed)
+            }
+        }
+        transientLastVocab = terms
+        transientLastPCM = []
+        transientPCMClearTask?.cancel()
+
+        // Start microphone capture off the Main Thread into preroll queue so short speech is captured immediately
+        // without blocking Main Thread or CGEventTap.
+        let queue = PendingAudioQueue()
+        self.audioPrerollQueue = queue
+        audioStartTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.audioCapture.startCaptureAsync(
+                    onAudioBuffer: { buffer in
+                        queue.enqueueOrForward(buffer)
+                    },
+                    onLevels: { [weak self] levels in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeSessionId == sessionId else { return }
+                            self.audioLevels = levels
+                        }
+                    }
+                )
+            } catch {
+                guard self.activeSessionId == sessionId else { return }
+                if case .recording = self.phase {
+                    self.phase = .error(error.localizedDescription)
+                    self.hudController?.show()
+                    self.scheduleHudDismiss(after: .seconds(2.2))
+                } else if case .armed = self.phase {
+                    self.pendingStartError = error.localizedDescription
+                }
+            }
+        }
+
+        startSessionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                if isHybridMLX {
+                    // Hybrid Advanced Mode: warm MLX daemon + run 0MB Apple Speech live preview for Notch HUD & Top-5 phonetic routing
+                    try await engine.prepare(contextualTerms: [], localeIdentifier: "ko-KR")
+                    guard self.activeSessionId == sessionId, !Task.isCancelled else {
+                        engine.cancel()
+                        return
+                    }
+                    try? await self.appleSpeech.prepare(contextualTerms: terms, localeIdentifier: "ko-KR")
+                    guard self.activeSessionId == sessionId, !Task.isCancelled else {
+                        self.appleSpeech.cancel()
+                        engine.cancel()
+                        return
+                    }
+                    try? await self.appleSpeech.startStreaming { [weak self] update in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeSessionId == sessionId else { return }
+                            self.committedTranscript = update.committedText
+                            self.volatileTranscript = update.volatileText
+                        }
+                    }
+                    queue.markEngineReady(self.appleSpeech)
+                } else {
+                    try await engine.prepare(contextualTerms: terms, localeIdentifier: "ko-KR")
+                    guard self.activeSessionId == sessionId, !Task.isCancelled else {
+                        engine.cancel()
+                        return
+                    }
+                    try await engine.startStreaming { [weak self] update in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.activeSessionId == sessionId else { return }
+                            self.committedTranscript = update.committedText
+                            self.volatileTranscript = update.volatileText
+                        }
+                    }
+                    guard self.activeSessionId == sessionId, !Task.isCancelled else {
+                        engine.cancel()
+                        return
+                    }
+                    queue.markEngineReady(engine)
+                }
+            } catch {
+                guard self.activeSessionId == sessionId else { return }
+                if case .recording = self.phase {
+                    self.phase = .error(error.localizedDescription)
+                    self.hudController?.show()
+                    self.scheduleHudDismiss(after: .seconds(2.2))
+                } else if case .armed = self.phase {
+                    self.pendingStartError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func handleRecordingStarted() {
+        dictationLogger.info("handleRecordingStarted: target=\(self.activeAnchor?.bundleId ?? "nil")")
+        sessionStartClock = .now
+        if let err = pendingStartError {
+            pendingStartError = nil
+            phase = .error(err)
+            hudController?.show()
+            scheduleHudDismiss(after: .seconds(2.2))
+            return
+        }
+        phase = .recording
+        hudController?.show()
+    }
+
+    private func handleAbortArmed() {
+        activeSessionId = nil
+        pendingStartError = nil
+        startSessionTask?.cancel()
+        startSessionTask = nil
+        audioStartTask?.cancel()
+        audioStartTask = nil
+        audioPrerollQueue?.clear()
+        audioPrerollQueue = nil
+        audioCapture.cancelCapture()
+        activeSpeechEngine.cancel()
+        phase = .idle
+        committedTranscript = ""
+        volatileTranscript = ""
+        activeAnchor = nil
+        hudController?.hide()
+    }
+
+    func cancelActiveDictation() {
+        activeSessionId = nil
+        pendingStartError = nil
+        startSessionTask?.cancel()
+        startSessionTask = nil
+        audioStartTask?.cancel()
+        audioStartTask = nil
+        audioPrerollQueue?.clear()
+        audioPrerollQueue = nil
+        dismissHudTask?.cancel()
+        audioCapture.cancelCapture()
+        activeSpeechEngine.cancel()
+        phase = .cancelled
+        committedTranscript = ""
+        volatileTranscript = ""
+        activeAnchor = nil
+        hudController?.hide()
+        phase = .idle
+    }
+
+    private func handleStopAndFinalize() {
+        guard case .recording = phase else { return }
+        dictationLogger.info("handleStopAndFinalize: target=\(self.activeAnchor?.bundleId ?? "nil")")
+        phase = .refining
+        audioStartTask?.cancel()
+        audioStartTask = nil
+        let rawPCM = audioCapture.stopAndCollectPCM()
+        let anchor = activeAnchor ?? OriginTargetAnchor.captureCurrent()
+        let speechEngine = activeSpeechEngine
+        let refineEngine = activeRefinementEngine
+        let polishEnabled = (refinementEngineKind != .off)
+        let timeoutMs = refinementTimeoutMs
+        let prepTask = startSessionTask
+        startSessionTask = nil
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let prepTask {
+                await prepTask.value
+            }
+            self.audioPrerollQueue?.clear()
+            self.audioPrerollQueue = nil
+            do {
+                let sttClock = ContinuousClock.now
+                let (compactedPCM, _) = (try? self.bridge.analyzeAndCompactPCM(
+                    samples: rawPCM,
+                    sampleRate: 16000,
+                    updateCadence: true
+                )) ?? (rawPCM, PcmSummaryData(
+                    inputSamples: rawPCM.count,
+                    outputSamples: rawPCM.count,
+                    durationMs: 0,
+                    speechMs: 0,
+                    pauseSegments: [],
+                    compactedSilences: 0,
+                    cadence: .initial
+                ))
+
+                // In Hybrid Advanced Mode, use Apple Speech's 0ms live preview + Rust phonetic scorer (<0.5ms)
+                // to inject ONLY the Top-5 phonetically matching vocab terms into Idiolect-ASR 0.6B!
+                if self.speechEngineKind == .idiolectMLX {
+                    let liveDraft = [self.committedTranscript, self.volatileTranscript]
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " ")
+                    self.appleSpeech.cancel()
+                    let routedVocab: [String]
+                    if !liveDraft.isEmpty && !self.transientLastVocab.isEmpty {
+                        routedVocab = (try? self.bridge.selectRelevantVocab(
+                            draftText: liveDraft,
+                            candidates: self.transientLastVocab,
+                            maxResults: 5,
+                            minSimilarity: 0.58
+                        )) ?? []
+                    } else {
+                        routedVocab = Array(self.transientLastVocab.prefix(5))
+                    }
+                    self.idiolectMLXSpeech.setPreparedVocab(routedVocab)
+                    self.transientLastVocab = routedVocab
+                    dictationLogger.info("Hybrid MLX vocab router: draftChars=\(liveDraft.count) -> routed=\(routedVocab.count)")
+                }
+
+                let recognized = try await speechEngine.finishRecognition(compactedPCM16k: compactedPCM)
+                let sttMs = Int(sttClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
+
+                let trimmedRecognized = recognized.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmedRecognized.isEmpty else {
+                    if rawPCM.count > 4800 {
+                        dictationLogger.info("Empty speech recognition after \(rawPCM.count) PCM samples")
+                        self.phase = .error("인식된 음성이 없습니다")
+                        self.hudController?.show()
+                        self.scheduleHudDismiss(after: .milliseconds(1400))
+                    } else {
+                        self.phase = .idle
+                        self.hudController?.hide()
+                    }
+                    return
+                }
+
+                // Step 1: Deterministic Rust Core Polish (<1ms)
+                let profile = (try? self.bridge.classifyApp(bundleId: anchor.bundleId, appName: anchor.appName))
+                    ?? AppProfile(
+                        category: self.activeCategory,
+                        displayName: self.activeCategory.displayName,
+                        preferEnglishTechTerms: false,
+                        appendPeriod: false,
+                        smartPunctuation: true,
+                        trailingNewline: false,
+                        endingTone: .preserve,
+                        priorityTerms: []
+                    )
+
+                let polishResp = try self.bridge.polish(
+                    rawText: trimmedRecognized,
+                    bundleId: anchor.bundleId,
+                    appName: anchor.appName,
+                    polishEnabled: polishEnabled,
+                    recordUtterance: self.snapshot.historyOptIn,
+                    engineUsed: speechEngine.engineId
+                )
+
+                // Step 2: Optional Micro-LLM / API refinement with hard timeout & non-rewriting fallback
+                let refRes = await RefinementRunner.refineWithFallback(
+                    engine: refineEngine,
+                    rawText: trimmedRecognized,
+                    baselineCleaned: polishResp.report.cleanedText,
+                    profile: profile,
+                    timeoutMs: timeoutMs,
+                    bridge: self.bridge
+                )
+
+                let finalText = refRes.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !finalText.isEmpty else {
+                    self.phase = .idle
+                    self.hudController?.hide()
+                    return
+                }
+
+                // Step 3: Origin-guaranteed, clipboard-preserving injection
+                self.phase = .injecting
+                let injectClock = ContinuousClock.now
+                final class FastDismissFlag { var triggered = false }
+                let fastFlag = FastDismissFlag()
+                let outcome = await self.textInjector.inject(text: finalText, into: anchor) { [weak self] in
+                    guard let self else { return }
+                    fastFlag.triggered = true
+                    self.phase = .done(finalText)
+                    self.scheduleHudDismiss(after: .milliseconds(220))
+                }
+                let injectMs = Int(injectClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
+
+                self.lastDictation = LastDictationSummary(
+                    rawText: trimmedRecognized,
+                    finalText: finalText,
+                    appCategory: profile.category,
+                    targetAppName: anchor.appName,
+                    speechEngineName: speechEngine.displayName,
+                    refinementEngineName: refineEngine.displayName,
+                    sttMs: max(0, sttMs),
+                    refineMs: max(0, refRes.elapsedMs + Int(polishResp.polishMs.rounded())),
+                    injectMs: max(0, injectMs),
+                    usedFallback: refRes.usedFallback
+                )
+
+                if outcome.method == .copiedNeedsAccessibility {
+                    self.phase = .copiedNeedsAccessibility(finalText)
+                    self.refreshSnapshot()
+                    self.hudController?.show()
+                    self.scheduleHudDismiss(after: .seconds(3.2))
+                } else {
+                    if !fastFlag.triggered {
+                        self.phase = .done(finalText)
+                        self.scheduleHudDismiss(after: .milliseconds(220))
+                    }
+                    self.refreshSnapshot()
+                    self.autoDiscoverRecognitionVocab(
+                        from: finalText,
+                        bundleId: anchor.bundleId,
+                        appName: anchor.appName
+                    )
+
+                    // Step 4: Silent post-edit anti-poisoning watcher + Personal LoRA feature capture
+                    self.transientLastPCM = compactedPCM
+                    self.transientPCMClearTask?.cancel()
+                    self.transientPCMClearTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .seconds(15))
+                        self?.transientLastPCM = []
+                    }
+
+                    self.postEditWatcher.watch(injectedText: finalText, anchor: anchor, outcome: outcome) { [weak self] injected, edited, origin in
+                        guard let self else { return }
+                        if let ev = self.submitCorrection(
+                            injectedText: injected,
+                            editedText: edited,
+                            category: origin.bundleId != nil ? profile.category : .general,
+                            bundleId: origin.bundleId,
+                            appName: origin.appName
+                        ) {
+                            // Silently feed anonymized audio_tower features into Personal LoRA queue (no HUD prompt)
+                            if ev.decision != .noOp && ev.decision != .rejectedThoughtChange,
+                               !self.transientLastPCM.isEmpty {
+                                let pcmCopy = self.transientLastPCM
+                                let vocabCopy = self.transientLastVocab
+                                self.transientLastPCM = []
+                                self.transientPCMClearTask?.cancel()
+                                Task { [weak self] in
+                                    await self?.idiolectMLXSpeech.captureCorrection(
+                                        pcm16k: pcmCopy,
+                                        correctedText: edited,
+                                        vocab: vocabCopy
+                                    )
+                                    await self?.refreshMLXStatus()
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch {
+                self.phase = .error(error.localizedDescription)
+                self.scheduleHudDismiss(after: .seconds(2))
+            }
+        }
+    }
+
+    private func scheduleHudDismiss(after delay: Duration) {
+        dismissHudTask?.cancel()
+        dismissHudTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            self.hudController?.hide()
+            self.phase = .idle
+        }
+    }
+
+    // MARK: - Studio & Learning Actions
+
+    func submitCorrection(
+        injectedText: String,
+        editedText: String,
+        category: AppCategory? = nil,
+        bundleId: String? = nil,
+        appName: String? = nil
+    ) -> LearningEvent? {
+        // Post-edit corrections belong in the Replacement Dictionary (before -> after),
+        // while Recognition Vocabulary is mined from recurring spoken terms.
+        let ev = try? bridge.analyzeCorrection(
+            injectedText: injectedText,
+            editedText: editedText,
+            bundleId: bundleId,
+            appName: appName,
+            categoryOverride: category
+        )
+        if let ev, ev.decision == .autoApplied, let lexId = ev.createdLexiconId {
+            unseenLexiconIds.insert(lexId)
+        }
+        refreshSnapshot()
+        return ev
+    }
+
+    func resolveLearningEvent(id: Int64, action: String) {
+        try? bridge.resolveLearningEvent(eventId: id, action: action)
+        refreshSnapshot()
+    }
+
+    func addLexiconEntry(spoken: String, english: String, hangul: String, preference: ScriptPreference, scope: String?) {
+        let spokenList = spoken
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        try? bridge.addLexicon(
+            spokenForms: spokenList.isEmpty ? [hangul] : spokenList,
+            englishForm: english,
+            hangulForm: hangul,
+            preference: preference,
+            appScope: scope
+        )
+        refreshSnapshot()
+    }
+
+    func promoteLexiconToGlobal(id: Int64) {
+        try? bridge.promoteLexiconToGlobal(id: id)
+        refreshSnapshot()
+    }
+
+    func updateLexiconPreference(id: Int64, preference: ScriptPreference) {
+        try? bridge.updateLexiconPreference(id: id, preference: preference)
+        refreshSnapshot()
+    }
+
+    func deleteLexicon(id: Int64) {
+        try? bridge.deleteLexicon(id: id)
+        refreshSnapshot()
+    }
+
+    func addFiller(_ phrase: String) {
+        try? bridge.addCustomFiller(phrase)
+        refreshSnapshot()
+    }
+
+    func removeFiller(_ phrase: String) {
+        try? bridge.removeCustomFiller(phrase)
+        refreshSnapshot()
+    }
+
+    func saveProfile(_ profile: AppProfile) {
+        try? bridge.upsertProfile(profile)
+        refreshSnapshot()
+    }
+
+    func saveAppOverride(_ override: AppStyleOverride) {
+        try? bridge.upsertAppOverride(override)
+        refreshSnapshot()
+    }
+
+    func deleteAppOverride(bundleId: String) {
+        try? bridge.deleteAppOverride(bundleId: bundleId)
+        refreshSnapshot()
+    }
+
+    func runningCandidateApps() -> [(bundleId: String, appName: String)] {
+        let existing = Set(snapshot.appOverrides.map(\.bundleId))
+        var seen = Set<String>()
+        var result: [(bundleId: String, appName: String)] = []
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let bid = app.bundleIdentifier,
+                  !bid.isEmpty,
+                  bid != "com.leejongmin.idiolect",
+                  !existing.contains(bid),
+                  !seen.contains(bid) else {
+                continue
+            }
+            seen.insert(bid)
+            let name = app.localizedName ?? bid
+            result.append((bundleId: bid, appName: name))
+        }
+        return result.sorted { $0.appName.localizedCaseInsensitiveCompare($1.appName) == .orderedAscending }
+    }
+
+    func registerManualAppOverride(bundleId: String, appName: String) {
+        let base = try? bridge.classifyApp(bundleId: bundleId, appName: appName)
+        let category = base?.category ?? .general
+        let ov = AppStyleOverride(
+            bundleId: bundleId,
+            appName: appName,
+            category: category,
+            useCustomStyle: true,
+            preferEnglishTechTerms: base?.preferEnglishTechTerms ?? (category == .code || category == .terminal),
+            appendPeriod: base?.appendPeriod ?? false,
+            smartPunctuation: base?.smartPunctuation ?? (category != .terminal),
+            trailingNewline: base?.trailingNewline ?? false,
+            endingTone: base?.endingTone ?? .preserve,
+            useCount: 0,
+            lastUsedAt: ""
+        )
+        saveAppOverride(ov)
+    }
+
+    func setHistoryOptIn(_ enabled: Bool) {
+        try? bridge.setHistoryOptIn(enabled)
+        refreshSnapshot()
+    }
+
+    func clearHistory() {
+        try? bridge.clearUtterances()
+        refreshSnapshot()
+    }
+
+    func refreshMLXStatus() async {
+        let status = await idiolectMLXSpeech.fetchStatus()
+        self.mlxRuntimeStatus = status
+    }
+
+    func warmupMLXRuntime() async {
+        isWarmingUpMLX = true
+        mlxLastError = nil
+        defer { isWarmingUpMLX = false }
+        do {
+            try await idiolectMLXSpeech.ensureDaemonAndWarmup()
+        } catch {
+            mlxLastError = error.localizedDescription
+        }
+        self.mlxRuntimeStatus = await idiolectMLXSpeech.fetchStatus()
+    }
+
+    func sleepMLXRuntime() async {
+        await idiolectMLXSpeech.sleepModel()
+        self.mlxRuntimeStatus = await idiolectMLXSpeech.fetchStatus()
+    }
+
+    func triggerPersonalLoRATraining() async {
+        mlxLastError = nil
+        do {
+            try await idiolectMLXSpeech.triggerPersonalTraining()
+            self.mlxRuntimeStatus = await idiolectMLXSpeech.fetchStatus()
+            // Poll rapidly (350ms) so live Personal LoRA training step/loss progress is visible
+            Task { @MainActor [weak self] in
+                for _ in 0..<120 {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard let self else { return }
+                    await self.refreshMLXStatus()
+                    if !self.mlxRuntimeStatus.isTrainingPersonal {
+                        break
+                    }
+                }
+            }
+        } catch {
+            mlxLastError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Onboarding Voice Calibration (5-sentence Cadence + Initial Personal LoRA)
+
+    func startCalibrationCapture() throws {
+        audioCapture.cancelCapture()
+        try audioCapture.startCapture(
+            onAudioBuffer: { _ in },
+            onLevels: { [weak self] levels in
+                Task { @MainActor [weak self] in
+                    self?.audioLevels = levels
+                }
+            }
+        )
+    }
+
+    func finishCalibrationCapture(referenceText: String) async -> Bool {
+        let rawPCM = audioCapture.stopAndCollectPCM()
+        audioLevels = Array(repeating: 0.12, count: 7)
+        guard rawPCM.count >= 4800 else { return false }
+
+        let compacted: [Float]
+        if let (c, _) = try? bridge.analyzeAndCompactPCM(samples: rawPCM, sampleRate: 16000, updateCadence: true) {
+            compacted = c
+        } else {
+            compacted = rawPCM
+        }
+        refreshSnapshot()
+
+        if mlxRuntimeStatus.runtimeInstalled && mlxRuntimeStatus.modelInstalled {
+            await idiolectMLXSpeech.captureCorrection(
+                pcm16k: compacted,
+                correctedText: referenceText,
+                vocab: []
+            )
+            await refreshMLXStatus()
+        }
+        return true
+    }
+
+    func cancelCalibrationCapture() {
+        audioCapture.cancelCapture()
+        audioLevels = Array(repeating: 0.12, count: 7)
+    }
+
+    func candidateRecognitionVocab(bundleId: String?) -> [String] {
+        let filtered = recognitionVocab.filter { entry in
+            entry.isGlobal || (bundleId != nil && entry.scopeKey == bundleId)
+        }
+        // Manual entries first, then higher useCount
+        let sorted = filtered.sorted { a, b in
+            if a.isAutoLearned != b.isAutoLearned { return !a.isAutoLearned }
+            if a.isGlobal != b.isGlobal { return !a.isGlobal } // App-specific slightly prioritized over global
+            return a.useCount > b.useCount
+        }
+        return sorted.map(\.term)
+    }
+
+    func addRecognitionVocab(
+        rawInput: String,
+        scopeKey: String = RecognitionVocabEntry.globalScopeKey,
+        appName: String = "공통"
+    ) {
+        let parts = rawInput
+            .split(whereSeparator: { $0 == "," || $0 == "\n" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !parts.isEmpty else { return }
+
+        var updated = recognitionVocab
+        for p in parts {
+            if let idx = updated.firstIndex(where: {
+                $0.scopeKey == scopeKey && $0.term.caseInsensitiveCompare(p) == .orderedSame
+            }) {
+                updated[idx].term = p
+                updated[idx].isAutoLearned = false
+            } else {
+                updated.insert(
+                    RecognitionVocabEntry(
+                        term: p,
+                        scopeKey: scopeKey,
+                        appName: scopeKey == RecognitionVocabEntry.globalScopeKey ? "공통" : appName,
+                        isAutoLearned: false,
+                        useCount: 1
+                    ),
+                    at: 0
+                )
+            }
+        }
+        recognitionVocab = updated
+    }
+
+    func updateRecognitionVocab(id: UUID, newTerm: String, newScopeKey: String, newAppName: String) {
+        let trimmed = newTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = recognitionVocab.firstIndex(where: { $0.id == id }) else { return }
+        recognitionVocab[idx].term = trimmed
+        recognitionVocab[idx].scopeKey = newScopeKey
+        recognitionVocab[idx].appName = newScopeKey == RecognitionVocabEntry.globalScopeKey ? "공통" : newAppName
+        recognitionVocab[idx].isAutoLearned = false
+    }
+
+    func removeRecognitionVocab(id: UUID) {
+        recognitionVocab.removeAll { $0.id == id }
+    }
+
+    /// Mines recurring domain vocabulary using App-Corpus TF-IDF:
+    /// - Each app is treated as a document (N_app utterances), all active apps as the corpus (|A| documents).
+    /// - App-specific vocabulary: high TF-IDF(t, a) = TF(t, a) * IDF(t) * domainWeight(t) with adaptive min count.
+    /// - Common vocabulary promotion: when a term has significant TF across multiple apps (high cross-app DF,
+    ///   low IDF), it is consolidated from per-app vocabularies into the Common Vocabulary.
+    private func autoDiscoverRecognitionVocab(from text: String, bundleId: String?, appName: String) {
+        let scopeKey = bundleId ?? RecognitionVocabEntry.globalScopeKey
+        if scopeKey != RecognitionVocabEntry.globalScopeKey {
+            appUtteranceTotals[scopeKey, default: 0] += 1
+            saveJSON(appUtteranceTotals, key: "idiolect.app_utterance_totals")
+        }
+
+        let terms = Self.extractMeaningfulSpokenTerms(from: text)
+        guard !terms.isEmpty else { return }
+
+        let now = Date()
+        let activeAppCount = max(1, appUtteranceTotals.count)
+        let commonAppThreshold = max(2, Int(ceil(0.35 * Double(activeAppCount))))
+        var vocabUpdated = recognitionVocab
+        var vocabChanged = false
+
+        for term in terms {
+            let key = term.lowercased()
+            var stat = vocabFrequency[key] ?? VocabFrequencyStat(
+                displayForm: term,
+                totalCount: 0,
+                appCounts: [:],
+                lastSeenAt: now
+            )
+            // Prefer mixed/uppercase display form if seen (e.g., Supabase over supabase)
+            if term.contains(where: { $0.isUppercase }) && !stat.displayForm.contains(where: { $0.isUppercase }) {
+                stat.displayForm = term
+            }
+            stat.totalCount += 1
+            if scopeKey != RecognitionVocabEntry.globalScopeKey {
+                stat.appCounts[scopeKey, default: 0] += 1
+            }
+            stat.lastSeenAt = now
+            vocabFrequency[key] = stat
+
+            let weight = Self.domainTermPriorWeight(stat.displayForm)
+            // Document frequency df(t): number of apps where term t has appeared
+            let df = max(1, stat.appCounts.count)
+            // Smooth IDF across apps: log((1 + |A|) / (1 + df)) + 1
+            let idf = log(Double(1 + activeAppCount) / Double(1 + df)) + 1.0
+
+            // Evaluate TF-IDF per app (for app-specific vocab) & significant TF per app (for cross-app common promotion)
+            var tfidfQualifiedApps: [String] = []
+            var significantTfApps: [String] = []
+            for (appBundle, count) in stat.appCounts {
+                let nApp = max(count, appUtteranceTotals[appBundle] ?? count)
+                let minFloor = max(3, Int(ceil(log(Double(nApp) + 1.0))))
+                guard count >= minFloor else { continue }
+
+                let tf = Double(count) / Double(nApp)
+                let weightedTf = tf * weight
+                let tfidf = weightedTf * idf
+
+                if weightedTf >= 0.03 {
+                    significantTfApps.append(appBundle)
+                }
+                if tfidf >= 0.045 {
+                    tfidfQualifiedApps.append(appBundle)
+                }
+            }
+
+            // Include apps where the user manually added this term
+            let existingAppScopes = Set(
+                vocabUpdated
+                    .filter { !$0.isGlobal && $0.term.caseInsensitiveCompare(stat.displayForm) == .orderedSame }
+                    .map(\.scopeKey)
+            )
+            let crossAppSet = existingAppScopes.union(significantTfApps)
+            let qualifiesInCurrentApp = (scopeKey != RecognitionVocabEntry.globalScopeKey && tfidfQualifiedApps.contains(scopeKey))
+            let shouldPromoteToCommon = crossAppSet.count >= commonAppThreshold
+
+            if let globalIdx = vocabUpdated.firstIndex(where: {
+                $0.isGlobal && $0.term.caseInsensitiveCompare(stat.displayForm) == .orderedSame
+            }) {
+                vocabUpdated[globalIdx].useCount = max(vocabUpdated[globalIdx].useCount + 1, stat.totalCount)
+                vocabChanged = true
+            } else if shouldPromoteToCommon {
+                // High cross-app DF (low IDF) -> promote from per-app vocabularies into Common Vocabulary
+                let wasManual = vocabUpdated.contains {
+                    !$0.isGlobal && $0.term.caseInsensitiveCompare(stat.displayForm) == .orderedSame && !$0.isAutoLearned
+                }
+                vocabUpdated.removeAll {
+                    !$0.isGlobal && $0.term.caseInsensitiveCompare(stat.displayForm) == .orderedSame
+                }
+                let newEntry = RecognitionVocabEntry(
+                    term: stat.displayForm,
+                    scopeKey: RecognitionVocabEntry.globalScopeKey,
+                    appName: "공통",
+                    isAutoLearned: !wasManual,
+                    useCount: stat.totalCount
+                )
+                vocabUpdated.append(newEntry)
+                unseenVocabIds.insert(newEntry.id)
+                vocabChanged = true
+            } else if let sameAppIdx = vocabUpdated.firstIndex(where: {
+                $0.scopeKey == scopeKey && $0.term.caseInsensitiveCompare(stat.displayForm) == .orderedSame
+            }) {
+                let appCount = stat.appCounts[scopeKey] ?? 1
+                vocabUpdated[sameAppIdx].useCount = max(vocabUpdated[sameAppIdx].useCount + 1, appCount)
+                vocabChanged = true
+            } else if qualifiesInCurrentApp {
+                let appCount = stat.appCounts[scopeKey] ?? 1
+                let newEntry = RecognitionVocabEntry(
+                    term: stat.displayForm,
+                    scopeKey: scopeKey,
+                    appName: appName,
+                    isAutoLearned: true,
+                    useCount: appCount
+                )
+                vocabUpdated.append(newEntry)
+                unseenVocabIds.insert(newEntry.id)
+                vocabChanged = true
+            }
+        }
+
+        // Bound frequency table to top 500 entries
+        if vocabFrequency.count > 500 {
+            let trimmedKeys = vocabFrequency
+                .sorted { a, b in
+                    if a.value.totalCount != b.value.totalCount { return a.value.totalCount > b.value.totalCount }
+                    return a.value.lastSeenAt > b.value.lastSeenAt
+                }
+                .prefix(450)
+                .map(\.key)
+            let keepSet = Set(trimmedKeys)
+            vocabFrequency = vocabFrequency.filter { keepSet.contains($0.key) }
+        }
+        saveJSON(vocabFrequency, key: "idiolect.vocab_frequency")
+
+        if vocabChanged {
+            let autoEntries = vocabUpdated.filter { $0.isAutoLearned }
+            if autoEntries.count > 200,
+               let victim = autoEntries.min(by: { $0.useCount < $1.useCount }) {
+                vocabUpdated.removeAll { $0.id == victim.id }
+            }
+            recognitionVocab = vocabUpdated
+        }
+    }
+
+    /// Domain prior weight: technical/brand tokens & multi-syllable Korean compounds need slightly less
+    /// raw volume than short 2-character Korean nouns to prove significance.
+    private static func domainTermPriorWeight(_ term: String) -> Double {
+        let hasLatin = term.unicodeScalars.contains { ($0.value >= 65 && $0.value <= 90) || ($0.value >= 97 && $0.value <= 122) }
+        if hasLatin {
+            let hasUpperOrSymbol = term.contains(where: { $0.isUppercase || $0.isNumber || $0 == "." || $0 == "-" })
+            return hasUpperOrSymbol ? 1.40 : 1.10
+        }
+        return term.count >= 3 ? 1.15 : 0.85
+    }
+
+    private static let englishStopwords: Set<String> = [
+        "the", "and", "for", "with", "this", "that", "from", "you", "are", "was", "have",
+        "not", "but", "what", "all", "were", "when", "can", "there", "use", "your", "how",
+        "will", "just", "like", "then", "also", "into", "only", "some", "very", "here", "yes", "okay"
+    ]
+
+    private static let koreanStopwords: Set<String> = [
+        "그냥", "진짜", "이거", "저거", "그거", "여기", "거기", "지금", "오늘", "내일", "어제",
+        "하나", "우리", "내가", "제가", "그때", "때문", "정도", "같은", "아니", "근데", "그래서",
+        "그리고", "하지만", "그러면", "일단", "약간", "조금", "많이", "너무", "정말", "완전",
+        "바로", "다시", "계속", "항상", "이미", "아직", "먼저", "다음", "마지막", "경우", "부분",
+        "내용", "문제", "방법", "생각", "느낌", "시간", "사람", "이야기", "말씀", "확인", "진행",
+        "사용", "추가", "수정", "삭제", "변경", "설정", "적용", "작업", "필요", "가능", "중요",
+        "다른", "모든", "어떤", "이런", "그런", "저런", "무슨", "어디", "언제", "누구", "어떻게",
+        "원래", "사실", "보통", "아마", "혹시", "결국", "특히", "직접", "따로", "함께", "같이", "혼자"
+    ]
+
+    private static let koreanParticles: [String] = [
+        "에서는", "으로는", "이라는", "이라서", "에서", "으로", "부터", "까지", "처럼", "만큼",
+        "보다", "이랑", "하고", "은", "는", "이", "가", "을", "를", "에", "의", "로", "와", "과", "도", "만", "랑"
+    ]
+
+    private static let koreanPredicateEndings: [String] = [
+        "하는", "되는", "했어", "해요", "니다", "세요", "거든", "잖아", "는데", "해서", "하면",
+        "하고", "이고", "이다", "있다", "없다", "같아", "싶어", "봐야", "해야", "할게", "될까",
+        "인가", "일까", "네요", "군요", "지요", "어요", "아요", "였어", "겠어", "지만", "면서",
+        "니까", "려고", "다가", "도록", "다면", "라면", "거나", "했다", "된다", "한다", "겠다"
+    ]
+
+    private static func extractMeaningfulSpokenTerms(from text: String) -> [String] {
+        var seenLower = Set<String>()
+        var results: [String] = []
+
+        // 1. English / Ko-En technical & brand tokens
+        if let enRegex = try? NSRegularExpression(pattern: #"[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+|[-_][A-Za-z0-9]+)*"#) {
+            let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
+            for match in enRegex.matches(in: text, range: nsRange) {
+                guard let r = Range(match.range, in: text) else { continue }
+                let token = String(text[r])
+                let low = token.lowercased()
+                guard token.count >= 2, token.count <= 26, !englishStopwords.contains(low) else { continue }
+                if seenLower.insert(low).inserted {
+                    results.append(token)
+                }
+            }
+        }
+
+        // 2. Korean meaningful nouns / compound domain terms (strip particles, filter predicates & stopwords)
+        if let koRegex = try? NSRegularExpression(pattern: #"[가-힣]{2,12}"#) {
+            let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
+            for match in koRegex.matches(in: text, range: nsRange) {
+                guard let r = Range(match.range, in: text) else { continue }
+                let raw = String(text[r])
+                if koreanPredicateEndings.contains(where: { raw.hasSuffix($0) }) { continue }
+
+                var stem = raw
+                for p in koreanParticles {
+                    if stem.hasSuffix(p) && stem.count - p.count >= 2 {
+                        stem = String(stem.dropLast(p.count))
+                        break
+                    }
+                }
+                guard stem.count >= 2, stem.count <= 10 else { continue }
+                if koreanStopwords.contains(stem) { continue }
+                if koreanPredicateEndings.contains(where: { stem.hasSuffix($0) }) { continue }
+
+                if seenLower.insert(stem).inserted {
+                    results.append(stem)
+                }
+            }
+        }
+
+        return results
+    }
+
+    func clearLearningEvents() {
+        try? bridge.clearLearningEvents()
+        refreshSnapshot()
+    }
+
+    func exportUtterancesJSONL() -> URL? {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .desktopDirectory, in: .userDomainMask).first ?? fm.temporaryDirectory
+        let dest = docs.appendingPathComponent("idiolect-utterances-\(Int(Date().timeIntervalSince1970)).jsonl")
+        let encoder = JSONEncoder()
+        var lines: [String] = []
+        for u in snapshot.utterances {
+            if let data = try? encoder.encode(u), let line = String(data: data, encoding: .utf8) {
+                lines.append(line)
+            }
+        }
+        let body = lines.joined(separator: "\n")
+        do {
+            try body.write(to: dest, atomically: true, encoding: .utf8)
+            return dest
+        } catch {
+            return nil
+        }
+    }
+
+    private static func loadJSON<T: Decodable>(key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func saveJSON<T: Encodable>(_ value: T, key: String) {
+        if let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}

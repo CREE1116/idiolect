@@ -1,0 +1,450 @@
+@preconcurrency import AVFoundation
+import Foundation
+import os
+
+private let mlxLogger = Logger(subsystem: "com.leejongmin.idiolect", category: "mlx_asr")
+
+struct IdiolectMLXConfig: Codable, Sendable, Equatable {
+    var vocabBiasingEnabled: Bool
+    var structuredModeEnabled: Bool
+    var idleSleepSeconds: Int
+    var port: Int
+    var hfRepoId: String
+
+    static let defaultConfig = IdiolectMLXConfig(
+        vocabBiasingEnabled: true,
+        structuredModeEnabled: false,
+        idleSleepSeconds: 300,
+        port: 18432,
+        hfRepoId: ""
+    )
+}
+
+struct IdiolectMLXRuntimeStatus: Sendable, Equatable {
+    let runtimeInstalled: Bool
+    let modelInstalled: Bool
+    let daemonRunning: Bool
+    let modelLoaded: Bool
+    let modelName: String
+    let modelSizeLabel: String
+    let lastLatencyMs: Double
+    let personalSampleCount: Int
+    let personalPendingCount: Int
+    let personalLoraActive: Bool
+    let isTrainingPersonal: Bool
+    let personalTrainStep: Int
+    let personalTrainTotalSteps: Int
+    let personalTrainLoss: Double
+    let lastPersonalTrainAt: String
+}
+
+/// Dedicated persistent MLX runtime engine for Idiolect-ASR-0.6B (Advanced Mode).
+/// Keeps the fused 8-bit MLX model warm in Unified Memory for ~200-350ms 1-pass
+/// transcription + filler removal + punctuation + Ko-En vocab biasing.
+final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
+    let displayName = "Idiolect-ASR 0.6B (MLX 전용)"
+    let engineId = "idiolect-mlx"
+    let capabilities = SpeechEngineCapabilities(
+        supportsStreaming: false,
+        supportsWordTimestamps: false,
+        supportsContextualBias: true,
+        memoryFootprintLabel: "~960 MB (8-bit MLX)"
+    )
+
+    private let lock = NSLock()
+    private var config: IdiolectMLXConfig
+    private var process: Process?
+    private var preparedVocab: [String] = []
+    private var preparedLocale: String = "ko-KR"
+    private var streamCallback: (@Sendable (SpeechTranscriptUpdate) -> Void)?
+    private var lastLatencyMs: Double = 0
+
+    init(config: IdiolectMLXConfig = .defaultConfig) {
+        self.config = config
+    }
+
+    deinit {
+        shutdown()
+    }
+
+    func updateConfig(_ newConfig: IdiolectMLXConfig) {
+        lock.withLock {
+            self.config = newConfig
+        }
+    }
+
+    // MARK: - Path Discovery (Zero manual path input!)
+
+    static var modelsBaseDirectory: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return appSupport.appendingPathComponent("Idiolect/Models", isDirectory: true)
+    }
+
+    static var personalLoraDirectory: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return appSupport.appendingPathComponent("Idiolect/personal_lora", isDirectory: true)
+    }
+
+    static func resolvePythonExecutable() -> URL? {
+        let fm = FileManager.default
+        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let candidates: [URL] = [
+            appSupport.appendingPathComponent("Idiolect/runtime/.venv/bin/python"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/qwen3-asr-refine/.venv/bin/python"),
+            Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("experiments/qwen3-asr-refine/.venv/bin/python"),
+        ]
+        return candidates.first { fm.isExecutableFile(atPath: $0.path) }
+    }
+
+    static func resolveDaemonScript() -> URL? {
+        let fm = FileManager.default
+        var candidates: [URL] = []
+        if let res = Bundle.main.resourceURL {
+            candidates.append(res.appendingPathComponent("idiolect_asr_daemon.py"))
+        }
+        candidates.append(URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/scripts/idiolect_asr_daemon.py"))
+        candidates.append(
+            Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("scripts/idiolect_asr_daemon.py")
+        )
+        return candidates.first { fm.fileExists(atPath: $0.path) }
+    }
+
+    static func resolveModelDirectory() -> URL? {
+        let fm = FileManager.default
+        let candidates: [URL] = [
+            modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-8bit"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.1-8bit"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-quick-8bit"),
+        ]
+        return candidates.first { dir in
+            fm.fileExists(atPath: dir.appendingPathComponent("model.safetensors").path)
+        }
+    }
+
+    static func modelSizeLabel(for dir: URL?) -> String {
+        guard let dir else { return "미설치" }
+        let weights = dir.appendingPathComponent("model.safetensors")
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: weights.path),
+           let bytes = attrs[.size] as? Int64 {
+            let mb = Double(bytes) / (1024.0 * 1024.0)
+            return String(format: "%.0f MB", mb)
+        }
+        return "설치됨"
+    }
+
+    func fetchStatus() async -> IdiolectMLXRuntimeStatus {
+        let py = Self.resolvePythonExecutable()
+        let script = Self.resolveDaemonScript()
+        let modelDir = Self.resolveModelDirectory()
+        let cfg = lock.withLock { config }
+        let cachedLatency = lock.withLock { lastLatencyMs }
+
+        var daemonUp = false
+        var modelLoaded = false
+        var reportedLatency = cachedLatency
+        var personalSampleCount = 0
+        var personalPendingCount = 0
+        var personalLoraActive = false
+        var isTrainingPersonal = false
+        var personalTrainStep = 0
+        var personalTrainTotalSteps = 0
+        var personalTrainLoss = 0.0
+        var lastPersonalTrainAt = ""
+
+        // Fallback local disk inspection even before daemon starts
+        let personalDir = Self.personalLoraDirectory
+        let samplesDir = personalDir.appendingPathComponent("samples", isDirectory: true)
+        if let files = try? FileManager.default.contentsOfDirectory(atPath: samplesDir.path) {
+            personalSampleCount = files.filter { $0.hasSuffix(".json") }.count
+        }
+        personalLoraActive = FileManager.default.fileExists(
+            atPath: personalDir.appendingPathComponent("personal_lora.safetensors").path
+        )
+        if let stateData = try? Data(contentsOf: personalDir.appendingPathComponent("personal_state.json")),
+           let stObj = try? JSONSerialization.jsonObject(with: stateData) as? [String: Any] {
+            let trainedCnt = (stObj["trained_sample_count"] as? Int) ?? 0
+            personalPendingCount = max(0, personalSampleCount - trainedCnt)
+            lastPersonalTrainAt = (stObj["last_trained_at"] as? String) ?? ""
+        } else {
+            personalPendingCount = personalSampleCount
+        }
+
+        if let url = URL(string: "http://127.0.0.1:\(cfg.port)/health") {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 0.6
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse, http.statusCode == 200,
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                daemonUp = (obj["ready"] as? Bool) ?? true
+                modelLoaded = (obj["model_loaded"] as? Bool) ?? false
+                if let lat = obj["last_latency_ms"] as? Double, lat > 0 {
+                    reportedLatency = lat
+                }
+                if let cnt = obj["personal_sample_count"] as? Int { personalSampleCount = cnt }
+                if let pend = obj["personal_pending_count"] as? Int { personalPendingCount = pend }
+                if let act = obj["personal_lora_active"] as? Bool { personalLoraActive = act }
+                if let tr = obj["is_training_personal"] as? Bool { isTrainingPersonal = tr }
+                if let st = obj["personal_train_step"] as? Int { personalTrainStep = st }
+                if let tot = obj["personal_train_total_steps"] as? Int { personalTrainTotalSteps = tot }
+                if let ls = obj["personal_train_loss"] as? Double { personalTrainLoss = ls }
+                if let at = obj["last_personal_train_at"] as? String { lastPersonalTrainAt = at }
+            }
+        }
+
+        return IdiolectMLXRuntimeStatus(
+            runtimeInstalled: py != nil && script != nil,
+            modelInstalled: modelDir != nil,
+            daemonRunning: daemonUp,
+            modelLoaded: modelLoaded,
+            modelName: modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-koen-8bit",
+            modelSizeLabel: Self.modelSizeLabel(for: modelDir),
+            lastLatencyMs: reportedLatency,
+            personalSampleCount: personalSampleCount,
+            personalPendingCount: personalPendingCount,
+            personalLoraActive: personalLoraActive,
+            isTrainingPersonal: isTrainingPersonal,
+            personalTrainStep: personalTrainStep,
+            personalTrainTotalSteps: personalTrainTotalSteps,
+            personalTrainLoss: personalTrainLoss,
+            lastPersonalTrainAt: lastPersonalTrainAt
+        )
+    }
+
+    // MARK: - Daemon Lifecycle
+
+    func ensureDaemonAndWarmup() async throws {
+        let cfg = lock.withLock { config }
+        let healthURL = URL(string: "http://127.0.0.1:\(cfg.port)/health")!
+
+        // Already alive?
+        var alreadyAlive = false
+        do {
+            var req = URLRequest(url: healthURL)
+            req.timeoutInterval = 0.5
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            alreadyAlive = (resp as? HTTPURLResponse)?.statusCode == 200
+        } catch {
+            alreadyAlive = false
+        }
+
+        if !alreadyAlive {
+            guard let py = Self.resolvePythonExecutable(),
+                  let script = Self.resolveDaemonScript() else {
+                throw NSError(
+                    domain: "Idiolect.MLX",
+                    code: -1,
+                    userInfo: [NSLocalizedDescriptionKey: "MLX 전용 런타임 환경을 찾을 수 없습니다."]
+                )
+            }
+            guard let modelDir = Self.resolveModelDirectory() else {
+                throw NSError(
+                    domain: "Idiolect.MLX",
+                    code: -2,
+                    userInfo: [NSLocalizedDescriptionKey: "Idiolect-ASR 0.6B 모델이 설치되지 않았습니다."]
+                )
+            }
+
+            let proc = Process()
+            proc.executableURL = py
+            proc.arguments = [
+                script.path,
+                "--port", String(cfg.port),
+                "--model-dir", modelDir.path,
+                "--idle-sleep", String(cfg.idleSleepSeconds)
+            ]
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            try proc.run()
+
+            lock.withLock {
+                self.process = proc
+            }
+            mlxLogger.info("Launched Idiolect MLX daemon pid=\(proc.processIdentifier) on port \(cfg.port)")
+
+            // Wait up to 8s for HTTP daemon to bind
+            var ready = false
+            for _ in 0..<40 {
+                try await Task.sleep(for: .milliseconds(200))
+                var req = URLRequest(url: healthURL)
+                req.timeoutInterval = 0.4
+                if let (_, resp) = try? await URLSession.shared.data(for: req),
+                   (resp as? HTTPURLResponse)?.statusCode == 200 {
+                    ready = true
+                    break
+                }
+            }
+            guard ready else {
+                throw NSError(
+                    domain: "Idiolect.MLX",
+                    code: -3,
+                    userInfo: [NSLocalizedDescriptionKey: "MLX 런타임 데몬 시작 시간이 초과되었습니다."]
+                )
+            }
+        }
+
+        // Trigger warm load
+        var warmReq = URLRequest(url: URL(string: "http://127.0.0.1:\(cfg.port)/warmup")!)
+        warmReq.httpMethod = "POST"
+        warmReq.timeoutInterval = 20
+        _ = try await URLSession.shared.data(for: warmReq)
+    }
+
+    func sleepModel() async {
+        let cfg = lock.withLock { config }
+        guard let url = URL(string: "http://127.0.0.1:\(cfg.port)/sleep") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 2
+        _ = try? await URLSession.shared.data(for: req)
+    }
+
+    /// Silently sends temporary PCM + user-corrected text to the MLX daemon to extract anonymized
+    /// audio_tower features for background Personal LoRA evolution. Raw PCM is never persisted.
+    func captureCorrection(pcm16k: [Float], correctedText: String, vocab: [String]) async {
+        guard pcm16k.count >= 1600,
+              !correctedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              Self.resolvePythonExecutable() != nil,
+              Self.resolveModelDirectory() != nil else { return }
+
+        let cfg = lock.withLock { config }
+        do {
+            try await ensureDaemonAndWarmup()
+            let url = URL(string: "http://127.0.0.1:\(cfg.port)/capture_correction")!
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 12
+            req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            req.setValue("Korean", forHTTPHeaderField: "X-Language")
+            req.setValue(cfg.structuredModeEnabled ? "structured" : "clean", forHTTPHeaderField: "X-Mode")
+            if let encText = correctedText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                req.setValue(encText, forHTTPHeaderField: "X-Corrected-Text")
+            }
+            if cfg.vocabBiasingEnabled, !vocab.isEmpty,
+               let encVocab = vocab.prefix(14).joined(separator: ", ").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                req.setValue(encVocab, forHTTPHeaderField: "X-Vocab")
+            }
+            req.httpBody = pcm16k.withUnsafeBufferPointer { Data(buffer: $0) }
+            let (data, _) = try await URLSession.shared.data(for: req)
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let total = (obj["total_samples"] as? Int) ?? 0
+                let autoTrain = (obj["auto_train_triggered"] as? Bool) ?? false
+                mlxLogger.info("Captured anonymized personal correction (total=\(total), autoTrain=\(autoTrain))")
+            }
+        } catch {
+            mlxLogger.warning("captureCorrection skipped: \(error.localizedDescription)")
+        }
+    }
+
+    func triggerPersonalTraining() async throws {
+        let cfg = lock.withLock { config }
+        try await ensureDaemonAndWarmup()
+        let url = URL(string: "http://127.0.0.1:\(cfg.port)/train_personal")!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 10
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            let msg = String(data: data, encoding: .utf8) ?? "HTTP error"
+            throw NSError(domain: "Idiolect.MLX", code: -5, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+    }
+
+    func shutdown() {
+        let proc = lock.withLock { () -> Process? in
+            let p = self.process
+            self.process = nil
+            return p
+        }
+        if let proc, proc.isRunning {
+            proc.terminate()
+        }
+    }
+
+    // MARK: - SpeechEngine Conformance
+
+    func prepare(contextualTerms: [String], localeIdentifier: String) async throws {
+        lock.withLock {
+            self.preparedVocab = contextualTerms
+            self.preparedLocale = localeIdentifier
+        }
+        // Fire-and-forget ensure daemon is warm if not already running
+        try await ensureDaemonAndWarmup()
+    }
+
+    func setPreparedVocab(_ terms: [String]) {
+        lock.withLock {
+            self.preparedVocab = terms
+        }
+    }
+
+    func startStreaming(onUpdate: @escaping @Sendable (SpeechTranscriptUpdate) -> Void) async throws {
+        lock.withLock {
+            self.streamCallback = onUpdate
+        }
+        onUpdate(SpeechTranscriptUpdate(committedText: "", volatileText: "Idiolect-ASR 0.6B 듣는 중..."))
+    }
+
+    func appendAudioBuffer(_ buffer: AVAudioPCMBuffer) {
+        // PCM is accumulated by AudioCaptureService and passed in full on finishRecognition(compactedPCM16k:)
+    }
+
+    func finishRecognition(compactedPCM16k: [Float]) async throws -> String {
+        guard compactedPCM16k.count >= 1600 else { return "" }
+
+        let (cfg, vocab, locale) = lock.withLock {
+            (self.config, self.preparedVocab, self.preparedLocale)
+        }
+        try await ensureDaemonAndWarmup()
+
+        let url = URL(string: "http://127.0.0.1:\(cfg.port)/transcribe")!
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+
+        let langName = locale.lowercased().hasPrefix("en") ? "English" : "Korean"
+        let modeName = cfg.structuredModeEnabled ? "structured" : "clean"
+        req.setValue(langName, forHTTPHeaderField: "X-Language")
+        req.setValue(modeName, forHTTPHeaderField: "X-Mode")
+
+        if cfg.vocabBiasingEnabled, !vocab.isEmpty {
+            let joined = vocab.prefix(12).joined(separator: ", ")
+            if let encoded = joined.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                req.setValue(encoded, forHTTPHeaderField: "X-Vocab")
+            }
+        }
+
+        let pcmData = compactedPCM16k.withUnsafeBufferPointer { ptr in
+            Data(buffer: ptr)
+        }
+        req.httpBody = pcmData
+
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            let bodyStr = String(data: data, encoding: .utf8) ?? "HTTP error"
+            throw NSError(
+                domain: "Idiolect.MLX",
+                code: (resp as? HTTPURLResponse)?.statusCode ?? -4,
+                userInfo: [NSLocalizedDescriptionKey: "Idiolect-ASR 추론 실패: \(bodyStr)"]
+            )
+        }
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ""
+        }
+        let text = (json["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if let ms = json["latency_ms"] as? Double {
+            lock.withLock { self.lastLatencyMs = ms }
+            mlxLogger.info("Idiolect-ASR finished in \(ms, format: .fixed(precision: 1))ms (chars=\(text.count))")
+        }
+        return text
+    }
+
+    func cancel() {
+        lock.withLock {
+            self.streamCallback = nil
+        }
+    }
+}
