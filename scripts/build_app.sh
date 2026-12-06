@@ -14,9 +14,9 @@ if [ -d "/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk" ] && [ ! -d "/
     SDK_FLAGS=(--sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk)
 fi
 
-swift build -c release "${SDK_FLAGS[@]}"
+swift build -c release ${SDK_FLAGS[@]+"${SDK_FLAGS[@]}"}
 
-BIN_PATH="$(swift build -c release "${SDK_FLAGS[@]}" --show-bin-path)/IdiolectApp"
+BIN_PATH="$(swift build -c release ${SDK_FLAGS[@]+"${SDK_FLAGS[@]}"} --show-bin-path)/IdiolectApp"
 if [ ! -x "$BIN_PATH" ]; then
     echo "Error: Built binary not found at $BIN_PATH" >&2
     exit 1

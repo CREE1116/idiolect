@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Idiolect (개인어) — 쓸수록 내 말귀를 알아듣는 1인용 로컬 macOS 음성 입력기</title>
-  <meta name="description" content="Swift 6 + Zero-Dependency Rust Core + Custom MLX 0.6B + Personal LoRA 기반 1인용 로컬 macOS Push-to-Talk 음성 입력기" />
+  <title>Idiolect — 쓸수록 내 말귀를 알아듣는 macOS 음성 입력기</title>
+  <meta name="description" content="클라우드 없이 맥에서 바로 돌아가는 1인용 로컬 Push-to-Talk 음성 입력기. Rust Core + MLX 0.6B + Personal LoRA." />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,155 +16,160 @@
         <span>Idiolect</span>
       </a>
       <nav class="nav-links">
-        <a href="#pipeline">아키텍처</a>
-        <a href="#personalization">3층 개인화</a>
-        <a href="#craft">macOS 디테일</a>
+        <a href="#how">작동 방식</a>
+        <a href="#install">설치</a>
         <a href="docs/">공식 문서</a>
         <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub ↗</a>
       </nav>
     </div>
   </header>
 
-  <main class="container">
+  <main class="wrap">
     <section class="hero">
-      <div class="dog-stage" title="Idiolect Companion">
-        <img src="assets/AppIcon.svg" alt="Idiolect Dog Mark" />
-      </div>
       <div>
-        <span class="eyebrow"><span class="dot"></span> 100% LOCAL · macOS 15+ APPLE SILICON</span>
-      </div>
-      <h1>쓸수록 내 말귀를 알아듣는<br />1인용 로컬 음성 입력기</h1>
-      <p class="lead">
-        클라우드 전송도, 월 구독료도, 방해되는 팝업도 없습니다.<br />
-        <code>오른쪽 Option</code> 키를 누르고 평소처럼 말하면 내 어휘·오타·발음 습관에 조용히 맞춰집니다.
-      </p>
-
-      <div class="actions">
-        <a class="btn btn-primary" href="docs/">공식 문서 시작하기</a>
-        <a class="btn btn-secondary" href="https://github.com/CREE1116/idiolect/releases" target="_blank" rel="noreferrer">최신 릴리즈 다운로드</a>
-      </div>
-
-      <div class="install-box">
-        <div class="install-tabs">
-          <button class="tab-btn active" onclick="selectInstall('brew', this)">Homebrew (권장)</button>
-          <button class="tab-btn" onclick="selectInstall('curl', this)">install.sh</button>
-          <button class="tab-btn" onclick="selectInstall('source', this)">소스 빌드</button>
+        <div class="kicker"><span class="kicker-dot"></span> 100% LOCAL · macOS 15+</div>
+        <h1>쓸수록 내 말귀를<br />알아듣는 음성 입력기</h1>
+        <p>
+          오른쪽 <code>Option</code>을 누르고 평소처럼 말하세요.<br />
+          내 어휘, 자주 고치는 오타, 발음 습관까지 맥 안에서 조용히 배웁니다.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#install">Homebrew로 설치</a>
+          <a class="btn btn-ghost" href="docs/">공식 문서</a>
         </div>
-        <div class="install-cmd">
-          <pre id="install-code">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect
+        <div class="meta-note">Apple Silicon · 0MB 기본 모드 / 0.6B MLX · MIT</div>
+      </div>
+
+      <!-- Interactive Live Notch Demo -->
+      <div class="demo-stage">
+        <div class="mac-topbar">
+          <div class="notch-pill active" id="notch-pill">
+            <span class="wave"><span></span><span></span><span></span><span></span></span>
+            <span id="notch-status">듣는 중 · 0.22s</span>
+          </div>
+        </div>
+        <div class="demo-body">
+          <div class="demo-dog-row">
+            <div class="dog-tile">
+              <img src="assets/AppIcon.svg" alt="Idiolect" />
+            </div>
+            <div class="demo-caption">
+              <strong>실제 입력 변환 미리보기</strong>
+              상황을 눌러 Idiolect가 문장을 다듬는 방식을 확인하세요.
+            </div>
+          </div>
+
+          <div class="demo-tabs">
+            <button class="demo-tab active" onclick="showCase(0, this)">한영 혼용</button>
+            <button class="demo-tab" onclick="showCase(1, this)">자가 정정</button>
+            <button class="demo-tab" onclick="showCase(2, this)">무음 학습</button>
+          </div>
+
+          <div class="diff-box">
+            <div class="diff-raw" id="diff-raw">"어... 리액트로 풀리퀘스트 올릴게요"</div>
+            <div class="diff-clean" id="diff-clean">React로 PR 올릴게요</div>
+            <span class="diff-tag" id="diff-tag">추임새 제거 · 한영 조사(로) 보존 · 0.4ms</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="section-head">
+        <h2>말할수록 정확해지는 3층 구조</h2>
+        <p>모델 힌트, 결정론적 치환, 화자 적응을 각각 가장 잘하는 레이어에 나눴습니다.</p>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <div class="row-num">01</div>
+          <div class="row-title">어휘 사전 · TF-IDF</div>
+          <div class="row-desc">앱마다 자주 말하는 단어를 TF-IDF로 자동 편입하고, 여러 앱에서 반복되면 공용으로 승격합니다. 발화 직전 상위 5개만 모델에 주입합니다.</div>
+        </div>
+        <div class="row">
+          <div class="row-num">02</div>
+          <div class="row-title">치환 단어장 · 무음 학습</div>
+          <div class="row-desc">입력 직후 오타를 고치면 팝업 없이 해당 앱 치환 규칙에 자동 등록됩니다. 단순 내용 변경(화요일→목요일)은 자모 유사도로 차단합니다.</div>
+        </div>
+        <div class="row">
+          <div class="row-num">03</div>
+          <div class="row-title">Personal LoRA · r=4</div>
+          <div class="row-desc">온보딩 5문장이나 수정 이력으로 내 발음·말투·끊어 말하기 습관에 적응합니다. 원본 음성은 특징 추출 직후 메모리에서 즉시 폐기됩니다.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="spec-grid">
+        <div class="spec-item">
+          <div class="spec-val">0 MB</div>
+          <div class="spec-label">Apple 온디바이스 기본 모드</div>
+        </div>
+        <div class="spec-item">
+          <div class="spec-val">&lt;1 ms</div>
+          <div class="spec-label">외부 크레이트 0개 Rust 정제</div>
+        </div>
+        <div class="spec-item">
+          <div class="spec-val">A2DP</div>
+          <div class="spec-label">블루투스 스테레오 음질 보호</div>
+        </div>
+        <div class="spec-item">
+          <div class="spec-val">100%</div>
+          <div class="spec-label">로컬 실행 · 외부 전송 없음</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="section-head">
+        <h2>30초 만에 시작하기</h2>
+        <p>macOS 15 (Sequoia) 이상 · Apple Silicon</p>
+      </div>
+      <div class="install-card">
+        <pre id="brew-cmd">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect
 brew install --cask idiolect</pre>
-          <button class="copy-btn" onclick="copyInstall(this)">복사</button>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2 class="section-title">말한 대로, 하지만 훨씬 깔끔하게</h2>
-      <p class="section-sub">추임새, 자가 정정, 한영 조사 보정, 오염 방지 사후 수정 학습이 1ms 미만으로 동작합니다.</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>실제로 말한 문장</th>
-              <th>커서에 입력되는 결과</th>
-              <th>적용 기술</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>"어... 리액트로 풀리퀘스트 올릴게요"</td>
-              <td><strong>React로 PR 올릴게요</strong></td>
-              <td>추임새 제거 + 한영 조사(로) 보존</td>
-            </tr>
-            <tr>
-              <td>"두 시 아니 세 시에 슬랙으로 말고 메일로 보내줘"</td>
-              <td><strong>세 시에 메일로 보내줘</strong></td>
-              <td>자가 정정(Self-Repair) 자동 반영</td>
-            </tr>
-            <tr>
-              <td>"내일 점심에 뭐 먹지"</td>
-              <td><strong>내일 점심에 뭐 먹지?</strong></td>
-              <td>의문사 "뭐" 보존 + 문장부호 복원</td>
-            </tr>
-            <tr>
-              <td><em>입력 후 "애별" → "앱별" 수정</em></td>
-              <td><strong>해당 앱 치환 단어장에 무음 자동 등록</strong></td>
-              <td>AX 15초 수정 감지 + <code>NEW</code> 배지</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="pipeline">
-      <h2 class="section-title">End-to-End 로컬 파이프라인</h2>
-      <p class="section-sub">0MB Apple 온디바이스 모드와 전용 파인튜닝 Idiolect-ASR 0.6B MLX 모드를 자유롭게 선택합니다.</p>
-      <div class="diagram-wrap">
-        <img src="assets/readme/pipeline-diagram.svg" alt="Idiolect Voice Pipeline Diagram" />
-      </div>
-    </section>
-
-    <section id="personalization">
-      <h2 class="section-title">역할이 분리된 3층 개인화</h2>
-      <p class="section-sub">어휘는 TF-IDF가, 오타 교정은 Rust가, 발음·말투 습관은 Personal LoRA가 맡습니다.</p>
-      <div class="diagram-wrap">
-        <img src="assets/readme/personalization-loop.svg" alt="3-Layer Personalization Architecture" />
-      </div>
-    </section>
-
-    <section id="craft">
-      <h2 class="section-title">macOS 하드웨어 디테일</h2>
-      <p class="section-sub">매일 쓰는 도구이기 때문에 사소한 불편함까지 네이티브 레벨에서 해결했습니다.</p>
-      <div class="grid-3">
-        <div class="card">
-          <h3>Bluetooth A2DP 스테레오 보호</h3>
-          <p>순수 CoreAudio HAL로 내장 마이크에서 직접 수음해 블루투스 헤드폰 음질이 모노(HFP)로 떨어지지 않습니다.</p>
-        </div>
-        <div class="card">
-          <h3>MacBook Dynamic Notch HUD</h3>
-          <p>물리 노치에서 120Hz 스프링으로 부드럽게 펼쳐지는 미니멀 다크 HUD로 작업 흐름을 방해하지 않습니다.</p>
-        </div>
-        <div class="card">
-          <h3>5문장 온보딩 보이스 캘리브레이션</h3>
-          <p>처음 만날 때 짧은 5문장만 들려주면 발화 리듬과 초기 Personal LoRA(r=4)를 첫날부터 맞춥니다.</p>
-        </div>
-        <div class="card">
-          <h3>원본 음성 미보관 · 로컬 SQLite</h3>
-          <p>개인화 특징 추출 직후 원본 PCM은 즉시 메모리에서 폐기되며 모든 데이터는 로컬 <code>0600</code> DB에만 저장됩니다.</p>
-        </div>
-        <div class="card">
-          <h3>Zero-Dependency Rust 코어</h3>
-          <p>외부 크레이트 0개의 순수 Rust 정적 라이브러리(<code>idiolect-core</code>)로 1ms 미만의 정제 속도를 보장합니다.</p>
-        </div>
-        <div class="card">
-          <h3>라이트 / 다크 모드 자동 추종</h3>
-          <p>라이트 모드(웜 아이보리 + 잉크 아웃라인)와 다크 모드(웜 차콜 + 아이보리 아웃라인)를 시스템 설정에 맞춰 전환합니다.</p>
-        </div>
+        <button class="copy-btn" onclick="copyBrew(this)">명령어 복사</button>
       </div>
     </section>
   </main>
 
   <footer>
-    Idiolect (개인어) · MIT License · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">github.com/CREE1116/idiolect</a>
+    Idiolect · MIT License · <a href="docs/">공식 문서</a> · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a>
   </footer>
 
   <script>
-    const cmds = {
-      brew: `brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect\nbrew install --cask idiolect`,
-      curl: `curl -fsSL https://raw.githubusercontent.com/CREE1116/idiolect/main/install.sh | bash`,
-      source: `git clone https://github.com/CREE1116/idiolect.git\ncd idiolect && ./scripts/build_app.sh && open ./dist/Idiolect.app`
-    };
-    function selectInstall(key, btn) {
-      document.getElementById('install-code').textContent = cmds[key];
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    const cases = [
+      {
+        raw: '"어... 리액트로 풀리퀘스트 올릴게요"',
+        clean: 'React로 PR 올릴게요',
+        tag: '추임새 제거 · 한영 조사(로) 보존 · 0.4ms',
+        status: '정제 완료 · 0.4ms'
+      },
+      {
+        raw: '"두 시 아니 세 시에 슬랙으로 말고 메일로 보내줘"',
+        clean: '세 시에 메일로 보내줘',
+        tag: '자가 정정(Self-Repair) 자동 반영',
+        status: '자가 정정 · 0.5ms'
+      },
+      {
+        raw: '입력 후 "애별" → "앱별" 직접 수정',
+        clean: '다음부터 해당 앱에서 "앱별" 자동 교정',
+        tag: '무음 치환 학습 · 확인 전 NEW 배지',
+        status: '무음 학습 반영됨'
+      }
+    ];
+    function showCase(i, btn) {
+      const c = cases[i];
+      document.getElementById('diff-raw').textContent = c.raw;
+      document.getElementById('diff-clean').textContent = c.clean;
+      document.getElementById('diff-tag').textContent = c.tag;
+      document.getElementById('notch-status').textContent = c.status;
+      document.querySelectorAll('.demo-tab').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
     }
-    function copyInstall(btn) {
-      const text = document.getElementById('install-code').textContent;
-      navigator.clipboard.writeText(text).then(() => {
-        const old = btn.textContent;
+    function copyBrew(btn) {
+      navigator.clipboard.writeText(document.getElementById('brew-cmd').textContent).then(() => {
         btn.textContent = '복사됨 ✓';
-        setTimeout(() => btn.textContent = old, 1400);
+        setTimeout(() => btn.textContent = '명령어 복사', 1500);
       });
     }
   </script>
