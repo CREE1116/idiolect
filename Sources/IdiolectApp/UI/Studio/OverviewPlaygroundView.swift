@@ -24,7 +24,7 @@ struct OverviewPlaygroundView: View {
     }()
 
     private var currentDogMood: IdiolectDogCompanionView.Mood {
-        if case .listening = coordinator.phase {
+        if case .recording = coordinator.phase {
             return .listening
         }
         if coordinator.mlxRuntimeStatus.isTrainingPersonal {
@@ -47,7 +47,7 @@ struct OverviewPlaygroundView: View {
         if let petMessage {
             return petMessage
         }
-        if case .listening = coordinator.phase {
+        if case .recording = coordinator.phase {
             return "열심히 듣고 있어요..."
         }
         if coordinator.mlxRuntimeStatus.isTrainingPersonal {
@@ -140,7 +140,7 @@ struct OverviewPlaygroundView: View {
                         .padding(.vertical, 2)
                         .background(
                             Capsule()
-                                .fill(IdiolectTheme.surfaceInteractive)
+                                .fill(IdiolectTheme.surfaceElevated)
                         )
                 }
 
@@ -210,7 +210,7 @@ struct OverviewPlaygroundView: View {
                     .padding(.vertical, 2.5)
                     .background(
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(IdiolectTheme.surfaceInteractive)
+                            .fill(IdiolectTheme.surfaceElevated)
                     )
 
                 Text(Self.timeFormatter.string(from: item.timestamp))
