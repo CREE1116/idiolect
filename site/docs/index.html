@@ -154,7 +154,7 @@ brew install --cask idiolect</code></pre>
           <tr>
             <td><strong>5. 결정론적 정제</strong></td>
             <td>Rust · <code>polish.rs</code> + <code>codeswitch.rs</code></td>
-            <td>외부 크레이트 0개 Rust 코어가 자가 정정·조사 결합·사용자 확정 교정 안전망을 최종 검증 (<code>&lt;1ms</code>)</td>
+            <td>외부 크레이트 0개 Rust 코어가 중간 말 수정·조사 결합·확정 교정 안전망을 최종 검증 (<code>&lt;1ms</code>)</td>
           </tr>
           <tr>
             <td><strong>6. 커서 안전 입력</strong></td>
@@ -178,7 +178,7 @@ brew install --cask idiolect</code></pre>
         <li>등록된 단어가 수백 개가 되어도 모델 프롬프트에 전부 넣지 않고, 발화 직전 Rust 음운 라우터가 <strong>상위 5개만 골라 <code>vocab=</code>로 주입</strong>해 환각을 막습니다.</li>
       </ul>
 
-      <h3>루프 2 · 무음 사후 수정 학습 & 오염 방지 (Anti-Poisoning)</h3>
+      <h3>루프 2 · 오타 수정 자동 학습 & 오염 방지</h3>
       <ul>
         <li>입력이 끝난 뒤 15초 안에 사용자가 커서 주변 글자를 직접 고치면(예: <code>애별 → 앱별</code>), <code>PostEditWatcher</code>가 Accessibility 트리로 변경분을 조용히 감지합니다.</li>
         <li><strong>오염 방지 가드</strong>: 한글 자모 분해 + 연음 정규화 + 한영 음차 유사도를 계산해, 발음이 비슷한 오타 교정(<code>수파베이스 → Supabase</code>)만 학습하고 단순 생각 변경(<code>화요일 → 목요일</code>)은 자동 차단합니다.</li>

@@ -61,8 +61,8 @@
 
           <div class="demo-tabs">
             <button class="demo-tab active" onclick="showCase(0, this)">한영 혼용</button>
-            <button class="demo-tab" onclick="showCase(1, this)">자가 정정</button>
-            <button class="demo-tab" onclick="showCase(2, this)">무음 학습</button>
+            <button class="demo-tab" onclick="showCase(1, this)">중간 수정</button>
+            <button class="demo-tab" onclick="showCase(2, this)">자동 학습</button>
           </div>
 
           <div class="diff-box">
@@ -87,8 +87,8 @@
         </div>
         <div class="row">
           <div class="row-num">02</div>
-          <div class="row-title">치환 단어장 · 무음 학습</div>
-          <div class="row-desc">입력 직후 오타를 고치면 팝업 없이 해당 앱 치환 규칙에 자동 등록됩니다. 단순 내용 변경(화요일→목요일)은 자모 유사도로 차단합니다.</div>
+          <div class="row-title">수정 자동 학습</div>
+          <div class="row-desc">입력 직후 오타를 고치면 팝업 없이 내 단어에 자동 반영됩니다. 단순 내용 변경(화요일→목요일)은 발음 유사도로 걸러내 사전 오염을 막습니다.</div>
         </div>
         <div class="row">
           <div class="row-num">03</div>
@@ -152,14 +152,14 @@ brew install --cask idiolect</pre>
       {
         raw: '"두 시 아니 세 시에 슬랙으로 말고 메일로 보내줘"',
         clean: '세 시에 메일로 보내줘',
-        tag: '자가 정정(Self-Repair) 자동 반영',
-        status: '자가 정정 · 0.5ms'
+        tag: '말하다 고친 내용만 깔끔하게 반영',
+        status: '중간 수정 · 0.5ms'
       },
       {
         raw: '입력 후 "애별" → "앱별" 직접 수정',
         clean: '다음부터 해당 앱에서 "앱별" 자동 교정',
-        tag: '무음 치환 학습 · 확인 전 NEW 배지',
-        status: '무음 학습 반영됨'
+        tag: '팝업 없이 자동 학습 · NEW 배지 표시',
+        status: '자동 학습 완료'
       }
     ];
     function showCase(i, btn) {
