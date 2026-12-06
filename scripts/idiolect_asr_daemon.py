@@ -52,8 +52,7 @@ PERSONAL_LORA_CONFIG = {
 
 
 def format_system_prompt(mode: str, vocab_list: list[str]) -> str:
-    m = "structured" if mode == "structured" else "clean"
-    parts = [f"mode={m}"]
+    parts = ["mode=clean"]
     cleaned = [v.strip() for v in vocab_list if v and v.strip()]
     if cleaned:
         parts.append("vocab=" + ", ".join(cleaned[:14]))
@@ -137,6 +136,12 @@ class MLXRuntimeState:
             self.model.model.load_weights(str(self.adapter_path), strict=False)
             mx.eval(self.model.parameters())
 
+    def _is_personal_lora_compatible(self) -> bool:
+        if not self.adapter_path.exists():
+            return False
+        pstate = self._read_personal_state()
+        return pstate.get("base_model") == self.model_dir.name
+
     def ensure_loaded_locked(self) -> None:
         if self.model is not None:
             return
@@ -145,10 +150,15 @@ class MLXRuntimeState:
         t0 = time.perf_counter()
         self.model = load_stt(str(self.model_dir))
         self.lora_attached = False
-        if self.adapter_path.exists():
+        if self._is_personal_lora_compatible():
             self._attach_personal_lora_locked(load_existing=True)
             print(f"[IdiolectMLX] Loaded {self.model_dir.name} + personal_lora in {time.perf_counter() - t0:.2f}s", flush=True)
         else:
+            if self.adapter_path.exists():
+                print(
+                    f"[IdiolectMLX] Skipping stale personal_lora trained for different base model (current={self.model_dir.name})",
+                    flush=True,
+                )
             print(f"[IdiolectMLX] Loaded {self.model_dir.name} in {time.perf_counter() - t0:.2f}s", flush=True)
         self.last_used_at = time.monotonic()
 
@@ -163,7 +173,7 @@ class MLXRuntimeState:
                 "ready": True,
                 "model_loaded": True,
                 "model_dir": str(self.model_dir),
-                "personal_lora_active": self.lora_attached and self.adapter_path.exists(),
+                "personal_lora_active": self.lora_attached and self._is_personal_lora_compatible(),
                 "load_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             }
 
@@ -178,7 +188,8 @@ class MLXRuntimeState:
         idle_s = int(max(0, time.monotonic() - self.last_used_at)) if loaded else 0
         total_samples = len(self._list_sample_jsons())
         pstate = self._read_personal_state()
-        trained_cnt = int(pstate.get("trained_sample_count", 0))
+        compatible = self._is_personal_lora_compatible()
+        trained_cnt = int(pstate.get("trained_sample_count", 0)) if compatible else 0
         pending = max(0, total_samples - trained_cnt)
         return {
             "ready": True,
@@ -191,7 +202,7 @@ class MLXRuntimeState:
             "download_error": self.download_error,
             "personal_sample_count": total_samples,
             "personal_pending_count": pending,
-            "personal_lora_active": self.adapter_path.exists(),
+            "personal_lora_active": compatible,
             "is_training_personal": self.is_training_personal,
             "personal_train_step": self.personal_train_step,
             "personal_train_total_steps": self.personal_train_total_steps,
@@ -336,7 +347,7 @@ class MLXRuntimeState:
         try:
             with self.lock:
                 self.ensure_loaded_locked()
-                self._attach_personal_lora_locked(load_existing=True)
+                self._attach_personal_lora_locked(load_existing=self._is_personal_lora_compatible())
 
                 jsons = self._list_sample_jsons()[-80:]  # Train on up to 80 most recent corrections
                 if not jsons:
@@ -432,6 +443,7 @@ class MLXRuntimeState:
                 weights = dict(tree_flatten(model.model.trainable_parameters()))
                 mx.save_safetensors(str(self.adapter_path), weights)
                 self._write_personal_state({
+                    "base_model": self.model_dir.name,
                     "trained_sample_count": len(self._list_sample_jsons()),
                     "last_trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "last_train_seconds": round(time.perf_counter() - t0, 1),

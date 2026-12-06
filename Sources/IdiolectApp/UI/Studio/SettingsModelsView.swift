@@ -95,21 +95,6 @@ struct SettingsModelsView: View {
                     }
                     .toggleStyle(.switch)
 
-                    Toggle(isOn: Binding(
-                        get: { coordinator.idiolectMLXConfig.structuredModeEnabled },
-                        set: { coordinator.idiolectMLXConfig.structuredModeEnabled = $0 }
-                    )) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("발화 구조화 모드 (옵션 · mode=structured)")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(IdiolectTheme.textPrimary)
-                            Text("첫째·둘째 같은 나열 발화를 불릿 리스트로 정리합니다. 평소에는 꺼두는 것을 권장합니다.")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(IdiolectTheme.textSecondary)
-                        }
-                    }
-                    .toggleStyle(.switch)
-
                     Divider().overlay(IdiolectTheme.borderHairline)
 
                     HStack(spacing: 8) {

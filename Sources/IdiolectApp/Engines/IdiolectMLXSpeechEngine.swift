@@ -6,17 +6,15 @@ private let mlxLogger = Logger(subsystem: "com.leejongmin.idiolect", category: "
 
 struct IdiolectMLXConfig: Codable, Sendable, Equatable {
     var vocabBiasingEnabled: Bool
-    var structuredModeEnabled: Bool
     var idleSleepSeconds: Int
     var port: Int
     var hfRepoId: String
 
     static let defaultConfig = IdiolectMLXConfig(
         vocabBiasingEnabled: true,
-        structuredModeEnabled: false,
         idleSleepSeconds: 300,
         port: 18432,
-        hfRepoId: ""
+        hfRepoId: "lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"
     )
 }
 
@@ -322,7 +320,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             req.timeoutInterval = 12
             req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
             req.setValue("Korean", forHTTPHeaderField: "X-Language")
-            req.setValue(cfg.structuredModeEnabled ? "structured" : "clean", forHTTPHeaderField: "X-Mode")
+            req.setValue("clean", forHTTPHeaderField: "X-Mode")
             if let encText = correctedText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
                 req.setValue(encText, forHTTPHeaderField: "X-Corrected-Text")
             }
@@ -410,7 +408,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
 
         let langName = locale.lowercased().hasPrefix("en") ? "English" : "Korean"
-        let modeName = cfg.structuredModeEnabled ? "structured" : "clean"
+        let modeName = "clean"
         req.setValue(langName, forHTTPHeaderField: "X-Language")
         req.setValue(modeName, forHTTPHeaderField: "X-Mode")
 
