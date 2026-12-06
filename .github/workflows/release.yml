@@ -56,6 +56,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
+          ASSET="${{ env.asset }}"
           gh release create "${TAG}" "${ASSET}" SHA256SUMS.txt \
             --title "Idiolect ${TAG}" \
             --generate-notes \
