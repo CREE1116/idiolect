@@ -558,6 +558,9 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
 
 private final class AnalyzerInputBox: @unchecked Sendable {
     let input: Any
+    init(raw: Any) {
+        self.input = raw
+    }
     #if compiler(>=6.2)
     @available(macOS 26.0, *)
     init(input: AnalyzerInput) {
