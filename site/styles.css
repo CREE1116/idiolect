@@ -448,6 +448,47 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 }
 .docs-content p, .docs-content li { color: var(--muted); font-size: 14.5px; }
 .docs-content strong { color: var(--ink); }
+.docs-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0 22px;
+  font-size: 13.5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.docs-content th, .docs-content td {
+  padding: 10px 13px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.docs-content th {
+  background: var(--subtle-bg);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.docs-content tr:last-child td { border-bottom: none; }
+.docs-content img.doc-diagram {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 16px 0 22px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.docs-callout {
+  margin: 16px 0 20px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--subtle-bg);
+  border-left: 3px solid var(--accent);
+  font-size: 13.5px;
+  color: var(--muted);
+}
 
 footer {
   border-top: 1px solid var(--line);
