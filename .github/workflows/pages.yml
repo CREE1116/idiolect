@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir -p site/assets/readme
           cp assets/AppIcon.svg site/assets/AppIcon.svg
-          cp assets/readme/*.svg site/assets/readme/
+          cp assets/readme/* site/assets/readme/
 
       - uses: actions/configure-pages@v5
 

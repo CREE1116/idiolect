@@ -63,6 +63,24 @@ struct OverviewPlaygroundView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if case .available(let info) = coordinator.updateState {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(IdiolectTheme.statusEmerald)
+                    Text("새 버전 v\(info.latestVersion) 출시됨")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    Spacer()
+                    IdiolectPrimaryButton(title: "다운로드 (.dmg)") {
+                        coordinator.openUpdateDownload()
+                    }
+                }
+                .obsidianCard(cornerRadius: 10, padding: 12)
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
+            }
+
             // Top Companion Header (compact, warm, interactive — zero clutter)
             HStack(spacing: 18) {
                 Button {
@@ -193,6 +211,9 @@ struct OverviewPlaygroundView: View {
         }
         .task {
             await coordinator.refreshMLXStatus()
+            if case .idle = coordinator.updateState {
+                coordinator.checkForUpdates(userInitiated: false)
+            }
         }
         .onDisappear {
             petResetTask?.cancel()

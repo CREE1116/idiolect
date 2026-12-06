@@ -2,6 +2,24 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.2.0] - 2026-12-07
+
+### Added
+- **Idiolect-ASR 0.6B (`v0.3`, 8-bit MLX)** published on Hugging Face ([`lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit)):
+  - Bidirectional `vocab=` script-following (respects English vs Korean dictionary spelling: `90–100%` unseen hit)
+  - Multi-term Korean-English code-switching (`100%` unseen hit)
+  - Korean ITN for numbers, dates, times, percentages, and technical units (`512MB`, `3시 30분`, `35%`)
+  - Audio speed perturbation + ambient noise + consonant muffling augmentation (`ko_noisy_fast` error cut nearly in half)
+- **Zero-Config Auto-Detect Rust Background Noise Suppressor** (`crates/idiolect-core/src/denoise.rs`): bit-exact bypass in quiet rooms (`<-47 dBFS`), automatic 80Hz high-pass + adaptive Wiener suppression in noisy environments while preserving Bluetooth A2DP stereo.
+- **GitHub Releases Auto-Update Checker** (`AppUpdateChecker.swift`): silent check on launch + manual check in Settings + one-click `.dmg` download banner when a new version is available.
+- **Automated macOS `.dmg` Packaging** (`scripts/build_dmg.sh` & Release CI) with stable latest download link.
+- **Personal LoRA Auto-Retrain on Base Model Change**: prevents stale LoRA weight mismatch across base model upgrades and automatically re-adapts saved user samples in the background.
+
+### Changed
+- **Redesigned Home Tab**: replaced cluttered status chips with an interactive Dog Companion (petting reactions, live mic ear movement, learning nod) and a scrollable **Recent Dictations** timeline with one-click copy and inline correction learning.
+- **Unified `내 단어` Personalization UI**: merged separate vocabulary & replacement tabs into one clean per-app / global word list, removed redundant undo clutter, and fixed full-row hit-testing on macOS SwiftUI.
+- **Removed `mode=structured`**: focused 100% of 0.6B model capacity and app UX on clean dictation.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

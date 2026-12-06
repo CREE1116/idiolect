@@ -80,6 +80,7 @@ final class DictationCoordinator {
     var lastDictation: LastDictationSummary?
     var recentDictations: [LastDictationSummary] = []
     var statusBanner: String?
+    var updateState: AppUpdateState = .idle
 
     // Onboarding & Permissions
     var accessibilityTrusted: Bool = false
@@ -505,6 +506,32 @@ final class DictationCoordinator {
         let dir = LightweightModelCatalog.modelsDirectory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
+    }
+
+    func checkForUpdates(userInitiated: Bool = false) {
+        if case .checking = updateState { return }
+        if userInitiated {
+            updateState = .checking
+        }
+        Task { [weak self] in
+            let result = await AppUpdateChecker.checkLatestRelease()
+            await MainActor.run {
+                guard let self else { return }
+                if !userInitiated, case .failed = result {
+                    // Silent failure on background launch check
+                    return
+                }
+                self.updateState = result
+            }
+        }
+    }
+
+    func openUpdateDownload() {
+        if case .available(let info) = updateState {
+            NSWorkspace.shared.open(info.dmgDownloadURL ?? info.releaseURL)
+        } else {
+            NSWorkspace.shared.open(AppUpdateChecker.fallbackReleasesPage)
+        }
     }
 
     func installedModelsTotalBytes() -> Int64 {

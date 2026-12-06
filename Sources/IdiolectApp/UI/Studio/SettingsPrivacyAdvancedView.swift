@@ -145,6 +145,48 @@ struct SettingsPrivacyAdvancedView: View {
                     }
                 }
                 .obsidianCard(padding: 18)
+
+                // App Version & GitHub Release Update Check
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("앱 업데이트")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+
+                    let updateDetail: String = {
+                        switch coordinator.updateState {
+                        case .idle:
+                            return "현재 버전 v\(AppUpdateChecker.currentVersion) · GitHub Releases에서 새 버전을 확인합니다."
+                        case .checking:
+                            return "GitHub Releases 확인 중..."
+                        case .upToDate(let v):
+                            return "현재 최신 버전(v\(v))을 사용 중입니다."
+                        case .available(let info):
+                            return "새 버전 v\(info.latestVersion)이 출시되었습니다. (현재 v\(AppUpdateChecker.currentVersion))"
+                        case .failed(let msg):
+                            return msg
+                        }
+                    }()
+
+                    if case .available = coordinator.updateState {
+                        utilityRow(
+                            title: "Idiolect v\(AppUpdateChecker.currentVersion)",
+                            detail: updateDetail,
+                            buttonTitle: "새 버전 다운로드 (.dmg)"
+                        ) {
+                            coordinator.openUpdateDownload()
+                        }
+                    } else {
+                        utilityRow(
+                            title: "Idiolect v\(AppUpdateChecker.currentVersion)",
+                            detail: updateDetail,
+                            buttonTitle: coordinator.updateState == .checking ? "확인 중..." : "업데이트 확인",
+                            isDisabled: coordinator.updateState == .checking
+                        ) {
+                            coordinator.checkForUpdates(userInitiated: true)
+                        }
+                    }
+                }
+                .obsidianCard(padding: 18)
             }
             .padding(32)
         }
