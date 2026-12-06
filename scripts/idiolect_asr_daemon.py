@@ -78,6 +78,7 @@ class MLXRuntimeState:
         self.is_downloading = False
         self.download_error: str | None = None
         self.is_training_personal = False
+        self._auto_retrained_for_model = ""
         self.personal_train_step = 0
         self.personal_train_total_steps = 0
         self.personal_train_loss = 0.0
@@ -160,6 +161,18 @@ class MLXRuntimeState:
                     flush=True,
                 )
             print(f"[IdiolectMLX] Loaded {self.model_dir.name} in {time.perf_counter() - t0:.2f}s", flush=True)
+            # Auto-retrain Personal LoRA in background when base model changes and saved user samples exist
+            if (
+                self._auto_retrained_for_model != self.model_dir.name
+                and not self.is_training_personal
+                and len(self._list_sample_jsons()) >= 3
+            ):
+                self._auto_retrained_for_model = self.model_dir.name
+                print(
+                    f"[IdiolectMLX] Auto-retraining Personal LoRA for new base model {self.model_dir.name}...",
+                    flush=True,
+                )
+                threading.Thread(target=self._run_personal_lora_training, daemon=True).start()
         self.last_used_at = time.monotonic()
 
     def warmup(self, model_dir: str | None = None) -> dict:
