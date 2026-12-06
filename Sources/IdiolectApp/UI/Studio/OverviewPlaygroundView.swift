@@ -81,6 +81,52 @@ struct OverviewPlaygroundView: View {
                 .padding(.top, 16)
             }
 
+            if let notes = coordinator.unseenReleaseNotes {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Text("v\(notes.version) 업데이트")
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(IdiolectTheme.statusEmerald.opacity(0.14)))
+                        Text(notes.headline)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            coordinator.dismissReleaseNotes()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textMuted)
+                                .padding(4)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("닫기")
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(notes.highlights.prefix(4), id: \.self) { line in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text("•")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundStyle(IdiolectTheme.statusEmerald)
+                                Text(line)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(IdiolectTheme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .obsidianCard(cornerRadius: 11, padding: 14)
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
+            }
+
             // Top Companion Header (compact, warm, interactive — zero clutter)
             HStack(spacing: 18) {
                 Button {

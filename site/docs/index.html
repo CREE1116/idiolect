@@ -34,6 +34,7 @@
       <a href="#adaptation">4. 지속적 개인화 적응 루프</a>
       <a href="#hardware">5. 오디오 · 프라이버시 · 업데이트</a>
       <a href="#training">6. 직접 파인튜닝 & 개발</a>
+      <a href="#changelog">7. 릴리즈 노트 (변경 이력)</a>
     </aside>
 
     <article class="docs-content">
@@ -222,6 +223,25 @@ cargo test --workspace
 
 # 통합 FFI & 파이프라인 셀프 테스트 (8개)
 ./dist/Idiolect.app/Contents/MacOS/IdiolectApp --self-test</code></pre>
+
+      <h2 id="changelog">7. 릴리즈 노트 (변경 이력)</h2>
+
+      <h3>v0.2.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
+      <ul>
+        <li><strong>전용 모델 <code>Idiolect-ASR 0.6B (v0.3)</code> 출시</strong>: 양방향 단어장 언어 준수(영문 <code>80–100%</code> · 한글 <code>90%</code>), 다중 한영 스위칭(<code>100%</code>), 숫자·날짜·단위 ITN(<code>512MB</code>, <code>3시 30분</code>, <code>35%</code>), 1.15배속+16dB 소음 증강 학습 적용 (<a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit" target="_blank" rel="noreferrer">Hugging Face ↗</a>)</li>
+        <li><strong>제로-컨피그 자동 배경 소음 억제 (Rust DSP)</strong>: 조용한 방(<code>&lt;-47dBFS</code>)은 원음 그대로 통과하고, 실내 소음이 감지될 때만 80Hz 하이패스 + 적응형 Wiener 억제를 자동으로 활성화합니다.</li>
+        <li><strong>Personal LoRA 자동 재적응</strong>: 베이스 모델이 업데이트되면 구버전 어댑터 충돌을 차단하고 기존 샘플로 새 모델에 맞춰 자동 재학습합니다.</li>
+        <li><strong>홈 &amp; 내 단어 UI 개편</strong>: 쓰다듬기에 반응하는 강아지 컴패니언, 스크롤 가능한 최근 입력 기록(복사 · 인라인 수정 학습), 단일 <code>내 단어</code> 리스트 통합, 불필요한 구조화 모드 및 되돌리기 버튼 제거.</li>
+        <li><strong>GitHub Releases 자동 업데이트 &amp; 신버전 변경 이력 표시</strong>: 새 버전 출시를 자동 감지하고, 업데이트 후 첫 실행 시 변경 이력을 홈 화면에 안내합니다.</li>
+        <li><strong>macOS <code>.dmg</code> 자동 빌드</strong>: GitHub Release마다 <code>Idiolect-macos-arm64.dmg</code>와 Homebrew Cask를 자동 갱신합니다.</li>
+      </ul>
+
+      <h3>v0.1.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
+      <ul>
+        <li><strong>2-모드 로컬 음성 엔진</strong>: Apple 온디바이스(<code>0 MB</code>) + <code>Idiolect-ASR 0.6B</code>(8-bit MLX) 최초 공개</li>
+        <li><strong>외부 크레이트 0개 Rust 코어</strong>: <code>&lt;1ms</code> 문장 정제, Top-5 음운 어휘 라우터, PBFDAF 스피커 에코 제거(AEC), 순수 CoreAudio HAL 블루투스 A2DP 보호</li>
+        <li><strong>Dynamic Notch HUD &amp; 온보딩 5문장 보이스 캘리브레이션</strong> 최초 적용</li>
+      </ul>
     </article>
   </div>
 

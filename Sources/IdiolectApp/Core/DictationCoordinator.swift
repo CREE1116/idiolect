@@ -81,6 +81,7 @@ final class DictationCoordinator {
     var recentDictations: [LastDictationSummary] = []
     var statusBanner: String?
     var updateState: AppUpdateState = .idle
+    var unseenReleaseNotes: ReleaseNoteEntry? = ReleaseNotesCatalog.unseenEntryOnLaunch()
 
     // Onboarding & Permissions
     var accessibilityTrusted: Bool = false
@@ -532,6 +533,11 @@ final class DictationCoordinator {
         } else {
             NSWorkspace.shared.open(AppUpdateChecker.fallbackReleasesPage)
         }
+    }
+
+    func dismissReleaseNotes() {
+        ReleaseNotesCatalog.markCurrentVersionSeen()
+        unseenReleaseNotes = nil
     }
 
     func installedModelsTotalBytes() -> Int64 {

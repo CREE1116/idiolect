@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsPrivacyAdvancedView: View {
     @Bindable var coordinator: DictationCoordinator
+    @State private var showReleaseNotesSheet = false
     var onOpenOnboarding: () -> Void = {}
 
     @State private var exportedPathMessage: String?
@@ -148,9 +149,15 @@ struct SettingsPrivacyAdvancedView: View {
 
                 // App Version & GitHub Release Update Check
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("앱 업데이트")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    HStack {
+                        Text("앱 업데이트")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textPrimary)
+                        Spacer()
+                        IdiolectSecondaryButton(title: "변경 이력 보기") {
+                            showReleaseNotesSheet = true
+                        }
+                    }
 
                     let updateDetail: String = {
                         switch coordinator.updateState {
@@ -189,6 +196,55 @@ struct SettingsPrivacyAdvancedView: View {
                 .obsidianCard(padding: 18)
             }
             .padding(32)
+        }
+        .sheet(isPresented: $showReleaseNotesSheet) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Idiolect 변경 이력")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    Spacer()
+                    IdiolectSecondaryButton(title: "닫기") {
+                        showReleaseNotesSheet = false
+                    }
+                }
+                .padding(20)
+
+                Divider().overlay(IdiolectTheme.borderHairline)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(ReleaseNotesCatalog.all) { entry in
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    Text("v\(entry.version)")
+                                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(IdiolectTheme.textPrimary)
+                                    Text(entry.date)
+                                        .font(.system(size: 11.5, design: .monospaced))
+                                        .foregroundStyle(IdiolectTheme.textMuted)
+                                }
+                                Text(entry.headline)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                ForEach(entry.highlights, id: \.self) { item in
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text("•")
+                                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                                        Text(item)
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(IdiolectTheme.textSecondary)
+                                    }
+                                }
+                            }
+                            .obsidianCard(cornerRadius: 10, padding: 14)
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+            .frame(width: 520, height: 420)
+            .background(IdiolectTheme.surfaceCard)
         }
     }
 
