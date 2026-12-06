@@ -111,10 +111,15 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
+    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"
+
     static func resolveModelDirectory() -> URL? {
         let fm = FileManager.default
         let candidates: [URL] = [
+            modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-v0.3-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-8bit"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.3-8bit"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.2-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.1-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-quick-8bit"),
         ]

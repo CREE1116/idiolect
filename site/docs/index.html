@@ -67,7 +67,10 @@ brew install --cask idiolect</code></pre>
       <p>추가 모델 다운로드 없이 macOS 내장 온디바이스 SpeechAnalyzer와 <code>&lt;1ms</code> Rust 1층 정제 엔진을 결합해 즉시 동작합니다.</p>
 
       <h3>고급 · Idiolect-ASR 0.6B (전용 MLX · ~960 MB)</h3>
-      <p><code>Qwen3-ASR-0.6B</code>를 한국어·한영 혼용 받아쓰기(추임새 제거 + 문장부호 + <code>vocab=</code> 바이어싱)에 맞춰 1-Pass로 파인튜닝하고 8-bit MLX로 양자화한 전용 모델입니다.</p>
+      <p>
+        <code>Qwen3-ASR-0.6B</code>를 한국어·한영 혼용 받아쓰기(추임새 제거 + 양방향 <code>vocab=</code> 언어 준수 + 숫자·단위 ITN + 소음/속도 강건성)에 맞춰 1-Pass로 파인튜닝하고 8-bit MLX로 양자화한 전용 모델입니다.
+        (<a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit" target="_blank" rel="noreferrer"><strong>Hugging Face 모델 카드 ↗</strong></a>)
+      </p>
       <ul>
         <li><strong>하이브리드 실시간 자막</strong>: 녹음 중 0MB Apple 음성 인식이 노치 HUD에 실시간 자막을 표시합니다.</li>
         <li><strong>Top-5 음운 라우터</strong>: 발화 종료 직후 Rust <code>select_relevant_vocab</code>(<code>&lt;0.5ms</code>)이 이번 발화에 들어있을 확률이 높은 상위 5개 어휘만 골라 <code>vocab=</code>로 주입합니다.</li>

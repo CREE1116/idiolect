@@ -46,7 +46,7 @@
 | 모드 | 용량 | 지연 시간 | 특징 |
 | :--- | :---: | :---: | :--- |
 | **기본 · Apple 온디바이스** | `0 MB` | 실시간 | 별도 다운로드 없이 즉시 동작 + `<1ms` Rust 1층 정제 |
-| **고급 · Idiolect-ASR 0.6B (MLX)** | `~960 MB` (8-bit) | `~200–350ms` | 한국어·한영 1-Pass 파인튜닝 + **Top-5 음운 어휘 라우터** + **Personal LoRA (`r=4`)** |
+| **고급 · [Idiolect-ASR 0.6B (MLX)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit)** | `~960 MB` (8-bit) | `~200–300ms` | 한국어·한영 1-Pass 파인튜닝 + **양방향 `vocab=` 언어 준수** + **숫자/단위 ITN** + **Personal LoRA (`r=4`)** |
 
 ---
 
