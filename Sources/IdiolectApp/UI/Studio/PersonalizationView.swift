@@ -237,7 +237,9 @@ struct PersonalizationView: View {
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(IdiolectTheme.surfaceElevated))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -291,6 +293,7 @@ struct PersonalizationView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(isSelected ? IdiolectTheme.surfaceElevated : Color.clear)
@@ -299,6 +302,7 @@ struct PersonalizationView: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(isSelected ? IdiolectTheme.borderHairline : Color.clear, lineWidth: 1)
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -582,6 +586,8 @@ struct PersonalizationView: View {
                         Image(systemName: "globe")
                             .font(.system(size: 11.5))
                             .foregroundStyle(IdiolectTheme.textMuted)
+                            .padding(5)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("공용으로 이동")
@@ -594,6 +600,8 @@ struct PersonalizationView: View {
                     Image(systemName: "pencil")
                         .font(.system(size: 11.5))
                         .foregroundStyle(IdiolectTheme.textMuted)
+                        .padding(5)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("수정")
@@ -604,6 +612,8 @@ struct PersonalizationView: View {
                     Image(systemName: "trash")
                         .font(.system(size: 11.5))
                         .foregroundStyle(IdiolectTheme.textMuted)
+                        .padding(5)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("삭제")
@@ -658,6 +668,8 @@ struct PersonalizationView: View {
                     Image(systemName: "globe")
                         .font(.system(size: 11.5))
                         .foregroundStyle(IdiolectTheme.textMuted)
+                        .padding(5)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("공용으로 이동")
@@ -669,6 +681,8 @@ struct PersonalizationView: View {
                 Image(systemName: "trash")
                     .font(.system(size: 11.5))
                     .foregroundStyle(IdiolectTheme.textMuted)
+                    .padding(5)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("삭제")
