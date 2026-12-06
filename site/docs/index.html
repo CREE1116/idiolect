@@ -224,6 +224,12 @@ cargo test --workspace
 # 통합 FFI & 파이프라인 셀프 테스트 (8개)
 ./dist/Idiolect.app/Contents/MacOS/IdiolectApp --self-test</code></pre>
 
+      <div class="docs-callout">
+        <strong>개발자 팁 · 재빌드 시 macOS 권한 유지하기:</strong>
+        기본 ad-hoc 서명(<code>-</code>)은 다시 빌드할 때마다 macOS 권한이 초기화됩니다.
+        <strong>키체인 접근 → 인증서 지원 → 인증서 생성</strong>에서 이름 <code>Idiolect Dev</code>, 유형 <strong>코드 서명</strong>으로 자체 인증서를 한 번 만들어 두면 <code>./scripts/build_app.sh</code>가 자동 감지해 이후 재빌드해도 권한이 유지됩니다.
+      </div>
+
       <h2 id="changelog">7. 릴리즈 노트 (변경 이력)</h2>
 
       <h3>v0.2.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
