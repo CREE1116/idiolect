@@ -78,6 +78,7 @@ final class DictationCoordinator {
 
     var snapshot: CoreSnapshot
     var lastDictation: LastDictationSummary?
+    var recentDictations: [LastDictationSummary] = []
     var statusBanner: String?
 
     // Onboarding & Permissions
@@ -889,7 +890,7 @@ final class DictationCoordinator {
                 }
                 let injectMs = Int(injectClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
 
-                self.lastDictation = LastDictationSummary(
+                let summary = LastDictationSummary(
                     rawText: trimmedRecognized,
                     finalText: finalText,
                     appCategory: profile.category,
@@ -901,6 +902,11 @@ final class DictationCoordinator {
                     injectMs: max(0, injectMs),
                     usedFallback: refRes.usedFallback
                 )
+                self.lastDictation = summary
+                self.recentDictations.insert(summary, at: 0)
+                if self.recentDictations.count > 60 {
+                    self.recentDictations.removeLast(self.recentDictations.count - 60)
+                }
 
                 if outcome.method == .copiedNeedsAccessibility {
                     self.phase = .copiedNeedsAccessibility(finalText)

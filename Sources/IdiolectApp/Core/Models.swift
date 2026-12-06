@@ -579,7 +579,9 @@ enum DictationPhase: Equatable, Sendable {
     }
 }
 
-struct LastDictationSummary: Sendable {
+struct LastDictationSummary: Identifiable, Sendable {
+    let id: UUID
+    let timestamp: Date
     let rawText: String
     let finalText: String
     let appCategory: AppCategory
@@ -590,6 +592,34 @@ struct LastDictationSummary: Sendable {
     let refineMs: Int
     let injectMs: Int
     let usedFallback: Bool
+
+    init(
+        id: UUID = UUID(),
+        timestamp: Date = Date(),
+        rawText: String,
+        finalText: String,
+        appCategory: AppCategory,
+        targetAppName: String,
+        speechEngineName: String,
+        refinementEngineName: String,
+        sttMs: Int,
+        refineMs: Int,
+        injectMs: Int,
+        usedFallback: Bool
+    ) {
+        self.id = id
+        self.timestamp = timestamp
+        self.rawText = rawText
+        self.finalText = finalText
+        self.appCategory = appCategory
+        self.targetAppName = targetAppName
+        self.speechEngineName = speechEngineName
+        self.refinementEngineName = refinementEngineName
+        self.sttMs = sttMs
+        self.refineMs = refineMs
+        self.injectMs = injectMs
+        self.usedFallback = usedFallback
+    }
 }
 
 struct RecognitionVocabEntry: Codable, Identifiable, Equatable, Sendable {
