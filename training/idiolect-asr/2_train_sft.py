@@ -38,10 +38,41 @@ DATA_DIR = SCRIPT_DIR / "data"
 CKPT_DIR = SCRIPT_DIR / "checkpoints"
 
 
-def encode_sample(model, item: dict, eos_id: int) -> dict:
+def augment_waveform(audio: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Realistic mic robustness augmentation: speed perturbation + ambient noise + slight consonant muffling."""
+    out = audio.astype(np.float32, copy=True)
+
+    # 1. Speed perturbation (0.88x ~ 1.18x) simulates rushed/slow talkers & vocal tract shift
+    if rng.random() < 0.70:
+        speed = float(rng.uniform(0.88, 1.18))
+        n_out = max(160, int(len(out) / speed))
+        out = np.interp(np.linspace(0, len(out) - 1, n_out), np.arange(len(out)), out).astype(np.float32)
+
+    # 2. Slight muffled low-pass filter (~25%) simulates slurred/imprecise consonants or off-axis mic
+    if rng.random() < 0.25:
+        k = np.array([0.2, 0.3, 0.3, 0.2], dtype=np.float32)
+        out = np.convolve(out, k, mode="same").astype(np.float32)
+
+    # 3. Ambient room/fan noise + subtle broadband hiss (SNR 14 ~ 28 dB)
+    if rng.random() < 0.75:
+        snr_db = float(rng.uniform(14.0, 28.0))
+        white = rng.standard_normal(len(out)).astype(np.float32)
+        pink = np.convolve(white, np.array([0.5, 0.3, 0.15, 0.05], dtype=np.float32), mode="same")
+        sig_rms = float(np.sqrt(np.mean(out ** 2) + 1e-9))
+        noise_rms = float(np.sqrt(np.mean(pink ** 2) + 1e-9))
+        out = out + pink * ((sig_rms / (10.0 ** (snr_db / 20.0))) / noise_rms)
+
+    # 4. Random mic gain (0.5x ~ 1.2x)
+    gain = float(rng.uniform(0.50, 1.20))
+    return np.clip(out * gain, -0.98, 0.98).astype(np.float32)
+
+
+def encode_sample(model, item: dict, eos_id: int, aug_rng: np.random.Generator | None = None) -> dict:
     audio, sr = sf.read(item["audio_path"], dtype="float32")
     if sr != 16000:
         audio = librosa.resample(audio, orig_sr=sr, target_sr=16000)
+    if aug_rng is not None and aug_rng.random() < 0.50:
+        audio = augment_waveform(audio, aug_rng)
 
     input_features, feature_attention_mask, num_audio_tokens = model._preprocess_audio(audio)
     audio_features = model.get_audio_features(input_features, feature_attention_mask)
@@ -74,6 +105,7 @@ def main():
     parser.add_argument("--rank", type=int, default=8)
     parser.add_argument("--grad-accum", type=int, default=8)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--augment", action="store_true", help="Apply speed/noise/muffle augmentation to 50% of train audio")
     args = parser.parse_args()
 
     manifest_path = DATA_DIR / f"manifest_{args.scale}.json"
@@ -90,14 +122,15 @@ def main():
     im_end_id = model._tokenizer.convert_tokens_to_ids("<|im_end|>")
     eos_id = int(im_end_id) if im_end_id is not None else sorted(model._eos_token_ids())[0]
 
-    print(f"[SFT] Precomputing frozen audio_tower features for {len(manifest['train'])} train + {len(manifest['eval'])} eval...")
+    print(f"[SFT] Precomputing frozen audio_tower features for {len(manifest['train'])} train + {len(manifest['eval'])} eval (augment={args.augment})...")
     t_pre = time.perf_counter()
+    aug_rng = np.random.default_rng(args.seed) if args.augment else None
     train_cached = []
     for i, item in enumerate(manifest["train"], 1):
-        train_cached.append(encode_sample(model, item, eos_id))
+        train_cached.append(encode_sample(model, item, eos_id, aug_rng=aug_rng))
         if i % 250 == 0:
             print(f"      precomputed {i}/{len(manifest['train'])} ({time.perf_counter() - t_pre:.1f}s)")
-    eval_cached = [encode_sample(model, item, eos_id) for item in manifest["eval"]]
+    eval_cached = [encode_sample(model, item, eos_id, aug_rng=None) for item in manifest["eval"]]
     print(f"[SFT] Precompute complete in {time.perf_counter() - t_pre:.1f}s")
 
     # Freeze entire model, attach LoRA ONLY to Qwen3 LLM decoder
