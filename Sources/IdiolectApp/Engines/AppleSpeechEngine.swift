@@ -59,6 +59,7 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
             self.localeIdentifier = localeIdentifier
         }
 
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *), SpeechTranscriber.isAvailable {
             let requested = Locale(identifier: localeIdentifier)
             if let supported = await SpeechTranscriber.supportedLocale(equivalentTo: requested) {
@@ -73,6 +74,7 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
                 }
             }
         }
+        #endif
 
         lock.withLock {
             self.useModernAnalyzer = false
@@ -94,6 +96,7 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
         }
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     private func prepareModernAnalyzer(locale: Locale, terms: [String]) async throws {
         _ = try? await AssetInventory.reserve(locale: locale)
@@ -121,6 +124,7 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
             self.analyzerConverter = nil
         }
     }
+    #endif
 
     func startStreaming(onUpdate: @escaping @Sendable (SpeechTranscriptUpdate) -> Void) async throws {
         let isModern = lock.withLock {
@@ -133,13 +137,18 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
             return useModernAnalyzer
         }
 
+        #if compiler(>=6.2)
         if isModern, #available(macOS 26.0, *) {
             try await startModernStreaming()
-        } else {
-            try startNewLegacySegmentLocked()
+            return
         }
+        #else
+        _ = isModern
+        #endif
+        try startNewLegacySegmentLocked()
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     private func startModernStreaming() async throws {
         guard let holder = lock.withLock({ analyzerBox as? ModernAnalyzerHolder }) else {
@@ -197,18 +206,25 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
         try await holder.analyzer.start(inputSequence: analyzerStream)
     }
 
+    #endif
+
     func appendAudioBuffer(_ buffer: AVAudioPCMBuffer) {
         let (active, isModern) = lock.withLock { (isActive, useModernAnalyzer) }
         guard active else { return }
 
+        #if compiler(>=6.2)
         if isModern, #available(macOS 26.0, *) {
             appendToModernAnalyzer(buffer)
-        } else {
-            let req = lock.withLock { request }
-            req?.append(buffer)
+            return
         }
+        #else
+        _ = isModern
+        #endif
+        let req = lock.withLock { request }
+        req?.append(buffer)
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     private func appendToModernAnalyzer(_ buffer: AVAudioPCMBuffer) {
         let (cont, targetFormat) = lock.withLock { (analyzerInputContinuation, analyzerFormat) }
@@ -250,6 +266,7 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
 
         cont.yield(AnalyzerInputBox(input: AnalyzerInput(buffer: buffer)))
     }
+    #endif
 
     func finishRecognition(compactedPCM16k _: [Float]) async throws -> String {
         let isModern = lock.withLock {
@@ -257,13 +274,17 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
             return useModernAnalyzer
         }
 
+        #if compiler(>=6.2)
         if isModern, #available(macOS 26.0, *) {
             return await finishModernAnalyzer()
-        } else {
-            return await finishLegacyRecognition()
         }
+        #else
+        _ = isModern
+        #endif
+        return await finishLegacyRecognition()
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     private func finishModernAnalyzer() async -> String {
         let (cont, holder, resTask) = lock.withLock { () -> (AsyncStream<AnalyzerInputBox>.Continuation?, ModernAnalyzerHolder?, Task<Void, Never>?) in
@@ -302,9 +323,11 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
         speechLogger.info("SpeechAnalyzer finished, charCount=\(result.count)")
         return result
     }
+    #endif
 
     func cancel() {
         let isModern = lock.withLock { useModernAnalyzer }
+        #if compiler(>=6.2)
         if isModern, #available(macOS 26.0, *) {
             let (cont, holder, resTask) = lock.withLock { () -> (AsyncStream<AnalyzerInputBox>.Continuation?, ModernAnalyzerHolder?, Task<Void, Never>?) in
                 isActive = false
@@ -328,6 +351,9 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
             return
         }
+        #else
+        _ = isModern
+        #endif
 
         let (t, r, cont) = lock.withLock { () -> (SFSpeechRecognitionTask?, SFSpeechAudioBufferRecognitionRequest?, CheckedContinuation<String, Never>?) in
             isActive = false
@@ -532,12 +558,15 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
 
 private final class AnalyzerInputBox: @unchecked Sendable {
     let input: Any
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     init(input: AnalyzerInput) {
         self.input = input
     }
+    #endif
 }
 
+#if compiler(>=6.2)
 @available(macOS 26.0, *)
 private extension AnalyzerInputBox {
     var typedInput: AnalyzerInput { input as! AnalyzerInput }
@@ -553,3 +582,4 @@ private final class ModernAnalyzerHolder: @unchecked Sendable {
         self.transcriber = transcriber
     }
 }
+#endif
