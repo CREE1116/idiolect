@@ -17,11 +17,11 @@ struct IdiolectStudioView: View {
         @MainActor
         func localizedTitle(using coordinator: DictationCoordinator) -> String {
             switch self {
-            case .overview: return coordinator.t("홈", "Home")
-            case .personalization: return coordinator.t("내 단어", "My Words")
-            case .inputSettings: return coordinator.t("단축키 · 입력", "Input & Keys")
-            case .modelSettings: return coordinator.t("음성 · 모델", "Speech & Models")
-            case .privacySettings: return coordinator.t("기록 · 고급", "Privacy & Updates")
+            case .overview: return coordinator.t("홈", "Home", ja: "ホーム", zh: "首页")
+            case .personalization: return coordinator.t("내 단어", "My Words", ja: "マイ単語", zh: "我的词库")
+            case .inputSettings: return coordinator.t("단축키 · 입력", "Input & Keys", ja: "入力・ショートカット", zh: "输入与快捷键")
+            case .modelSettings: return coordinator.t("음성 · 모델", "Speech & Models", ja: "音声・モデル", zh: "语音与模型")
+            case .privacySettings: return coordinator.t("기록 · 고급", "Privacy & Updates", ja: "プライバシー・更新", zh: "隐私与更新")
             }
         }
 

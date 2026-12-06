@@ -83,6 +83,9 @@ echo "[4/4] Code signing & verification..."
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"Idiolect Dev"'; then
     SIGN_IDENTITY="Idiolect Dev"
+elif [ -z "$SIGN_IDENTITY" ] && security find-identity -p codesigning 2>/dev/null | grep -q '"Idiolect Dev"'; then
+    echo "WARNING: 'Idiolect Dev' exists in Keychain but is NOT trusted yet (CSSMERR_TP_NOT_TRUSTED)."
+    echo "         Open Keychain Access -> double-click 'Idiolect Dev' -> Trust -> 'Always Trust'."
 fi
 if [ -n "$SIGN_IDENTITY" ]; then
     echo "Signing with identity: $SIGN_IDENTITY"

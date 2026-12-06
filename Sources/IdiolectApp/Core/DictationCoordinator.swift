@@ -109,8 +109,8 @@ final class DictationCoordinator {
         }
     }
 
-    func t(_ ko: String, _ en: String) -> String {
-        L10n.t(ko, en, lang: uiLanguage)
+    func t(_ ko: String, _ en: String, ja: String? = nil, zh: String? = nil) -> String {
+        L10n.t(ko, en, ja: ja, zh: zh, lang: uiLanguage)
     }
 
     var shouldAutoPresentOnboarding: Bool {

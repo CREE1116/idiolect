@@ -22,9 +22,17 @@ struct OnboardingView: View {
             // Minimal header clear of macOS traffic lights + quick UI language toggle
             HStack {
                 Button {
-                    coordinator.uiLanguage = coordinator.uiLanguage.resolvedIsKorean ? .english : .korean
+                    let order: [AppUILanguage] = [.korean, .english, .japanese, .chinese]
+                    let current: AppUILanguage = switch coordinator.uiLanguage.resolved {
+                    case .ko: .korean
+                    case .en: .english
+                    case .ja: .japanese
+                    case .zh: .chinese
+                    }
+                    let nextIdx = ((order.firstIndex(of: current) ?? 0) + 1) % order.count
+                    coordinator.uiLanguage = order[nextIdx]
                 } label: {
-                    Text(coordinator.uiLanguage.resolvedIsKorean ? "EN" : "한국어")
+                    Text(coordinator.uiLanguage.displayLabel)
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(IdiolectTheme.textSecondary)
                         .padding(.horizontal, 9)
@@ -131,12 +139,19 @@ struct OnboardingView: View {
             HStack(spacing: 14) {
                 IdiolectDogCompanionView(mood: .happy, size: 58)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(coordinator.t("주로 사용할 언어를 선택하세요", "Choose your primary language"))
+                    Text(coordinator.t(
+                        "주로 사용할 언어를 선택하세요",
+                        "Choose your primary language",
+                        ja: "主に使う言語を選択してください",
+                        zh: "请选择您的主要使用语言"
+                    ))
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(IdiolectTheme.textPrimary)
                     Text(coordinator.t(
                         "선택한 언어에 맞춰 음성 인식 로케일과 전용 온디바이스 모델이 자동으로 연결됩니다.",
-                        "Speech locale, calibration sentences, and the matching on-device MLX model are paired automatically."
+                        "Speech locale, calibration sentences, and the matching on-device MLX model are paired automatically.",
+                        ja: "選択した言語に合わせて音声認識ロケールとローカルMLXモデルが自動で紐付けられます。",
+                        zh: "系统将根据所选语言自动匹配语音识别区域、校准句子与本地 MLX 模型。"
                     ))
                     .font(.system(size: 12.5))
                     .foregroundStyle(IdiolectTheme.textSecondary)
@@ -148,10 +163,11 @@ struct OnboardingView: View {
                     let isSelected = coordinator.dictationLanguage == lang
                     Button {
                         coordinator.dictationLanguage = lang
-                        if lang == .koreanEnglish {
-                            coordinator.uiLanguage = .korean
-                        } else if coordinator.uiLanguage == .system {
-                            coordinator.uiLanguage = .english
+                        switch lang {
+                        case .koreanEnglish: coordinator.uiLanguage = .korean
+                        case .english: coordinator.uiLanguage = .english
+                        case .japaneseEnglish: coordinator.uiLanguage = .japanese
+                        case .chineseEnglish: coordinator.uiLanguage = .chinese
                         }
                     } label: {
                         HStack(spacing: 12) {

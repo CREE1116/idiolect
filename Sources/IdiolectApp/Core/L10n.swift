@@ -4,24 +4,41 @@ enum AppUILanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     case system
     case korean
     case english
+    case japanese
+    case chinese
 
     var id: String { rawValue }
 
-    var resolvedIsKorean: Bool {
+    enum Resolved: Sendable {
+        case ko, en, ja, zh
+    }
+
+    var resolved: Resolved {
         switch self {
-        case .korean: return true
-        case .english: return false
+        case .korean: return .ko
+        case .english: return .en
+        case .japanese: return .ja
+        case .chinese: return .zh
         case .system:
             let pref = Locale.preferredLanguages.first?.lowercased() ?? "en"
-            return pref.hasPrefix("ko")
+            if pref.hasPrefix("ko") { return .ko }
+            if pref.hasPrefix("ja") { return .ja }
+            if pref.hasPrefix("zh") { return .zh }
+            return .en
         }
+    }
+
+    var resolvedIsKorean: Bool {
+        resolved == .ko
     }
 
     var displayLabel: String {
         switch self {
-        case .system: return "System (자동)"
+        case .system: return "Auto"
         case .korean: return "한국어"
         case .english: return "English"
+        case .japanese: return "日本語"
+        case .chinese: return "中文"
         }
     }
 }
@@ -118,7 +135,18 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
 }
 
 enum L10n {
-    static func t(_ ko: String, _ en: String, lang: AppUILanguage) -> String {
-        lang.resolvedIsKorean ? ko : en
+    static func t(
+        _ ko: String,
+        _ en: String,
+        ja: String? = nil,
+        zh: String? = nil,
+        lang: AppUILanguage
+    ) -> String {
+        switch lang.resolved {
+        case .ko: return ko
+        case .en: return en
+        case .ja: return ja ?? en
+        case .zh: return zh ?? en
+        }
     }
 }

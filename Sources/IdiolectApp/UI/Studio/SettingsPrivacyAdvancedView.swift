@@ -149,12 +149,12 @@ struct SettingsPrivacyAdvancedView: View {
 
                 // Language & Auto-Paired Model
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(coordinator.t("언어 및 모델 매칭", "Language & Model"))
+                    Text(coordinator.t("언어 및 모델 매칭", "Language & Model", ja: "言語・モデル設定", zh: "语言与模型匹配"))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(IdiolectTheme.textPrimary)
 
                     HStack {
-                        Text(coordinator.t("앱 표시 언어", "App UI Language"))
+                        Text(coordinator.t("앱 표시 언어", "App UI Language", ja: "表示言語", zh: "界面语言"))
                             .font(.system(size: 12.5))
                             .foregroundStyle(IdiolectTheme.textSecondary)
                         Spacer()
@@ -163,13 +163,12 @@ struct SettingsPrivacyAdvancedView: View {
                                 Text(lang.displayLabel).tag(lang)
                             }
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 240)
+                        .frame(width: 180)
                     }
 
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language"))
+                            Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language", ja: "音声入力の言語", zh: "主要语音输入语言"))
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(IdiolectTheme.textSecondary)
                             Text(coordinator.dictationLanguage.recommendedHFRepo)
