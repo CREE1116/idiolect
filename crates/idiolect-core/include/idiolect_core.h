@@ -10,6 +10,7 @@ extern "C" {
 
 typedef struct IdiolectHandle IdiolectHandle;
 typedef struct AecProcessor AecProcessor;
+typedef struct AutoNoiseSuppressor AutoNoiseSuppressor;
 
 /// Creates an Idiolect core instance backed by the SQLite database at `db_path_utf8`.
 /// Pass NULL or ":memory:" for an in-memory database.
@@ -59,6 +60,24 @@ size_t idiolect_aec_process(
 
 /// Destroys an `AecProcessor` created by `idiolect_aec_create`.
 void idiolect_aec_free(AecProcessor* aec);
+
+/// Creates a stateful 16kHz real-time adaptive noise suppressor with automatic quiet-room bypass.
+AutoNoiseSuppressor* idiolect_denoise_create(void);
+
+/// Resets internal noise floor tracker and overlap-add buffers.
+void idiolect_denoise_reset(AutoNoiseSuppressor* ns);
+
+/// Processes `len` 16kHz mono float32 samples and writes up to `out_cap` cleaned samples to `out_ptr`.
+size_t idiolect_denoise_process(
+    AutoNoiseSuppressor* ns,
+    const float* in_ptr,
+    size_t len,
+    float* out_ptr,
+    size_t out_cap
+);
+
+/// Destroys an `AutoNoiseSuppressor` created by `idiolect_denoise_create`.
+void idiolect_denoise_free(AutoNoiseSuppressor* ns);
 
 #ifdef __cplusplus
 }

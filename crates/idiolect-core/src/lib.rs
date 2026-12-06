@@ -1,6 +1,7 @@
 pub mod aec;
 pub mod cadence;
 pub mod codeswitch;
+pub mod denoise;
 pub mod ffi;
 pub mod json;
 pub mod learning;

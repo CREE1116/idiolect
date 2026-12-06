@@ -395,3 +395,45 @@ final class RustAecHandle: @unchecked Sendable {
         return Array(out.prefix(written))
     }
 }
+
+final class RustDenoiseHandle: @unchecked Sendable {
+    private let handle: OpaquePointer
+    private let lock = NSLock()
+
+    init?() {
+        guard let ptr = idiolect_denoise_create() else {
+            return nil
+        }
+        self.handle = ptr
+    }
+
+    deinit {
+        idiolect_denoise_free(handle)
+    }
+
+    func reset() {
+        lock.withLock {
+            idiolect_denoise_reset(handle)
+        }
+    }
+
+    func process(_ input: [Float]) -> [Float] {
+        guard !input.isEmpty else { return [] }
+        let cap = input.count + 256
+        var out = [Float](repeating: 0, count: cap)
+        let written: Int = lock.withLock {
+            input.withUnsafeBufferPointer { srcBuf in
+                out.withUnsafeMutableBufferPointer { dstBuf in
+                    idiolect_denoise_process(
+                        handle,
+                        srcBuf.baseAddress,
+                        input.count,
+                        dstBuf.baseAddress,
+                        cap
+                    )
+                }
+            }
+        }
+        return Array(out.prefix(written))
+    }
+}

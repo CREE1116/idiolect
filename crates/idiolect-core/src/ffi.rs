@@ -3,6 +3,7 @@ use std::os::raw::c_char;
 use std::ptr;
 
 use crate::aec::AecProcessor;
+use crate::denoise::AutoNoiseSuppressor;
 use crate::json::{obj, JsonValue};
 use crate::IdiolectCore;
 
@@ -180,6 +181,51 @@ pub extern "C" fn idiolect_aec_free(aec: *mut AecProcessor) {
     if !aec.is_null() {
         unsafe {
             drop(Box::from_raw(aec));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_denoise_create() -> *mut AutoNoiseSuppressor {
+    Box::into_raw(Box::new(AutoNoiseSuppressor::new()))
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_denoise_reset(ns: *mut AutoNoiseSuppressor) {
+    if !ns.is_null() {
+        unsafe {
+            (*ns).reset();
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_denoise_process(
+    ns: *mut AutoNoiseSuppressor,
+    in_ptr: *const f32,
+    len: usize,
+    out_ptr: *mut f32,
+    out_cap: usize,
+) -> usize {
+    if ns.is_null() || in_ptr.is_null() || out_ptr.is_null() || len == 0 || out_cap == 0 {
+        return 0;
+    }
+    let input = unsafe { std::slice::from_raw_parts(in_ptr, len) };
+    let cleaned = unsafe { (*ns).process(input) };
+    let written = cleaned.len().min(out_cap);
+    if written > 0 {
+        unsafe {
+            ptr::copy_nonoverlapping(cleaned.as_ptr(), out_ptr, written);
+        }
+    }
+    written
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_denoise_free(ns: *mut AutoNoiseSuppressor) {
+    if !ns.is_null() {
+        unsafe {
+            drop(Box::from_raw(ns));
         }
     }
 }

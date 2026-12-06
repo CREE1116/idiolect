@@ -299,6 +299,7 @@ final class AudioCaptureService: @unchecked Sendable {
     private let ioQueue = DispatchQueue(label: "com.idiolect.audio.mic_io", qos: .userInteractive)
     private let systemTap = SystemAudioReferenceTap()
     private let aec = RustAecHandle()
+    private let denoiser = RustDenoiseHandle()
     private let targetFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: 16000,
@@ -411,6 +412,7 @@ final class AudioCaptureService: @unchecked Sendable {
 
         accumulator.reset()
         aec?.reset()
+        denoiser?.reset()
         let wantAec = stateLock.withLock { () -> Bool in
             bufferHandler = onAudioBuffer
             levelHandler = onLevels
@@ -561,16 +563,28 @@ final class AudioCaptureService: @unchecked Sendable {
         guard !mic16k.isEmpty else { return }
 
         // Optional real-time Rust AEC when speaker reference tap is active
-        let finalSlice: [Float]
+        let postAecSlice: [Float]
         if useAec, systemTap.isActive, let aecHandle = aec {
             let refSlice = systemTap.drain(count: mic16k.count)
             let cleaned = aecHandle.process(mic: mic16k, ref: refSlice)
             if cleaned.isEmpty {
                 return
             }
-            finalSlice = cleaned
+            postAecSlice = cleaned
         } else {
-            finalSlice = mic16k
+            postAecSlice = mic16k
+        }
+
+        // Auto-detect background noise suppression (bit-exact bypass in quiet rooms, automatic Wiener + 80Hz HPF when noisy)
+        let finalSlice: [Float]
+        if let denoiser {
+            let denoised = denoiser.process(postAecSlice)
+            if denoised.isEmpty {
+                return
+            }
+            finalSlice = denoised
+        } else {
+            finalSlice = postAecSlice
         }
 
         accumulator.append(finalSlice)
