@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>공식 문서 — Idiolect (개인어)</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/AppIcon.svg" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="../" class="brand">
+        <img src="../assets/AppIcon.svg" alt="Idiolect" />
+        <span>Idiolect Docs</span>
+      </a>
+      <nav class="nav-links">
+        <a href="../">홈</a>
+        <a href="#getting-started">시작하기</a>
+        <a href="#engines">음성 엔진</a>
+        <a href="#personalization">3층 개인화</a>
+        <a href="#training">모델 파인튜닝</a>
+        <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar">
+      <h4>목차</h4>
+      <a href="#getting-started">1. 설치 및 권한 설정</a>
+      <a href="#engines">2. 2-모드 음성 엔진</a>
+      <a href="#personalization">3. 3층 개인화 구조</a>
+      <a href="#hardware">4. macOS 하드웨어 & 프라이버시</a>
+      <a href="#training">5. Idiolect-ASR 파인튜닝</a>
+      <a href="#development">6. 개발 및 테스트</a>
+    </aside>
+
+    <article class="docs-content">
+      <h2 id="getting-started">1. 설치 및 권한 설정</h2>
+      <p><strong>요구 사항</strong>: macOS 15 (Sequoia) 이상 · Apple Silicon (M1/M2/M3/M4)</p>
+
+      <h3>Homebrew Cask 설치 (권장)</h3>
+      <pre><code>brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect
+brew install --cask idiolect</code></pre>
+
+      <h3>원라인 스크립트 설치</h3>
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/CREE1116/idiolect/main/install.sh | bash</code></pre>
+
+      <h3>최초 실행 시 필요한 macOS 권한</h3>
+      <ul>
+        <li><strong>손쉬운 사용 (Accessibility)</strong>: 다른 앱에서 전역 Push-to-Talk 단축키 감지, 커서 자동 입력, 사후 수정 감지에 필요합니다.</li>
+        <li><strong>마이크</strong>: 단축키를 누르고 있는 동안에만 내장 마이크에서 음성을 수음합니다.</li>
+        <li><strong>온디바이스 음성 인식</strong>: 0MB 기본 모드 및 하이브리드 실시간 자막 표시에 사용됩니다.</li>
+      </ul>
+
+      <h2 id="engines">2. 2-모드 음성 엔진</h2>
+      <h3>기본 · Apple 온디바이스 (0 MB)</h3>
+      <p>추가 모델 다운로드 없이 macOS 내장 온디바이스 SpeechAnalyzer와 <code>&lt;1ms</code> Rust 1층 정제 엔진을 결합해 즉시 동작합니다.</p>
+
+      <h3>고급 · Idiolect-ASR 0.6B (전용 MLX · ~960 MB)</h3>
+      <p><code>Qwen3-ASR-0.6B</code>를 한국어·한영 혼용 받아쓰기(추임새 제거 + 문장부호 + <code>vocab=</code> 바이어싱)에 맞춰 1-Pass로 파인튜닝하고 8-bit MLX로 양자화한 전용 모델입니다.</p>
+      <ul>
+        <li><strong>하이브리드 실시간 자막</strong>: 녹음 중 0MB Apple 음성 인식이 노치 HUD에 실시간 자막을 표시합니다.</li>
+        <li><strong>Top-5 음운 라우터</strong>: 발화 종료 직후 Rust <code>select_relevant_vocab</code>(<code>&lt;0.5ms</code>)이 이번 발화에 들어있을 확률이 높은 상위 5개 어휘만 골라 <code>vocab=</code>로 주입합니다.</li>
+        <li><strong>자동 유휴 슬립</strong>: 5분간 사용하지 않으면 메모리에서 모델을 자동으로 내려 RAM을 비웁니다.</li>
+      </ul>
+
+      <h2 id="personalization">3. 3층 개인화 구조</h2>
+      <h3>Layer 1 · 어휘 사전 (App-Corpus TF-IDF)</h3>
+      <p>각 앱을 하나의 문서(Document), 전체 사용 앱 집합을 코퍼스로 보고 <strong>TF-IDF</strong> 점수가 유의미하게 높은 전문용어·고유명사를 해당 앱의 어휘 사전에 자동 편입합니다. 여러 앱에서 공통으로 유의미하게 반복되면 <code>공용</code> 어휘 사전으로 자동 승격됩니다.</p>
+
+      <h3>Layer 2 · 치환 단어장 (무음 사후 수정 학습)</h3>
+      <p>받아쓰기 직후 15초 안에 오타나 영문 표기(<code>수파베이스 → Supabase</code>, <code>애별 → 앱별</code>)를 수정하면 확인 팝업 없이 해당 앱의 치환 단어장에 자동 반영됩니다. 다른 앱에서도 같은 수정이 반복되면 <code>공용</code>으로 승격되며, 확인 전까지 <code>NEW</code> 배지로 표시됩니다.</p>
+      <p>한글 자모 + 연음 정규화 + 한영 음차 유사도로 단순 내용 변경(<code>화요일 → 목요일</code>)은 자동 차단해 사전 오염을 방지합니다.</p>
+
+      <h3>Layer 3 · Personal LoRA (r=4)</h3>
+      <p>단어 암기가 아니라 <strong>화자의 발음 특성·말투·끊어 말하기 습관</strong>에 적응하는 경량 어댑터(<code>~2.2 MB</code>)입니다. 온보딩 5문장 보이스 캘리브레이션 또는 사후 수정 8건 누적 시 자동 학습되며, 실시간 스텝과 손실(loss) 진행률을 확인할 수 있습니다.</p>
+
+      <h2 id="hardware">4. macOS 하드웨어 & 프라이버시</h2>
+      <ul>
+        <li><strong>블루투스 A2DP 스테레오 보호</strong>: <code>AVAudioEngine</code> 대신 순수 CoreAudio HAL(<code>AudioDeviceCreateIOProcIDWithBlock</code>)로 내장 마이크에서 직접 수음해 블루투스 이어폰 음질이 모노(HFP)로 저하되지 않습니다.</li>
+        <li><strong>원본 음성 미보관</strong>: Personal LoRA 학습 시 메모리 내 PCM에서 익명화된 <code>audio_tower</code> 특징만 추출한 뒤 원본 음성은 즉시 폐기합니다.</li>
+        <li><strong>로컬 전용 DB</strong>: 모든 개인화 데이터는 <code>~/Library/Application Support/Idiolect/idiolect.sqlite3</code>(권한 <code>0600</code>)에만 보관됩니다.</li>
+      </ul>
+
+      <h2 id="training">5. Idiolect-ASR 직접 파인튜닝</h2>
+      <p><code>training/idiolect-asr/</code>에 데이터셋 구축부터 8-bit MLX 내보내기까지 전체 파이프라인이 포함되어 있습니다.</p>
+      <pre><code>python training/idiolect-asr/1_build_dataset.py --scale medium
+python training/idiolect-asr/2_train_sft.py --model Qwen/Qwen3-ASR-0.6B
+python training/idiolect-asr/4_eval_and_export.py --bits 8</code></pre>
+
+      <h2 id="development">6. 개발 및 테스트</h2>
+      <pre><code># Rust 코어 단위 테스트 (22개)
+cargo test --workspace
+
+# Rust + Swift 6 릴리즈 빌드 및 .app 번들 패키징
+./scripts/build_app.sh
+
+# 통합 FFI & 파이프라인 셀프 테스트 (8개)
+./dist/Idiolect.app/Contents/MacOS/IdiolectApp --self-test</code></pre>
+    </article>
+  </div>
+
+  <footer>
+    Idiolect (개인어) 공식 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a>
+  </footer>
+</body>
+</html>
