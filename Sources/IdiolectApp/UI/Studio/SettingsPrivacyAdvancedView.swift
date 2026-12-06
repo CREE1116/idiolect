@@ -147,6 +147,46 @@ struct SettingsPrivacyAdvancedView: View {
                 }
                 .obsidianCard(padding: 18)
 
+                // Language & Auto-Paired Model
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(coordinator.t("언어 및 모델 매칭", "Language & Model"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+
+                    HStack {
+                        Text(coordinator.t("앱 표시 언어", "App UI Language"))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(IdiolectTheme.textSecondary)
+                        Spacer()
+                        Picker("", selection: $coordinator.uiLanguage) {
+                            ForEach(AppUILanguage.allCases) { lang in
+                                Text(lang.displayLabel).tag(lang)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 240)
+                    }
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language"))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(IdiolectTheme.textSecondary)
+                            Text(coordinator.dictationLanguage.recommendedHFRepo)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(IdiolectTheme.textMuted)
+                        }
+                        Spacer()
+                        Picker("", selection: $coordinator.dictationLanguage) {
+                            ForEach(DictationLanguage.allCases) { lang in
+                                Text(lang.title).tag(lang)
+                            }
+                        }
+                        .frame(width: 220)
+                    }
+                }
+                .obsidianCard(padding: 18)
+
                 // App Version & GitHub Release Update Check
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {

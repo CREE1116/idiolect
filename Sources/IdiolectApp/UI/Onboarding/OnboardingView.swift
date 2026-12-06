@@ -7,14 +7,10 @@ struct OnboardingView: View {
     @State private var step: Int = 0
     @State private var pollTask: Task<Void, Never>?
 
-    // Step 3: Voice Calibration state (phonetically balanced & tells Idiolect's story for everyone)
-    private let calibrationPrompts: [String] = [
-        "안녕, 이제부터 내 목소리랑 말투를 천천히 익혀줘.",
-        "오늘 오후 세 시에 회의 일정이 있어서 미리 메모해 둘게.",
-        "내가 자주 쓰는 표현은 쓸수록 알아서 기억하고 맞춰줘.",
-        "메신저에서는 편하게, 이메일이나 문서에서는 깔끔하게 적어줘.",
-        "틀린 글자를 고치면 다음부터는 똑같은 실수 안 하게 배워줘."
-    ]
+    // Step 4: Voice Calibration state (adapts to selected dictation language)
+    private var calibrationPrompts: [String] {
+        coordinator.dictationLanguage.calibrationPrompts
+    }
     @State private var calibrationIndex: Int = 0
     @State private var recordedCount: Int = 0
     @State private var isCalibratingRecording: Bool = false
@@ -23,11 +19,24 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Minimal header clear of macOS traffic lights
+            // Minimal header clear of macOS traffic lights + quick UI language toggle
             HStack {
+                Button {
+                    coordinator.uiLanguage = coordinator.uiLanguage.resolvedIsKorean ? .english : .korean
+                } label: {
+                    Text(coordinator.uiLanguage.resolvedIsKorean ? "EN" : "한국어")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(IdiolectTheme.textSecondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(IdiolectTheme.surfaceElevated))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
                 Spacer()
                 HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { idx in
+                    ForEach(0..<4, id: \.self) { idx in
                         Capsule(style: .continuous)
                             .fill(step == idx ? IdiolectTheme.textPrimary : IdiolectTheme.borderHairline)
                             .frame(width: step == idx ? 20 : 10, height: 3.5)
@@ -41,8 +50,10 @@ struct OnboardingView: View {
 
             Group {
                 if step == 0 {
-                    permissionsStep
+                    languageSelectionStep
                 } else if step == 1 {
+                    permissionsStep
+                } else if step == 2 {
                     engineAndHotkeyStep
                 } else {
                     voiceCalibrationStep
@@ -56,7 +67,7 @@ struct OnboardingView: View {
 
             HStack {
                 if step > 0 {
-                    IdiolectSecondaryButton(title: "이전", systemImage: "chevron.left") {
+                    IdiolectSecondaryButton(title: coordinator.t("이전", "Back"), systemImage: "chevron.left") {
                         if isCalibratingRecording {
                             coordinator.cancelCalibrationCapture()
                             isCalibratingRecording = false
@@ -64,7 +75,7 @@ struct OnboardingView: View {
                         step -= 1
                     }
                 } else {
-                    IdiolectGhostButton(title: "나중에 설정") {
+                    IdiolectGhostButton(title: coordinator.t("나중에 설정", "Skip for now")) {
                         coordinator.hasCompletedOnboarding = true
                         onFinish(false)
                     }
@@ -72,19 +83,21 @@ struct OnboardingView: View {
 
                 Spacer()
 
-                if step < 2 {
-                    IdiolectPrimaryButton(title: "다음", systemImage: "arrow.right") {
+                if step < 3 {
+                    IdiolectPrimaryButton(title: coordinator.t("다음", "Continue"), systemImage: "arrow.right") {
                         step += 1
                     }
                 } else {
                     HStack(spacing: 10) {
-                        IdiolectSecondaryButton(title: "설정 더 보기") {
+                        IdiolectSecondaryButton(title: coordinator.t("설정 더 보기", "Open Settings")) {
                             coordinator.cancelCalibrationCapture()
                             coordinator.hasCompletedOnboarding = true
                             onFinish(true)
                         }
                         IdiolectPrimaryButton(
-                            title: isTrainingInitialLoRA ? "목소리 적용 중..." : "시작하기",
+                            title: isTrainingInitialLoRA
+                                ? coordinator.t("목소리 적용 중...", "Adapting voice...")
+                                : coordinator.t("시작하기", "Get Started"),
                             systemImage: "checkmark",
                             isDisabled: isTrainingInitialLoRA
                         ) {
@@ -112,6 +125,69 @@ struct OnboardingView: View {
     }
 
     // MARK: - Step 1: Immediate Permissions
+
+    private var languageSelectionStep: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                IdiolectDogCompanionView(mood: .happy, size: 58)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(coordinator.t("주로 사용할 언어를 선택하세요", "Choose your primary language"))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    Text(coordinator.t(
+                        "선택한 언어에 맞춰 음성 인식 로케일과 전용 온디바이스 모델이 자동으로 연결됩니다.",
+                        "Speech locale, calibration sentences, and the matching on-device MLX model are paired automatically."
+                    ))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(IdiolectTheme.textSecondary)
+                }
+            }
+
+            VStack(spacing: 8) {
+                ForEach(DictationLanguage.allCases) { lang in
+                    let isSelected = coordinator.dictationLanguage == lang
+                    Button {
+                        coordinator.dictationLanguage = lang
+                        if lang == .koreanEnglish {
+                            coordinator.uiLanguage = .korean
+                        } else if coordinator.uiLanguage == .system {
+                            coordinator.uiLanguage = .english
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 15))
+                                .foregroundStyle(isSelected ? IdiolectTheme.statusEmerald : IdiolectTheme.textMuted)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(lang.title)
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                Text(lang.subtitle)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(IdiolectTheme.textSecondary)
+                            }
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? IdiolectTheme.surfaceElevated : IdiolectTheme.surfaceCard)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(isSelected ? IdiolectTheme.statusEmerald.opacity(0.6) : IdiolectTheme.borderHairline, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Spacer()
+        }
+    }
 
     private var permissionsStep: some View {
         VStack(alignment: .leading, spacing: 18) {

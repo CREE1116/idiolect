@@ -96,6 +96,23 @@ final class DictationCoordinator {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: "idiolect.onboarding_done") }
     }
 
+    var uiLanguage: AppUILanguage {
+        didSet { UserDefaults.standard.set(uiLanguage.rawValue, forKey: "idiolect.ui_language") }
+    }
+
+    var dictationLanguage: DictationLanguage {
+        didSet {
+            UserDefaults.standard.set(dictationLanguage.rawValue, forKey: "idiolect.dictation_language")
+            if idiolectMLXConfig.hfRepoId != dictationLanguage.recommendedHFRepo {
+                idiolectMLXConfig.hfRepoId = dictationLanguage.recommendedHFRepo
+            }
+        }
+    }
+
+    func t(_ ko: String, _ en: String) -> String {
+        L10n.t(ko, en, lang: uiLanguage)
+    }
+
     var shouldAutoPresentOnboarding: Bool {
         !hasCompletedOnboarding || !accessibilityTrusted || !microphoneGranted || !speechGranted
     }
@@ -364,6 +381,10 @@ final class DictationCoordinator {
         let savedHudPlacement = UserDefaults.standard.string(forKey: "idiolect.hud_placement")
             .flatMap(HudPlacement.init(rawValue:)) ?? .notch
         let savedAecEnabled = UserDefaults.standard.object(forKey: "idiolect.system_aec_enabled") as? Bool ?? true
+        let savedUILang = UserDefaults.standard.string(forKey: "idiolect.ui_language")
+            .flatMap(AppUILanguage.init(rawValue:)) ?? .system
+        let savedDictLang = UserDefaults.standard.string(forKey: "idiolect.dictation_language")
+            .flatMap(DictationLanguage.init(rawValue:)) ?? (savedUILang.resolvedIsKorean ? .koreanEnglish : .english)
 
         let mlxCfg: IdiolectMLXConfig = Self.loadJSON(key: "idiolect.mlx_config") ?? .defaultConfig
         let savedRecVocab: [RecognitionVocabEntry] = {
@@ -380,6 +401,8 @@ final class DictationCoordinator {
         let oaiRefCfg: OpenAIRefineConfig = Self.loadJSON(key: "idiolect.openai_refine") ?? .defaultConfig
 
         self.hotkeyBinding = savedBinding
+        self.uiLanguage = savedUILang
+        self.dictationLanguage = savedDictLang
         self.speechEngineKind = savedSpeech
         self.refinementEngineKind = savedRefine
         self.refinementTimeoutMs = savedTimeout
@@ -687,14 +710,15 @@ final class DictationCoordinator {
         startSessionTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
+                let localeId = self.dictationLanguage.speechLocaleId
                 if isHybridMLX {
                     // Hybrid Advanced Mode: warm MLX daemon + run 0MB Apple Speech live preview for Notch HUD & Top-5 phonetic routing
-                    try await engine.prepare(contextualTerms: [], localeIdentifier: "ko-KR")
+                    try await engine.prepare(contextualTerms: [], localeIdentifier: localeId)
                     guard self.activeSessionId == sessionId, !Task.isCancelled else {
                         engine.cancel()
                         return
                     }
-                    try? await self.appleSpeech.prepare(contextualTerms: terms, localeIdentifier: "ko-KR")
+                    try? await self.appleSpeech.prepare(contextualTerms: terms, localeIdentifier: localeId)
                     guard self.activeSessionId == sessionId, !Task.isCancelled else {
                         self.appleSpeech.cancel()
                         engine.cancel()
@@ -709,7 +733,7 @@ final class DictationCoordinator {
                     }
                     queue.markEngineReady(self.appleSpeech)
                 } else {
-                    try await engine.prepare(contextualTerms: terms, localeIdentifier: "ko-KR")
+                    try await engine.prepare(contextualTerms: terms, localeIdentifier: localeId)
                     guard self.activeSessionId == sessionId, !Task.isCancelled else {
                         engine.cancel()
                         return

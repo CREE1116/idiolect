@@ -14,13 +14,14 @@ struct IdiolectStudioView: View {
 
         var id: String { rawValue }
 
-        var title: String {
+        @MainActor
+        func localizedTitle(using coordinator: DictationCoordinator) -> String {
             switch self {
-            case .overview: return "홈"
-            case .personalization: return "개인화"
-            case .inputSettings: return "단축키 · 입력"
-            case .modelSettings: return "음성 · 모델"
-            case .privacySettings: return "기록 · 고급"
+            case .overview: return coordinator.t("홈", "Home")
+            case .personalization: return coordinator.t("내 단어", "My Words")
+            case .inputSettings: return coordinator.t("단축키 · 입력", "Input & Keys")
+            case .modelSettings: return coordinator.t("음성 · 모델", "Speech & Models")
+            case .privacySettings: return coordinator.t("기록 · 고급", "Privacy & Updates")
             }
         }
 
@@ -123,7 +124,7 @@ struct IdiolectStudioView: View {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 12.5))
                     .frame(width: 16)
-                Text(tab.title)
+                Text(tab.localizedTitle(using: coordinator))
                     .font(.system(size: 13, weight: selectedTab == tab ? .semibold : .regular))
                 Spacer()
                 if tab == .personalization && coordinator.hasAnyUnseenPersonalization {
