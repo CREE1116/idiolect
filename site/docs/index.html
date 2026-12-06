@@ -40,7 +40,15 @@
       <h2 id="getting-started">1. 설치 및 권한 설정</h2>
       <p><strong>요구 사항</strong>: macOS 15 (Sequoia) 이상 · Apple Silicon (M1/M2/M3/M4)</p>
 
-      <h3>Homebrew Cask 설치 (권장)</h3>
+      <h3>macOS 패키지 (.dmg) 직접 다운로드 (권장)</h3>
+      <p>
+        <a href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg"><strong>Idiolect-macos-arm64.dmg 다운로드</strong></a> 후
+        <code>Idiolect.app</code>을 <code>Applications</code> 폴더로 드래그하세요.
+      </p>
+      <p>미공증(ad-hoc) 빌드이므로 첫 실행 시 macOS 보안 경고가 뜨면 앱을 <strong>우클릭 → 열기</strong>하거나 아래 명령을 한 번 실행하세요.</p>
+      <pre><code>xattr -cr /Applications/Idiolect.app</code></pre>
+
+      <h3>Homebrew Cask 설치 (개발자용)</h3>
       <pre><code>brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect
 brew install --cask idiolect</code></pre>
 

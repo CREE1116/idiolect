@@ -34,7 +34,7 @@
           내 어휘, 자주 고치는 오타, 발음 습관까지 맥 안에서 조용히 배웁니다.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="#install">Homebrew로 설치</a>
+          <a class="btn btn-primary" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">macOS용 다운로드 (.dmg)</a>
           <a class="btn btn-ghost" href="docs/">공식 문서</a>
         </div>
         <div class="meta-note">Apple Silicon · 0MB 기본 모드 / 0.6B MLX · MIT</div>
@@ -124,10 +124,15 @@
         <h2>30초 만에 시작하기</h2>
         <p>macOS 15 (Sequoia) 이상 · Apple Silicon</p>
       </div>
+      <div class="cta-row" style="margin-bottom: 18px;">
+        <a class="btn btn-primary" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">Idiolect-macos-arm64.dmg 다운로드</a>
+        <a class="btn btn-ghost" href="https://github.com/CREE1116/idiolect/releases/latest" target="_blank" rel="noreferrer">모든 릴리즈 보기 ↗</a>
+      </div>
+      <p class="meta-note" style="margin: 0 0 18px;">DMG를 열어 Applications로 드래그하세요. 첫 실행 시 macOS 보안 경고가 뜨면 우클릭 → 열기를 선택하거나 터미널에서 <code>xattr -cr /Applications/Idiolect.app</code>을 실행하세요.</p>
       <div class="install-card">
         <pre id="brew-cmd">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect
 brew install --cask idiolect</pre>
-        <button class="copy-btn" onclick="copyBrew(this)">명령어 복사</button>
+        <button class="copy-btn" onclick="copyBrew(this)">Homebrew 복사</button>
       </div>
     </section>
   </main>
@@ -169,7 +174,7 @@ brew install --cask idiolect</pre>
     function copyBrew(btn) {
       navigator.clipboard.writeText(document.getElementById('brew-cmd').textContent).then(() => {
         btn.textContent = '복사됨 ✓';
-        setTimeout(() => btn.textContent = '명령어 복사', 1500);
+        setTimeout(() => btn.textContent = 'Homebrew 복사', 1500);
       });
     }
   </script>

@@ -73,7 +73,16 @@
 
 ## 설치
 
-### Homebrew (권장)
+### macOS 패키지 (`.dmg`) 직접 다운로드 (권장)
+
+1. [최신 릴리즈(`Idiolect-macos-arm64.dmg`)](https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg)를 다운로드해 엽니다.
+2. `Idiolect.app`을 `Applications` 폴더로 드래그합니다.
+3. 첫 실행 시 macOS 보안 경고가 뜨면 앱을 **우클릭 → 열기**하거나 아래 명령을 한 번 실행합니다:
+   ```bash
+   xattr -cr /Applications/Idiolect.app
+   ```
+
+### Homebrew (개발자용)
 
 ```bash
 brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect

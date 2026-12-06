@@ -40,15 +40,24 @@ jobs:
           ./scripts/build_app.sh
           ./dist/Idiolect.app/Contents/MacOS/IdiolectApp --self-test
 
-      - name: Package macOS arm64 zip & checksums
+      - name: Package macOS arm64 DMG, zip & checksums
         run: |
           VER="${{ steps.ver.outputs.version }}"
-          ASSET="Idiolect-${VER}-macos-arm64.zip"
-          ditto -c -k --sequesterRsrc --keepParent dist/Idiolect.app "${ASSET}"
-          shasum -a 256 "${ASSET}" > SHA256SUMS.txt
-          SHA="$(awk '{print $1}' SHA256SUMS.txt)"
-          echo "asset=${ASSET}" >> "$GITHUB_ENV"
-          echo "sha256=${SHA}" >> "$GITHUB_ENV"
+          ZIP_ASSET="Idiolect-${VER}-macos-arm64.zip"
+          DMG_ASSET="Idiolect-${VER}-macos-arm64.dmg"
+          DMG_LATEST="Idiolect-macos-arm64.dmg"
+
+          ditto -c -k --sequesterRsrc --keepParent dist/Idiolect.app "${ZIP_ASSET}"
+          chmod +x ./scripts/build_dmg.sh
+          ./scripts/build_dmg.sh "${DMG_ASSET}" dist/Idiolect.app
+          cp "${DMG_ASSET}" "${DMG_LATEST}"
+
+          shasum -a 256 "${DMG_ASSET}" "${ZIP_ASSET}" > SHA256SUMS.txt
+          ZIP_SHA="$(shasum -a 256 "${ZIP_ASSET}" | awk '{print $1}')"
+          echo "zip_asset=${ZIP_ASSET}" >> "$GITHUB_ENV"
+          echo "dmg_asset=${DMG_ASSET}" >> "$GITHUB_ENV"
+          echo "dmg_latest=${DMG_LATEST}" >> "$GITHUB_ENV"
+          echo "sha256=${ZIP_SHA}" >> "$GITHUB_ENV"
           cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
@@ -56,12 +65,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          ASSET="${{ env.asset }}"
-          gh release create "${TAG}" "${ASSET}" SHA256SUMS.txt \
+          ZIP_ASSET="${{ env.zip_asset }}"
+          DMG_ASSET="${{ env.dmg_asset }}"
+          DMG_LATEST="${{ env.dmg_latest }}"
+          gh release create "${TAG}" "${DMG_ASSET}" "${DMG_LATEST}" "${ZIP_ASSET}" SHA256SUMS.txt \
             --title "Idiolect ${TAG}" \
             --generate-notes \
             --latest || \
-          gh release upload "${TAG}" "${ASSET}" SHA256SUMS.txt --clobber
+          gh release upload "${TAG}" "${DMG_ASSET}" "${DMG_LATEST}" "${ZIP_ASSET}" SHA256SUMS.txt --clobber
 
       - name: Update Homebrew Cask (Casks/idiolect.rb)
         run: |
