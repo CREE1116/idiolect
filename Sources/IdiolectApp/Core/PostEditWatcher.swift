@@ -34,6 +34,7 @@ final class PostEditWatcher {
         anchor: OriginTargetAnchor,
         outcome: InjectionOutcome,
         localValueProvider: (@MainActor () -> String?)? = nil,
+        onAcceptedUnedited: (@MainActor (_ accepted: String, _ anchor: OriginTargetAnchor) -> Void)? = nil,
         onDetectedEdit: @escaping @MainActor (_ injected: String, _ edited: String, _ anchor: OriginTargetAnchor) -> Void
     ) {
         flushAndCancel()
@@ -78,7 +79,20 @@ final class PostEditWatcher {
                   !baselineValue.isEmpty,
                   let initialRange = resolvedRange else {
                 let rawLen = resolvedBaseline?.count ?? -1
-                postEditLogger.info("PostEditWatcher skipped: AX baseline unavailable for bundle=\(anchor.bundleId ?? "nil", privacy: .public), rawLen=\(rawLen), hasRange=\(resolvedRange != nil)")
+                postEditLogger.info("PostEditWatcher AX baseline unavailable (bundle=\(anchor.bundleId ?? "nil", privacy: .public), rawLen=\(rawLen)); falling back to timed implicit positive")
+                if injectedTrimmed.count >= 4, let onAcceptedUnedited {
+                    var accepted = false
+                    let fireOnce: () -> Void = { [weak self] in
+                        guard !accepted else { return }
+                        accepted = true
+                        self?.pendingCommitClosure = nil
+                        onAcceptedUnedited(injectedTrimmed, anchor)
+                    }
+                    self.pendingCommitClosure = fireOnce
+                    try? await Task.sleep(for: .seconds(8))
+                    guard !Task.isCancelled else { return }
+                    fireOnce()
+                }
                 return
             }
 
@@ -96,6 +110,7 @@ final class PostEditWatcher {
             var lastValueSeen = baselineValue
             var stableTicks = 0
             var didCommit = false
+            var sawAnyEdit = false
 
             let commitOnce: (String, String) -> Void = { [weak self] pending, reason in
                 guard !didCommit else { return }
@@ -103,6 +118,19 @@ final class PostEditWatcher {
                 self?.pendingCommitClosure = nil
                 postEditLogger.info("PostEditWatcher commit (\(reason)): \(injectedTrimmed) -> \(pending)")
                 onDetectedEdit(injectedTrimmed, pending, anchor)
+            }
+
+            let acceptUneditedOnce: (String) -> Void = { [weak self] reason in
+                guard !didCommit, !sawAnyEdit, injectedTrimmed.count >= 4 else { return }
+                didCommit = true
+                self?.pendingCommitClosure = nil
+                postEditLogger.info("PostEditWatcher implicit positive (\(reason)): \(injectedTrimmed)")
+                onAcceptedUnedited?(injectedTrimmed, anchor)
+            }
+
+            // If user starts next dictation without editing this utterance, treat it as implicit positive
+            self.pendingCommitClosure = {
+                acceptUneditedOnce("next dictation started unedited")
             }
 
             // 165 ticks * 120ms ~= 19.8s total watch window
@@ -128,14 +156,19 @@ final class PostEditWatcher {
                 guard let currentVal else {
                     if let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
                         commitOnce(pending, "field closed")
+                    } else {
+                        acceptUneditedOnce("field closed unedited")
                     }
                     return
                 }
 
-                // Messenger Enter-to-send clears the input box right after user edited a word
-                if currentVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                   let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
-                    commitOnce(pending, "Enter-to-send cleared")
+                // Messenger Enter-to-send clears the input box right after user edited or accepted a sentence
+                if currentVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
+                        commitOnce(pending, "Enter-to-send cleared")
+                    } else {
+                        acceptUneditedOnce("Enter-to-send unedited")
+                    }
                     return
                 }
 
@@ -162,6 +195,7 @@ final class PostEditWatcher {
                 ) {
                     let trimmed = extracted.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty && trimmed != injectedTrimmed {
+                        sawAnyEdit = true
                         latestCandidate = trimmed
                         if Self.isReadyToCommit(candidate: trimmed, original: injectedTrimmed) {
                             self.pendingCommitClosure = {
@@ -180,7 +214,7 @@ final class PostEditWatcher {
             if let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
                 commitOnce(pending, "timeout")
             } else {
-                self.pendingCommitClosure = nil
+                acceptUneditedOnce("watch window unedited")
             }
         }
     }

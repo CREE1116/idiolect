@@ -34,6 +34,36 @@ struct IdiolectMLXRuntimeStatus: Sendable, Equatable {
     let personalTrainTotalSteps: Int
     let personalTrainLoss: Double
     let lastPersonalTrainAt: String
+    let acousticRagCount: Int
+}
+
+struct AcousticRAGNeighbor: Codable, Sendable, Equatable, Hashable {
+    let term: String
+    let similarity: Double
+}
+
+struct AcousticRAGNode: Codable, Sendable, Identifiable, Equatable {
+    let id: Int
+    let term: String
+    let language: String
+    let app_bundle: String
+    let count: Int
+    let is_correction: Bool
+    let x: Double
+    let y: Double
+    let neighbors: [AcousticRAGNeighbor]
+}
+
+struct AcousticRAGEdge: Codable, Sendable, Equatable {
+    let from: Int
+    let to: Int
+    let similarity: Double
+}
+
+struct AcousticRAGMapResponse: Codable, Sendable, Equatable {
+    let nodes: [AcousticRAGNode]
+    let edges: [AcousticRAGEdge]
+    let total_vectors: Int
 }
 
 /// Dedicated persistent MLX runtime engine for Idiolect-ASR-0.6B (Advanced Mode).
@@ -54,6 +84,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     private var process: Process?
     private var preparedVocab: [String] = []
     private var preparedLocale: String = "ko-KR"
+    private var preparedAppBundle: String = ""
     private var streamCallback: (@Sendable (SpeechTranscriptUpdate) -> Void)?
     private var lastLatencyMs: Double = 0
 
@@ -157,6 +188,19 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         var personalTrainTotalSteps = 0
         var personalTrainLoss = 0.0
         var lastPersonalTrainAt = ""
+        var acousticRagCount = 0
+
+        let ragMetaURL = Self.personalLoraDirectory.appendingPathComponent("acoustic_rag/meta.json")
+        if let ragData = try? Data(contentsOf: ragMetaURL),
+           let arr = try? JSONSerialization.jsonObject(with: ragData) as? [[String: Any]] {
+            var uniq = Set<String>()
+            for item in arr {
+                let t = (item["term"] as? String ?? "").lowercased()
+                let l = item["language"] as? String ?? ""
+                if !t.isEmpty { uniq.insert("\(t)|\(l)") }
+            }
+            acousticRagCount = uniq.count
+        }
 
         // Fallback local disk inspection even before daemon starts
         let personalDir = Self.personalLoraDirectory
@@ -204,6 +248,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 if let tot = obj["personal_train_total_steps"] as? Int { personalTrainTotalSteps = tot }
                 if let ls = obj["personal_train_loss"] as? Double { personalTrainLoss = ls }
                 if let at = obj["last_personal_train_at"] as? String { lastPersonalTrainAt = at }
+                if let rc = obj["acoustic_rag_count"] as? Int { acousticRagCount = rc }
             }
         }
 
@@ -222,8 +267,23 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             personalTrainStep: personalTrainStep,
             personalTrainTotalSteps: personalTrainTotalSteps,
             personalTrainLoss: personalTrainLoss,
-            lastPersonalTrainAt: lastPersonalTrainAt
+            lastPersonalTrainAt: lastPersonalTrainAt,
+            acousticRagCount: acousticRagCount
         )
+    }
+
+    func fetchAcousticRAGMap() async -> AcousticRAGMapResponse? {
+        let cfg = lock.withLock { config }
+        if let url = URL(string: "http://127.0.0.1:\(cfg.port)/rag_map") {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 3.0
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse, http.statusCode == 200,
+               let decoded = try? JSONDecoder().decode(AcousticRAGMapResponse.self, from: data) {
+                return decoded
+            }
+        }
+        return nil
     }
 
     // MARK: - Daemon Lifecycle
@@ -322,9 +382,22 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return "Korean"
     }
 
+    func setPreparedAppBundle(_ bundleId: String?) {
+        lock.withLock {
+            self.preparedAppBundle = bundleId ?? ""
+        }
+    }
+
     /// Silently sends temporary PCM + user-corrected text to the MLX daemon to extract on-device
     /// audio_tower feature tensors for background Personal LoRA evolution. Raw PCM is never persisted.
-    func captureCorrection(pcm16k: [Float], correctedText: String, vocab: [String], language: String = "Korean") async {
+    func captureCorrection(
+        pcm16k: [Float],
+        correctedText: String,
+        vocab: [String],
+        language: String = "Korean",
+        appBundle: String = "",
+        sampleKind: String = "correction"
+    ) async {
         guard pcm16k.count >= 1600,
               !correctedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               Self.resolvePythonExecutable() != nil,
@@ -340,6 +413,10 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
             req.setValue(language, forHTTPHeaderField: "X-Language")
             req.setValue("clean", forHTTPHeaderField: "X-Mode")
+            req.setValue(sampleKind, forHTTPHeaderField: "X-Sample-Kind")
+            if !appBundle.isEmpty, let encApp = appBundle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                req.setValue(encApp, forHTTPHeaderField: "X-App-Bundle")
+            }
             if let encText = correctedText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
                 req.setValue(encText, forHTTPHeaderField: "X-Corrected-Text")
             }
@@ -351,8 +428,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             let (data, _) = try await URLSession.shared.data(for: req)
             if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 let total = (obj["total_samples"] as? Int) ?? 0
+                let ragTotal = (obj["rag_total_entries"] as? Int) ?? 0
                 let autoTrain = (obj["auto_train_triggered"] as? Bool) ?? false
-                mlxLogger.info("Captured on-device personal correction (lang=\(language), total=\(total), autoTrain=\(autoTrain))")
+                mlxLogger.info("Captured \(sampleKind) (lang=\(language), rag=\(ragTotal), loraSamples=\(total), autoTrain=\(autoTrain))")
             }
         } catch {
             mlxLogger.warning("captureCorrection skipped: \(error.localizedDescription)")
@@ -415,8 +493,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     func finishRecognition(compactedPCM16k: [Float]) async throws -> String {
         guard compactedPCM16k.count >= 1600 else { return "" }
 
-        let (cfg, vocab, locale) = lock.withLock {
-            (self.config, self.preparedVocab, self.preparedLocale)
+        let (cfg, vocab, locale, appBundle) = lock.withLock {
+            (self.config, self.preparedVocab, self.preparedLocale, self.preparedAppBundle)
         }
         try await ensureDaemonAndWarmup()
 
@@ -430,6 +508,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         let modeName = "clean"
         req.setValue(langName, forHTTPHeaderField: "X-Language")
         req.setValue(modeName, forHTTPHeaderField: "X-Mode")
+        if !appBundle.isEmpty, let encApp = appBundle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            req.setValue(encApp, forHTTPHeaderField: "X-App-Bundle")
+        }
 
         if cfg.vocabBiasingEnabled, !vocab.isEmpty {
             let joined = vocab.prefix(12).joined(separator: ", ")

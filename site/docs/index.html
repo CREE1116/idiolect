@@ -179,19 +179,20 @@ brew install --cask idiolect</code></pre>
         <li>등록된 단어가 수백 개가 되어도 모델 프롬프트에 전부 넣지 않고, 발화 직전 Rust 음운 라우터가 <strong>상위 5개만 골라 <code>vocab=</code>로 주입</strong>해 환각을 막습니다.</li>
       </ul>
 
-      <h3>루프 2 · 오타 수정 자동 학습 & 오염 방지</h3>
+      <h3>루프 2 · 오타 수정 자동 학습 &amp; 스마트 오염 방지</h3>
       <ul>
-        <li>입력이 끝난 뒤 15초 안에 사용자가 커서 주변 글자를 직접 고치면(예: <code>애별 → 앱별</code>), <code>PostEditWatcher</code>가 Accessibility 트리로 변경분을 조용히 감지합니다.</li>
-        <li><strong>오염 방지 가드</strong>: 한글 자모 분해 + 연음 정규화 + 한영 음차 유사도를 계산해, 발음이 비슷한 오타 교정(<code>수파베이스 → Supabase</code>)만 학습하고 단순 생각 변경(<code>화요일 → 목요일</code>)은 자동 차단합니다.</li>
+        <li>입력이 끝난 뒤 20초 안에 사용자가 커서 주변 글자를 직접 고치면(예: <code>애별 → 앱별</code>), <code>PostEditWatcher</code>가 120ms 폴링으로 변경분을 조용히 감지하며, 다음 받아쓰기를 바로 시작해도 기존 수정을 유실 없이 커밋(flush)합니다.</li>
+        <li><strong>스마트 오염 방지 (LCS + 공백 무시 발음 구제)</strong>: 한글 자모 분해·한영 음차 유사도에 더해, 토큰 LCS로 다중 수정 문장을 분리하고 ASR 띄어쓰기 쪼개짐(예: <code>포스트 그레스 큐 엘 → PostgreSQL</code>)은 발음 유사도로 구제하면서도 단순 생각 변경(<code>화요일 → 목요일</code>)은 정확히 차단합니다.</li>
         <li>확인 팝업으로 작업 흐름을 끊지 않고 해당 앱의 <code>내 단어</code>에 무음 반영하며, 확인 전까지 <code>NEW</code> 배지로만 표시합니다.</li>
       </ul>
 
-      <h3>루프 3 · 온디바이스 화자 적응 (Personal LoRA · r=4)</h3>
+      <h3>루프 3 · 발음 RAG (시간축 NMS) &amp; 온디바이스 Personal LoRA (r=4)</h3>
       <ul>
-        <li>단어를 외우는 레이어가 아니라, <strong>본인의 발음 습관·억양·말속도·어미 성향</strong>에 디코더 어텐션을 미세 적응하는 경량 LoRA(<code>~2.2 MB</code>)입니다.</li>
-        <li>온보딩 5문장 보이스 캘리브레이션 또는 사후 수정 샘플이 누적되면 백그라운드에서 자동 학습합니다.</li>
-        <li><strong>원본 음성을 저장하지 않는 온디바이스 개인화</strong>: 학습 시 메모리 내 PCM에서 <code>audio_tower</code> 특징 텐서(<code>.npy</code>)와 확정된 수정 문장(<code>.json</code>)만 로컬 <code>0700</code> 디렉터리·<code>0600</code> 파일로 보관하고 원본 오디오는 디스크에 남기지 않습니다.</li>
-        <li><strong>베이스 모델 교체 시 자동 재적응</strong>: <code>personal_state.json</code>에 <code>base_model</code> 지문을 기록해, 새 버전 모델(예: <code>v0.2 → v0.3</code>)로 업그레이드되면 구버전 LoRA를 자동 차단하고 저장된 샘플로 새 모델 기준 LoRA를 백그라운드에서 다시 맞춥니다.</li>
+        <li><strong>발음 RAG (무제한 외부 음향 기억)</strong>: 수정 발화와 안 고친 정상 발화(Implicit Positive) 모두에서 <code>audio_tower</code>의 0.5초 발음 벡터를 로컬(<code>0700</code>/<code>0600</code>)에 축적합니다. 추론 직전 <code>&lt;0.5ms</code> 코사인 유사도와 시간 구간별 1등(NMS)으로 룰베이스 없이 현재 앱·언어에 맞는 표기(<code>Docker</code> / <code>도커</code> / <code>ドッカー</code>)를 자동 선택해 <code>vocab=</code> 소프트 힌트로 주입합니다.</li>
+        <li><strong>발음 벡터 기억 탐색기</strong>: 홈 화면의 <code>발음 맵</code>에서 검색 가능한 단어 목록과 중앙 포커스 방사형 레이더로 내 발음 공간의 유사 이웃을 연쇄 탐색할 수 있습니다.</li>
+        <li><strong>Personal LoRA (r=4, ~2.2 MB)</strong>: 확정된 교정(<code>autoApplied</code>)과 안 고친 정상 발화를 2:1 균형으로 혼합 학습해 내 발음 습관·말속도·문장 배열 전체에 자연스럽게 적응하며, <code>last_trained_sample_id</code> 기반 추적으로 200개 롤링 캡 이후에도 자동 학습이 유지됩니다.</li>
+        <li><strong>원본 음성을 저장하지 않는 온디바이스 개인화</strong>: 메모리 내 PCM에서 <code>audio_tower</code> 특징 텐서(<code>.npy</code>)와 텍스트(<code>.json</code>)만 로컬 <code>0700</code> 디렉터리·<code>0600</code> 파일로 보관하고 원본 오디오는 디스크에 남기지 않습니다.</li>
+        <li><strong>베이스 모델 교체 시 자동 재적응</strong>: <code>personal_state.json</code>에 <code>base_model</code> 지문을 기록해, 새 버전 모델로 업그레이드되면 구버전 LoRA를 차단하고 저장된 샘플로 백그라운드에서 자동 재적응합니다.</li>
       </ul>
 
       <h2 id="hardware">5. 오디오 · 프라이버시 · 자동 업데이트</h2>

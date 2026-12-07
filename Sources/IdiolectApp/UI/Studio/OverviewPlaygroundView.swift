@@ -16,6 +16,7 @@ struct OverviewPlaygroundView: View {
     @State private var petBounce: Bool = false
     @State private var petMessage: String?
     @State private var petResetTask: Task<Void, Never>?
+    @State private var showRAGMapSheet: Bool = false
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -199,6 +200,30 @@ struct OverviewPlaygroundView: View {
                         compactStat(coordinator.t("어휘", "Vocab", ja: "単語", zh: "词汇"), "\(coordinator.recognitionVocab.count)")
                         compactStat(coordinator.t("치환", "Rules", ja: "置換", zh: "替换"), "\(coordinator.snapshot.lexicon.count)")
                         compactStat(coordinator.t("발음 샘플", "Voice Samples", ja: "音声サンプル", zh: "语音样本"), "\(coordinator.mlxRuntimeStatus.personalSampleCount)")
+                        Button {
+                            showRAGMapSheet = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "point.3.connected.trianglepath.dotted")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(IdiolectTheme.statusEmerald)
+                                Text(coordinator.t("발음 맵", "Voice Map", ja: "発音マップ", zh: "发音图谱"))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(IdiolectTheme.textSecondary)
+                                Text("\(coordinator.mlxRuntimeStatus.acousticRagCount)")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(IdiolectTheme.statusEmerald)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                Capsule()
+                                    .fill(IdiolectTheme.statusEmerald.opacity(0.10))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(coordinator.t("발음 벡터 RAG 성좌도 열기", "Open 2D Acoustic Vector Memory Map", ja: "2D発音ベクトルマップを開く", zh: "打开 2D 发音向量图谱"))
                     }
                     .padding(.top, 2)
                 }
@@ -299,6 +324,9 @@ struct OverviewPlaygroundView: View {
         }
         .onDisappear {
             petResetTask?.cancel()
+        }
+        .sheet(isPresented: $showRAGMapSheet) {
+            AcousticRAGMapSheet(coordinator: coordinator)
         }
     }
 

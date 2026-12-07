@@ -163,7 +163,8 @@ final class DictationCoordinator {
         personalTrainStep: 0,
         personalTrainTotalSteps: 0,
         personalTrainLoss: 0,
-        lastPersonalTrainAt: ""
+        lastPersonalTrainAt: "",
+        acousticRagCount: 0
     )
     var isWarmingUpMLX: Bool = false
     var mlxLastError: String? = nil
@@ -874,6 +875,7 @@ final class DictationCoordinator {
                         routedVocab = Array(self.transientLastVocab.prefix(5))
                     }
                     self.idiolectMLXSpeech.setPreparedVocab(routedVocab)
+                    self.idiolectMLXSpeech.setPreparedAppBundle(anchor.bundleId)
                     self.transientLastVocab = routedVocab
                     dictationLogger.info("Hybrid MLX vocab router: draftChars=\(liveDraft.count) -> routed=\(routedVocab.count)")
                 }
@@ -990,7 +992,31 @@ final class DictationCoordinator {
                         self?.transientLastPCM = []
                     }
 
-                    self.postEditWatcher.watch(injectedText: finalText, anchor: anchor, outcome: outcome) { [weak self] injected, edited, origin in
+                    self.postEditWatcher.watch(
+                        injectedText: finalText,
+                        anchor: anchor,
+                        outcome: outcome,
+                        onAcceptedUnedited: { [weak self] accepted, origin in
+                            guard let self, !self.transientLastPCM.isEmpty else { return }
+                            let pcmCopy = self.transientLastPCM
+                            let vocabCopy = self.transientLastVocab
+                            let langName = self.dictationLanguage.mlxLanguageName
+                            let appBundle = origin.bundleId ?? ""
+                            self.transientLastPCM = []
+                            self.transientPCMClearTask?.cancel()
+                            Task { [weak self] in
+                                await self?.idiolectMLXSpeech.captureCorrection(
+                                    pcm16k: pcmCopy,
+                                    correctedText: accepted,
+                                    vocab: vocabCopy,
+                                    language: langName,
+                                    appBundle: appBundle,
+                                    sampleKind: "positive"
+                                )
+                                await self?.refreshMLXStatus()
+                            }
+                        }
+                    ) { [weak self] injected, edited, origin in
                         guard let self else { return }
                         if let ev = self.submitCorrection(
                             injectedText: injected,
@@ -1006,6 +1032,7 @@ final class DictationCoordinator {
                                 let pcmCopy = self.transientLastPCM
                                 let vocabCopy = self.transientLastVocab
                                 let langName = self.dictationLanguage.mlxLanguageName
+                                let appBundle = origin.bundleId ?? ""
                                 self.transientLastPCM = []
                                 self.transientPCMClearTask?.cancel()
                                 Task { [weak self] in
@@ -1013,7 +1040,9 @@ final class DictationCoordinator {
                                         pcm16k: pcmCopy,
                                         correctedText: edited,
                                         vocab: vocabCopy,
-                                        language: langName
+                                        language: langName,
+                                        appBundle: appBundle,
+                                        sampleKind: "correction"
                                     )
                                     await self?.refreshMLXStatus()
                                 }
@@ -1164,6 +1193,13 @@ final class DictationCoordinator {
     func setHistoryOptIn(_ enabled: Bool) {
         try? bridge.setHistoryOptIn(enabled)
         refreshSnapshot()
+    }
+
+    func fetchAcousticRAGMap() async -> AcousticRAGMapResponse? {
+        if !mlxRuntimeStatus.daemonRunning {
+            try? await idiolectMLXSpeech.ensureDaemonAndWarmup()
+        }
+        return await idiolectMLXSpeech.fetchAcousticRAGMap()
     }
 
     func clearHistory() {

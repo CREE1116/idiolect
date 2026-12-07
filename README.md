@@ -64,7 +64,9 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 | **JA Real (`FLEURS`) & Bidirectional `vocab=`** | `0.1091` · EN `75%` / Kata `75%` | **`0.0723` (-34%) · EN `100%` / Kata `100%`** |
 | **ZH Real (`FLEURS` / `AISHELL`) & `vocab=`** | `0.0676` / `0.0084` · `100%` | **`0.0389` (-42%) / `0.0084` · `100%`** |
 
-- **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode**, or enable **`~960 MB` Idiolect-ASR 0.6B (MLX)** for 1-pass refinement + **Personal LoRA (`r=4`, `~2.2 MB`)** speaker adaptation (auto-retrains cleanly when you upgrade base models).
+- **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode**, or enable **`~960 MB` Idiolect-ASR 0.6B Global (MLX)** for 1-pass refinement.
+- **Acoustic RAG (Per-Window Temporal NMS, `<0.5ms`)**: Taps frozen `audio_tower` 0.5s phonetic windows from **both corrected and unedited utterances** (unlimited external memory, `0700`/`0600`). At inference time, retrieves closest phonetic matches per time window with zero hardcoded rules — naturally picking `Docker` in VS Code, `도커` in KakaoTalk, and `ドッカー` in Japanese Slack — with an interactive **Voice Memory Explorer** radial radar in the app.
+- **On-Device Personal LoRA (`r=4`, `~2.2 MB`)**: Adapts to your voice rhythm and phrasing using both confirmed edits (`autoApplied`, rescued via token-LCS & space-insensitive phonetic checks) and implicit positive utterances (2:1 balance), with automatic re-adaptation on base model upgrades.
 
 ---
 

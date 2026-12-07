@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 import os
+import re
 import tempfile
 import threading
 import time
@@ -61,12 +62,331 @@ def format_system_prompt(mode: str, vocab_list: list[str]) -> str:
 
 SUPPORTED_LANGUAGES = ("Korean", "English", "Japanese", "Chinese")
 
+_EN_TERM_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+|[-_][A-Za-z0-9]+)*")
+_KO_TERM_RE = re.compile(r"[가-힣]{2,12}")
+_JA_KATA_RE = re.compile(r"[\u30a0-\u30ff]{2,16}")
+_CJK_TERM_RE = re.compile(r"[\u4e00-\u9fff]{2,8}")
+_STOPWORDS = {
+    "the", "and", "for", "with", "this", "that", "from", "have", "will", "your", "just", "like",
+    "오늘", "내일", "어제", "지금", "그냥", "일단", "진짜", "정말", "너무", "조금", "많이", "다시",
+    "해서", "하고", "하는", "있는", "없는", "되는", "같은", "이런", "저런", "그런", "우리", "제가",
+    "내가", "여기", "거기", "저기", "이거", "그거", "저거", "이제", "그리고", "그래서", "그런데",
+    "거야", "해야", "필요", "없이", "말한", "거였거든", "나와가지고", "나왔어", "같아", "같은데",
+    "있어", "없어", "돼야", "되면", "하면", "하는", "하게", "해야지", "어쩔", "것들", "뭔가", "약간",
+}
+_KO_VERB_ENDINGS = ("가지고", "였거든", "거든", "잖아", "는데", "지만", "해서", "하고", "하면", "해야", "되는", "된", "할", "한")
+
 
 def _chmod_safe(path: Path, mode: int) -> None:
     try:
         os.chmod(path, mode)
     except OSError:
         pass
+
+
+def extract_audio_windows(af_np: np.ndarray, win: int = 6, stride: int = 3) -> np.ndarray:
+    """Slice audio_tower output [T, D] into L2-normalized ~0.5s temporal windows [M, D]."""
+    if af_np.ndim != 2 or af_np.shape[0] == 0:
+        return np.zeros((0, 0), dtype=np.float32)
+    af = af_np.astype(np.float32, copy=False)
+    t_len = af.shape[0]
+    if t_len <= win:
+        chunks = [af.mean(axis=0)]
+    else:
+        chunks = [af[i : i + win].mean(axis=0) for i in range(0, t_len - win + 1, stride)]
+        if (t_len - win) % stride != 0:
+            chunks.append(af[-win:].mean(axis=0))
+    mat = np.stack(chunks, axis=0)
+    norms = np.linalg.norm(mat, axis=-1, keepdims=True) + 1e-8
+    return (mat / norms).astype(np.float32)
+
+
+def extract_salient_terms(text: str, max_terms: int = 6) -> list[str]:
+    """Extract salient proper nouns / domain terms across EN, KO, JA, ZH."""
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def add(tok: str):
+        tok = tok.strip()
+        low = tok.lower()
+        if len(tok) < 2 or low in _STOPWORDS or low in seen:
+            return
+        seen.add(low)
+        out.append(tok)
+
+    for m in _EN_TERM_RE.findall(text):
+        add(m)
+    for m in _JA_KATA_RE.findall(text):
+        add(m)
+    for m in _KO_TERM_RE.findall(text):
+        if any(m.endswith(e) for e in _KO_VERB_ENDINGS) and len(m) >= 3:
+            continue
+        for p in ("에서는", "으로", "에서", "에게", "이랑", "부터", "까지", "처럼", "보다", "라고", "은", "는", "이", "가", "을", "를", "에", "로", "도", "만", "의", "랑"):
+            if len(m) > len(p) + 1 and m.endswith(p):
+                m = m[: -len(p)]
+                break
+        add(m)
+    for m in _CJK_TERM_RE.findall(text):
+        add(m)
+    return out[:max_terms]
+
+
+class AcousticRAGMemory:
+    """
+    Zero-rule Phonetic/Acoustic RAG over frozen Qwen3-ASR `audio_tower` windows.
+    - Stores L2-normalized ~0.5s audio_tower windows paired with (term, app_bundle, language).
+    - Merges near-identical pronunciations (>= 0.94 cos) into running centroids.
+    - Uses Per-Window Temporal NMS on retrieval so duplicate cross-script entries
+      (e.g. Docker / 도커 / ドッカー) naturally compete per time window and only the
+      current app & language's preferred form wins without any hardcoded rules.
+    """
+
+    def __init__(self, rag_dir: Path, max_entries: int = 4000):
+        self.rag_dir = rag_dir
+        self.max_entries = max_entries
+        self.vec_path = rag_dir / "vectors.npy"
+        self.meta_path = rag_dir / "meta.json"
+        self.rag_dir.mkdir(parents=True, exist_ok=True)
+        _chmod_safe(self.rag_dir, 0o700)
+
+        self.vectors: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.meta: list[dict] = []
+        self._load()
+
+    def _load(self) -> None:
+        if self.vec_path.exists() and self.meta_path.exists():
+            try:
+                vecs = np.load(str(self.vec_path)).astype(np.float32)
+                meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
+                if vecs.ndim == 2 and len(meta) == vecs.shape[0]:
+                    self.vectors = vecs
+                    self.meta = meta
+            except Exception:
+                self.vectors = np.zeros((0, 0), dtype=np.float32)
+                self.meta = []
+
+    def _save(self) -> None:
+        if self.vectors.size == 0 or not self.meta:
+            return
+        np.save(str(self.vec_path), self.vectors.astype(np.float16))
+        _chmod_safe(self.vec_path, 0o600)
+        self.meta_path.write_text(json.dumps(self.meta, ensure_ascii=False), encoding="utf-8")
+        _chmod_safe(self.meta_path, 0o600)
+
+    def add_utterance(
+        self,
+        af_np: np.ndarray,
+        text: str,
+        app_bundle: str = "",
+        language: str = "Korean",
+        is_correction: bool = False,
+    ) -> int:
+        terms = extract_salient_terms(text)
+        if not terms:
+            return 0
+        wins = extract_audio_windows(af_np)
+        if wins.shape[0] == 0:
+            return 0
+
+        if wins.shape[0] > 8:
+            idxs = np.linspace(0, wins.shape[0] - 1, 8, dtype=int)
+            wins = wins[idxs]
+
+        now_ts = int(time.time())
+        dim = wins.shape[1]
+        if self.vectors.size == 0 or self.vectors.shape[1] != dim:
+            self.vectors = np.zeros((0, dim), dtype=np.float32)
+            self.meta = []
+
+        new_vecs: list[np.ndarray] = []
+        new_meta: list[dict] = []
+        updated = False
+
+        for w_idx in range(wins.shape[0]):
+            w_vec = wins[w_idx]
+            t_idx = min(len(terms) - 1, int(w_idx * len(terms) / max(1, wins.shape[0])))
+            term = terms[t_idx]
+
+            merged = False
+            if self.vectors.shape[0] > 0:
+                sims = self.vectors @ w_vec
+                best_i = int(np.argmax(sims))
+                if (
+                    float(sims[best_i]) >= 0.94
+                    and self.meta[best_i]["term"] == term
+                    and self.meta[best_i]["app_bundle"] == app_bundle
+                    and self.meta[best_i]["language"] == language
+                ):
+                    cnt = int(self.meta[best_i].get("count", 1))
+                    centroid = (self.vectors[best_i] * cnt + w_vec) / (cnt + 1)
+                    centroid = centroid / (np.linalg.norm(centroid) + 1e-8)
+                    self.vectors[best_i] = centroid
+                    self.meta[best_i]["count"] = cnt + 1
+                    self.meta[best_i]["updated_at"] = now_ts
+                    if is_correction:
+                        self.meta[best_i]["is_correction"] = True
+                    merged = True
+                    updated = True
+
+            if not merged:
+                new_vecs.append(w_vec)
+                new_meta.append({
+                    "term": term,
+                    "app_bundle": app_bundle,
+                    "language": language,
+                    "count": 1,
+                    "is_correction": is_correction,
+                    "updated_at": now_ts,
+                })
+
+        if new_vecs:
+            add_mat = np.stack(new_vecs, axis=0)
+            self.vectors = np.concatenate([self.vectors, add_mat], axis=0) if self.vectors.shape[0] > 0 else add_mat
+            self.meta.extend(new_meta)
+            updated = True
+
+        if self.vectors.shape[0] > self.max_entries:
+            overflow = self.vectors.shape[0] - self.max_entries
+            self.vectors = self.vectors[overflow:]
+            self.meta = self.meta[overflow:]
+            updated = True
+
+        if updated:
+            self._save()
+        return len(new_vecs)
+
+    def retrieve(
+        self,
+        af_np: np.ndarray,
+        app_bundle: str = "",
+        language: str = "Korean",
+        max_terms: int = 6,
+        min_cos: float = 0.72,
+    ) -> list[str]:
+        """Per-Window Temporal NMS retrieval (<0.5ms)."""
+        if self.vectors.shape[0] == 0 or not self.meta:
+            return []
+        q_wins = extract_audio_windows(af_np)
+        if q_wins.shape[0] == 0 or q_wins.shape[1] != self.vectors.shape[1]:
+            return []
+
+        cos_mat = q_wins @ self.vectors.T  # [M, N]
+        bonuses = np.zeros(len(self.meta), dtype=np.float32)
+        for j, m in enumerate(self.meta):
+            b = 0.0
+            if app_bundle and m.get("app_bundle") == app_bundle:
+                b += 0.15
+            if language and m.get("language") == language:
+                b += 0.08
+            if m.get("is_correction"):
+                b += 0.05
+            b += min(0.04, 0.01 * math.log1p(int(m.get("count", 1))))
+            bonuses[j] = b
+
+        term_best_score: dict[str, float] = {}
+        for m_idx in range(cos_mat.shape[0]):
+            row_cos = cos_mat[m_idx]
+            valid = np.where(row_cos >= min_cos)[0]
+            if valid.size == 0:
+                continue
+            row_scores = row_cos[valid] + bonuses[valid]
+            winner_local = int(np.argmax(row_scores))
+            winner_idx = int(valid[winner_local])
+            winner_score = float(row_scores[winner_local])
+            term = self.meta[winner_idx]["term"]
+            if term not in term_best_score or winner_score > term_best_score[term]:
+                term_best_score[term] = winner_score
+
+        ranked = sorted(term_best_score.items(), key=lambda kv: -kv[1])
+        return [t for t, _ in ranked[:max_terms]]
+
+    def build_2d_map(self, max_nodes: int = 120) -> dict:
+        """Project stored acoustic word centroids to 2D via numpy SVD (PCA) + compute nearest phonetic edges."""
+        if self.vectors.shape[0] == 0 or not self.meta:
+            return {"nodes": [], "edges": [], "total_vectors": 0}
+
+        # Aggregate windows by (term.lower(), language) into clean per-term centroids
+        grouped: dict[tuple[str, str], dict] = {}
+        for idx, m in enumerate(self.meta):
+            term = m.get("term", "").strip()
+            lang = m.get("language", "Korean")
+            if not term:
+                continue
+            key = (term.lower(), lang)
+            cnt = max(1, int(m.get("count", 1)))
+            vec = self.vectors[idx]
+            if key not in grouped:
+                grouped[key] = {
+                    "term": term,
+                    "language": lang,
+                    "app_bundle": m.get("app_bundle", ""),
+                    "count": cnt,
+                    "is_correction": bool(m.get("is_correction", False)),
+                    "vec_sum": vec * cnt,
+                    "updated_at": int(m.get("updated_at", 0)),
+                }
+            else:
+                g = grouped[key]
+                g["count"] += cnt
+                g["vec_sum"] = g["vec_sum"] + vec * cnt
+                g["is_correction"] = g["is_correction"] or bool(m.get("is_correction", False))
+                if int(m.get("updated_at", 0)) >= g["updated_at"]:
+                    g["updated_at"] = int(m.get("updated_at", 0))
+                    if m.get("app_bundle"):
+                        g["app_bundle"] = m["app_bundle"]
+
+        items = sorted(grouped.values(), key=lambda g: (-g["count"], -g["updated_at"]))[:max_nodes]
+        if not items:
+            return {"nodes": [], "edges": [], "total_vectors": len(self.meta)}
+
+        mat = np.stack([g["vec_sum"] / (np.linalg.norm(g["vec_sum"]) + 1e-8) for g in items], axis=0).astype(np.float32)
+        n = mat.shape[0]
+
+        if n == 1:
+            coords = np.array([[0.0, 0.0]], dtype=np.float32)
+        elif n == 2:
+            coords = np.array([[-0.55, 0.0], [0.55, 0.0]], dtype=np.float32)
+        else:
+            centered = mat - mat.mean(axis=0, keepdims=True)
+            _, _, vt = np.linalg.svd(centered, full_matrices=False)
+            proj = centered @ vt[:2].T  # [N, 2]
+            max_abs = float(np.max(np.abs(proj))) + 1e-6
+            coords = (proj / max_abs) * 0.86
+
+        cos_mat = mat @ mat.T
+        np.fill_diagonal(cos_mat, -1.0)
+
+        nodes = []
+        edge_set: set[tuple[int, int]] = set()
+        edges = []
+
+        for i, g in enumerate(items):
+            order = np.argsort(-cos_mat[i])
+            neighbors = []
+            for j in order[:8]:
+                sim = float(cos_mat[i, j])
+                if sim <= 0.05:
+                    continue
+                neighbors.append({"term": items[int(j)]["term"], "similarity": round(sim, 3)})
+                if len(neighbors) <= 2 and sim >= 0.65:
+                    a, b = (i, int(j)) if i < int(j) else (int(j), i)
+                    if (a, b) not in edge_set:
+                        edge_set.add((a, b))
+                        edges.append({"from": a, "to": b, "similarity": round(sim, 3)})
+
+            nodes.append({
+                "id": i,
+                "term": g["term"],
+                "language": g["language"],
+                "app_bundle": g["app_bundle"],
+                "count": g["count"],
+                "is_correction": g["is_correction"],
+                "x": round(float(coords[i, 0]), 4),
+                "y": round(float(coords[i, 1]), 4),
+                "neighbors": neighbors,
+            })
+
+        return {"nodes": nodes, "edges": edges, "total_vectors": len(self.meta)}
 
 
 class MLXRuntimeState:
@@ -81,6 +401,7 @@ class MLXRuntimeState:
         self.samples_dir.mkdir(parents=True, exist_ok=True)
         _chmod_safe(self.personal_dir, 0o700)
         _chmod_safe(self.samples_dir, 0o700)
+        self.acoustic_rag = AcousticRAGMemory(self.personal_dir / "acoustic_rag")
 
         self.idle_sleep_seconds = max(30, idle_sleep_seconds)
         self.auto_train_threshold = max(3, auto_train_threshold)
@@ -238,6 +559,8 @@ class MLXRuntimeState:
             "download_error": self.download_error,
             "personal_sample_count": total_samples,
             "personal_pending_count": pending,
+            "acoustic_rag_count": len({(m.get("term", "").lower(), m.get("language", "")) for m in self.acoustic_rag.meta}),
+            "acoustic_rag_vectors": len(self.acoustic_rag.meta),
             "personal_lora_active": compatible,
             "is_training_personal": self.is_training_personal,
             "personal_train_step": self.personal_train_step,
@@ -247,7 +570,14 @@ class MLXRuntimeState:
             "last_personal_error": self.last_personal_error,
         }
 
-    def transcribe_pcm16k(self, pcm_bytes: bytes, language: str, mode: str, vocab_list: list[str]) -> dict:
+    def transcribe_pcm16k(
+        self,
+        pcm_bytes: bytes,
+        language: str,
+        mode: str,
+        vocab_list: list[str],
+        app_bundle: str = "",
+    ) -> dict:
         if not pcm_bytes or len(pcm_bytes) < 400:
             return {"text": "", "latency_ms": 0.0}
 
@@ -255,21 +585,44 @@ class MLXRuntimeState:
         if audio.size < 1600:
             return {"text": "", "latency_ms": 0.0}
 
-        # Add 0.22s silence padding before/after to avoid first/last syllable clipping
         pad = np.zeros(int(16000 * 0.22), dtype=np.float32)
         padded = np.concatenate([pad, audio, pad])
-        sys_prompt = format_system_prompt(mode, vocab_list)
+        lang_arg = language if language in SUPPORTED_LANGUAGES else "Korean"
 
         with self.lock:
             self.ensure_loaded_locked()
             self.last_used_at = time.monotonic()
+
+            rag_terms: list[str] = []
+            try:
+                if len(self.acoustic_rag.meta) > 0:
+                    inp, mask, _ = self.model._preprocess_audio(padded)
+                    af = self.model.get_audio_features(inp, mask)
+                    mx.eval(af)
+                    af_np = np.array(af.astype(mx.float32))
+                    rag_terms = self.acoustic_rag.retrieve(
+                        af_np, app_bundle=app_bundle, language=lang_arg, max_terms=6
+                    )
+            except Exception:
+                rag_terms = []
+
+            merged_vocab: list[str] = []
+            seen_v: set[str] = set()
+            for w in rag_terms + list(vocab_list):
+                lw = w.lower()
+                if lw not in seen_v:
+                    seen_v.add(lw)
+                    merged_vocab.append(w)
+                if len(merged_vocab) >= 14:
+                    break
+
+            sys_prompt = format_system_prompt(mode, merged_vocab)
 
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                 tmp_path = tmp.name
             try:
                 sf.write(tmp_path, padded, 16000)
                 t0 = time.perf_counter()
-                lang_arg = language if language in SUPPORTED_LANGUAGES else "Korean"
                 out = self.model.generate(
                     tmp_path,
                     language=lang_arg,
@@ -285,11 +638,25 @@ class MLXRuntimeState:
                     mx.clear_cache()
                 except Exception:
                     pass
-                return {"text": text, "latency_ms": round(ms, 1), "system_prompt": sys_prompt}
+                return {
+                    "text": text,
+                    "latency_ms": round(ms, 1),
+                    "system_prompt": sys_prompt,
+                    "rag_terms": rag_terms,
+                }
             finally:
                 Path(tmp_path).unlink(missing_ok=True)
 
-    def capture_correction(self, pcm_bytes: bytes, corrected_text: str, language: str, mode: str, vocab_list: list[str]) -> dict:
+    def capture_correction(
+        self,
+        pcm_bytes: bytes,
+        corrected_text: str,
+        language: str,
+        mode: str,
+        vocab_list: list[str],
+        app_bundle: str = "",
+        sample_kind: str = "correction",
+    ) -> dict:
         """Extract audio_tower feature tensors from temporary PCM and discard raw audio immediately (on-device 0600)."""
         corrected = corrected_text.strip()
         if not pcm_bytes or len(pcm_bytes) < 6400 or not corrected:
@@ -303,8 +670,10 @@ class MLXRuntimeState:
         padded = np.concatenate([pad, audio, pad])
         sys_prompt = format_system_prompt(mode, vocab_list)
         lang_arg = language if language in SUPPORTED_LANGUAGES else "Korean"
+        is_positive = (sample_kind == "positive")
 
         should_auto_train = False
+        rag_added = 0
         with self.lock:
             self.ensure_loaded_locked()
             input_features, mask, num_audio_tokens = self.model._preprocess_audio(padded)
@@ -312,35 +681,62 @@ class MLXRuntimeState:
             mx.eval(audio_features)
             feat_np = np.array(audio_features.astype(mx.float16))
 
-            stamp = f"{int(time.time() * 1000)}"
-            npy_path = self.samples_dir / f"{stamp}.npy"
-            json_path = self.samples_dir / f"{stamp}.json"
-            np.save(str(npy_path), feat_np)
-            _chmod_safe(npy_path, 0o600)
-            json_path.write_text(
-                json.dumps(
-                    {
-                        "id": stamp,
-                        "npy_file": npy_path.name,
-                        "num_audio_tokens": int(num_audio_tokens),
-                        "corrected_text": corrected,
-                        "language": lang_arg,
-                        "system_prompt": sys_prompt,
-                        "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-                encoding="utf-8",
+            rag_added = self.acoustic_rag.add_utterance(
+                feat_np.astype(np.float32),
+                text=corrected,
+                app_bundle=app_bundle,
+                language=lang_arg,
+                is_correction=not is_positive,
             )
-            _chmod_safe(json_path, 0o600)
 
-            # Cap rolling buffer at 200 most recent personal samples
             all_jsons = self._list_sample_jsons()
-            while len(all_jsons) > 200:
-                old = all_jsons.pop(0)
-                old.with_suffix(".npy").unlink(missing_ok=True)
-                old.unlink(missing_ok=True)
+            save_to_lora = True
+            if is_positive and len(all_jsons) >= 4:
+                pos_cnt = 0
+                cor_cnt = 0
+                for jp in all_jsons[-30:]:
+                    try:
+                        k = json.loads(jp.read_text(encoding="utf-8")).get("kind", "correction")
+                        if k == "positive":
+                            pos_cnt += 1
+                        else:
+                            cor_cnt += 1
+                    except Exception:
+                        pass
+                if pos_cnt >= max(2, cor_cnt * 2):
+                    save_to_lora = False
+
+            if save_to_lora:
+                stamp = f"{int(time.time() * 1000)}"
+                npy_path = self.samples_dir / f"{stamp}.npy"
+                json_path = self.samples_dir / f"{stamp}.json"
+                np.save(str(npy_path), feat_np)
+                _chmod_safe(npy_path, 0o600)
+                json_path.write_text(
+                    json.dumps(
+                        {
+                            "id": stamp,
+                            "npy_file": npy_path.name,
+                            "num_audio_tokens": int(num_audio_tokens),
+                            "corrected_text": corrected,
+                            "language": lang_arg,
+                            "app_bundle": app_bundle,
+                            "kind": sample_kind,
+                            "system_prompt": sys_prompt,
+                            "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+                _chmod_safe(json_path, 0o600)
+
+                all_jsons = self._list_sample_jsons()
+                while len(all_jsons) > 200:
+                    old = all_jsons.pop(0)
+                    old.with_suffix(".npy").unlink(missing_ok=True)
+                    old.unlink(missing_ok=True)
 
             total = len(all_jsons)
             pstate = self._read_personal_state()
@@ -358,6 +754,9 @@ class MLXRuntimeState:
 
         return {
             "captured": True,
+            "saved_to_lora": save_to_lora,
+            "rag_entries_added": rag_added,
+            "rag_total_entries": len(self.acoustic_rag.meta),
             "total_samples": total,
             "pending_samples": pending,
             "auto_train_triggered": should_auto_train,
@@ -546,6 +945,8 @@ def make_handler(state: MLXRuntimeState):
         def do_GET(self):
             if self.path == "/health":
                 self._send_json(200, state.status())
+            elif self.path == "/rag_map":
+                self._send_json(200, state.acoustic_rag.build_2d_map())
             else:
                 self._send_json(404, {"error": "not_found"})
 
@@ -562,16 +963,30 @@ def make_handler(state: MLXRuntimeState):
                 elif self.path == "/transcribe":
                     lang = unquote(self.headers.get("X-Language", "Korean"))
                     mode = unquote(self.headers.get("X-Mode", "clean"))
+                    app_bundle = unquote(self.headers.get("X-App-Bundle", ""))
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
-                    self._send_json(200, state.transcribe_pcm16k(body, lang, mode, vocab_list))
+                    self._send_json(200, state.transcribe_pcm16k(body, lang, mode, vocab_list, app_bundle=app_bundle))
                 elif self.path == "/capture_correction":
                     corrected = unquote(self.headers.get("X-Corrected-Text", ""))
                     lang = unquote(self.headers.get("X-Language", "Korean"))
                     mode = unquote(self.headers.get("X-Mode", "clean"))
+                    app_bundle = unquote(self.headers.get("X-App-Bundle", ""))
+                    sample_kind = unquote(self.headers.get("X-Sample-Kind", "correction"))
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
-                    self._send_json(200, state.capture_correction(body, corrected, lang, mode, vocab_list))
+                    self._send_json(
+                        200,
+                        state.capture_correction(
+                            body,
+                            corrected,
+                            lang,
+                            mode,
+                            vocab_list,
+                            app_bundle=app_bundle,
+                            sample_kind=sample_kind,
+                        ),
+                    )
                 elif self.path == "/train_personal":
                     self._send_json(200, state.trigger_personal_training())
                 elif self.path == "/download":

@@ -151,6 +151,84 @@ fn trim_shared_compound_affixes(before: String, after: String) -> (String, Strin
     }
 }
 
+/// Splits unequal-length multi-edit spans using token-level LCS anchors and returns
+/// the single changed `(before_range, after_range)` chunk with highest phonetic similarity.
+fn isolate_best_lcs_chunk(
+    before: &[String],
+    after: &[String],
+) -> Option<((usize, usize), (usize, usize))> {
+    let n = before.len();
+    let m = after.len();
+    if n == 0 || m == 0 || (n <= 1 && m <= 1) || n * m > 400 {
+        return None;
+    }
+    let mut dp = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            if before[i] == after[j] {
+                dp[i][j] = dp[i + 1][j + 1] + 1;
+            } else {
+                dp[i][j] = dp[i + 1][j].max(dp[i][j + 1]);
+            }
+        }
+    }
+    if dp[0][0] == 0 {
+        return None;
+    }
+
+    let mut anchors: Vec<(usize, usize)> = Vec::new();
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < n && j < m {
+        if before[i] == after[j] {
+            anchors.push((i, j));
+            i += 1;
+            j += 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+
+    let mut chunks: Vec<((usize, usize), (usize, usize))> = Vec::new();
+    let (mut bi, mut aj) = (0usize, 0usize);
+    for (ai, bj) in anchors {
+        if bi < ai && aj < bj {
+            chunks.push(((bi, ai), (aj, bj)));
+        }
+        bi = ai + 1;
+        aj = bj + 1;
+    }
+    if bi < n && aj < m {
+        chunks.push(((bi, n), (aj, m)));
+    }
+    if chunks.is_empty() {
+        return None;
+    }
+
+    let mut best: Option<(((usize, usize), (usize, usize)), f32)> = None;
+    for chunk in chunks {
+        let ((bs, be), (as_, ae)) = chunk;
+        let b_clean = clean_span_stem(&before[bs..be]);
+        let a_clean = clean_span_stem(&after[as_..ae]);
+        if b_clean.is_empty() || a_clean.is_empty() || b_clean == a_clean {
+            continue;
+        }
+        let (bt, at) = if be - bs == 1 && ae - as_ == 1 {
+            trim_shared_compound_affixes(b_clean, a_clean)
+        } else {
+            (b_clean, a_clean)
+        };
+        let b_cmp: String = bt.chars().filter(|c| !c.is_whitespace()).collect();
+        let a_cmp: String = at.chars().filter(|c| !c.is_whitespace()).collect();
+        let sim = cross_script_similarity(&bt, &at).max(cross_script_similarity(&b_cmp, &a_cmp));
+        if best.map(|(_, s)| sim > s).unwrap_or(true) {
+            best = Some((chunk, sim));
+        }
+    }
+    best.map(|(c, _)| c)
+}
+
 pub fn evaluate_post_edit(
     injected: &str,
     edited: &str,
@@ -233,6 +311,12 @@ pub fn evaluate_post_edit(
     if let Some((s, e)) = single_pair_override {
         before_span = &inj_tokens[s..e];
         after_span = &edt_tokens[s..e];
+    } else if before_span.len() >= 2 && after_span.len() >= 2 {
+        // Handle multi-edit sentences where word counts also shifted (e.g. ASR split spacing + second edit)
+        if let Some(((bs, be), (as_, ae))) = isolate_best_lcs_chunk(before_span, after_span) {
+            before_span = &inj_tokens[prefix + bs..prefix + be];
+            after_span = &edt_tokens[prefix + as_..prefix + ae];
+        }
     }
 
     let raw_before = clean_span_stem(before_span);
@@ -281,6 +365,14 @@ pub fn evaluate_post_edit(
     let edit_ratio = (changed_tokens / max_total).clamp(0.0, 1.0);
 
     let mut similarity = cross_script_similarity(&before_term, &after_term);
+    let b_compact: String = before_term.chars().filter(|c| !c.is_whitespace()).collect();
+    let a_compact: String = after_term.chars().filter(|c| !c.is_whitespace()).collect();
+    if before_term.contains(' ') || after_term.contains(' ') {
+        let compact_sim = cross_script_similarity(&b_compact, &a_compact);
+        if compact_sim > similarity {
+            similarity = compact_sim;
+        }
+    }
 
     // Guard against shared Hangul compound suffixes (e.g., "화요일" -> "목요일", "김치찌개" -> "된장찌개")
     // inflating similarity on semantic content edits.
@@ -311,8 +403,12 @@ pub fn evaluate_post_edit(
         }
     }
 
-    // Guard 1: Multi-word rewrite or full thought replacement
-    if before_span.len() > 3 || after_span.len() > 3 {
+    // Guard 1: Multi-word rewrite or full thought replacement.
+    // Rescue ASR spacing-split misrecognitions (up to 6 tokens) when space-stripped phonetic similarity is strong!
+    let is_split_asr_phonetic_rescue = before_span.len() <= 6
+        && after_span.len() <= 6
+        && similarity >= 0.58;
+    if (before_span.len() > 3 || after_span.len() > 3) && !is_split_asr_phonetic_rescue {
         return EvaluatedCorrection {
             before_term,
             after_term,
@@ -501,5 +597,30 @@ mod tests {
         assert_eq!(r.decision, LearningDecision::AutoApplied);
         assert!(!r.before_term.contains(' '));
         assert!(!r.after_term.contains(' '));
+    }
+
+    #[test]
+    fn rescues_split_asr_multiword_phonetic_correction() {
+        // ASR split a single technical term into 4 tokens -> user fixed to 1 token
+        let r = evaluate_post_edit(
+            "오늘 포스트 그레스 큐 엘에 연결했어",
+            "오늘 PostgreSQL에 연결했어",
+            0,
+            AppCategory::Code,
+        );
+        assert_eq!(r.decision, LearningDecision::AutoApplied);
+        assert_eq!(r.after_term, "PostgreSQL");
+    }
+
+    #[test]
+    fn isolates_multi_edit_even_when_word_count_differs() {
+        // Two separate edits in one sentence + spacing change
+        let r = evaluate_post_edit(
+            "화자가 있는 게 것들 바라라고 나왔어",
+            "하자가 있는 것들 발화라고 나왔어",
+            0,
+            AppCategory::Messenger,
+        );
+        assert_eq!(r.decision, LearningDecision::AutoApplied);
     }
 }
