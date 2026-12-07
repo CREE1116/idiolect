@@ -190,7 +190,7 @@ brew install --cask idiolect</code></pre>
       <ul>
         <li>단어를 외우는 레이어가 아니라, <strong>본인의 발음 습관·억양·말속도·어미 성향</strong>에 디코더 어텐션을 미세 적응하는 경량 LoRA(<code>~2.2 MB</code>)입니다.</li>
         <li>온보딩 5문장 보이스 캘리브레이션 또는 사후 수정 샘플이 누적되면 백그라운드에서 자동 학습합니다.</li>
-        <li><strong>원본 음성 즉시 폐기</strong>: 학습 시 메모리 내 PCM에서 익명화된 <code>audio_tower</code> 특징만 추출하고 원본 오디오는 디스크에 남기지 않습니다.</li>
+        <li><strong>원본 음성을 저장하지 않는 온디바이스 개인화</strong>: 학습 시 메모리 내 PCM에서 <code>audio_tower</code> 특징 텐서(<code>.npy</code>)와 확정된 수정 문장(<code>.json</code>)만 로컬 <code>0700</code> 디렉터리·<code>0600</code> 파일로 보관하고 원본 오디오는 디스크에 남기지 않습니다.</li>
         <li><strong>베이스 모델 교체 시 자동 재적응</strong>: <code>personal_state.json</code>에 <code>base_model</code> 지문을 기록해, 새 버전 모델(예: <code>v0.2 → v0.3</code>)로 업그레이드되면 구버전 LoRA를 자동 차단하고 저장된 샘플로 새 모델 기준 LoRA를 백그라운드에서 다시 맞춥니다.</li>
       </ul>
 

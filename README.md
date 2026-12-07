@@ -77,7 +77,7 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 - **Zero-Config Auto Background Noise Suppression (Rust DSP)**: Bit-exact bypass in quiet rooms (`<-47 dBFS`); automatically engages an 80Hz high-pass filter + adaptive Wiener suppressor when AC/fan/cafe noise is detected.
 - **Bluetooth A2DP Stereo Protection**: Uses pure CoreAudio HAL (`AudioDeviceCreateIOProcIDWithBlock`) on the built-in mic so AirPods / Bluetooth headphones never degrade to mono HFP.
 - **Real-Time Speaker Echo Cancellation (AEC)**: Dictate while YouTube or music plays from your Mac's speakers.
-- **100% Local-First**: Zero external telemetry or audio uploads. All personalization lives in local SQLite (`0600`), and raw PCM audio is discarded immediately after extracting anonymized `audio_tower` features for Personal LoRA.
+- **100% Local-First**: Zero external telemetry or audio uploads. All personalization lives on-device in SQLite (`0600`) and restricted Personal LoRA directories (`0700`/`0600`), storing only `audio_tower` feature tensors and user-confirmed correction text while discarding raw PCM audio immediately.
 
 ---
 

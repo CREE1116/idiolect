@@ -59,6 +59,16 @@ def format_system_prompt(mode: str, vocab_list: list[str]) -> str:
     return " | ".join(parts)
 
 
+SUPPORTED_LANGUAGES = ("Korean", "English", "Japanese", "Chinese")
+
+
+def _chmod_safe(path: Path, mode: int) -> None:
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
+
+
 class MLXRuntimeState:
     def __init__(self, model_dir: str, personal_dir: str, idle_sleep_seconds: int = 300, auto_train_threshold: int = 8):
         self.lock = threading.Lock()
@@ -67,7 +77,10 @@ class MLXRuntimeState:
         self.samples_dir = self.personal_dir / "samples"
         self.adapter_path = self.personal_dir / "personal_lora.safetensors"
         self.state_path = self.personal_dir / "personal_state.json"
+        self.personal_dir.mkdir(parents=True, exist_ok=True)
         self.samples_dir.mkdir(parents=True, exist_ok=True)
+        _chmod_safe(self.personal_dir, 0o700)
+        _chmod_safe(self.samples_dir, 0o700)
 
         self.idle_sleep_seconds = max(30, idle_sleep_seconds)
         self.auto_train_threshold = max(3, auto_train_threshold)
@@ -93,15 +106,25 @@ class MLXRuntimeState:
                 return json.loads(self.state_path.read_text(encoding="utf-8"))
             except Exception:
                 pass
-        return {"trained_sample_count": 0, "last_trained_at": ""}
+        return {"trained_sample_count": 0, "last_trained_sample_id": "", "last_trained_at": ""}
 
     def _write_personal_state(self, data: dict) -> None:
         self.state_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        _chmod_safe(self.state_path, 0o600)
 
     def _list_sample_jsons(self) -> list[Path]:
         if not self.samples_dir.exists():
             return []
         return sorted(self.samples_dir.glob("*.json"))
+
+    def _count_pending_samples(self, all_jsons: list[Path], pstate: dict, compatible: bool) -> int:
+        if not compatible:
+            return len(all_jsons)
+        last_id = str(pstate.get("last_trained_sample_id", "") or "")
+        if last_id:
+            return sum(1 for jp in all_jsons if jp.stem > last_id)
+        trained_cnt = int(pstate.get("trained_sample_count", 0))
+        return max(0, len(all_jsons) - trained_cnt)
 
     def _idle_loop(self) -> None:
         while True:
@@ -199,11 +222,11 @@ class MLXRuntimeState:
         # Lock-free read of status scalars so /health responds immediately even while Personal LoRA is training!
         loaded = self.model is not None
         idle_s = int(max(0, time.monotonic() - self.last_used_at)) if loaded else 0
-        total_samples = len(self._list_sample_jsons())
+        all_jsons = self._list_sample_jsons()
+        total_samples = len(all_jsons)
         pstate = self._read_personal_state()
         compatible = self._is_personal_lora_compatible()
-        trained_cnt = int(pstate.get("trained_sample_count", 0)) if compatible else 0
-        pending = max(0, total_samples - trained_cnt)
+        pending = self._count_pending_samples(all_jsons, pstate, compatible)
         return {
             "ready": True,
             "model_loaded": loaded,
@@ -246,7 +269,7 @@ class MLXRuntimeState:
             try:
                 sf.write(tmp_path, padded, 16000)
                 t0 = time.perf_counter()
-                lang_arg = language if language in ("Korean", "English") else "Korean"
+                lang_arg = language if language in SUPPORTED_LANGUAGES else "Korean"
                 out = self.model.generate(
                     tmp_path,
                     language=lang_arg,
@@ -267,7 +290,7 @@ class MLXRuntimeState:
                 Path(tmp_path).unlink(missing_ok=True)
 
     def capture_correction(self, pcm_bytes: bytes, corrected_text: str, language: str, mode: str, vocab_list: list[str]) -> dict:
-        """Extract anonymized audio_tower features from temporary PCM and discard raw audio immediately."""
+        """Extract audio_tower feature tensors from temporary PCM and discard raw audio immediately (on-device 0600)."""
         corrected = corrected_text.strip()
         if not pcm_bytes or len(pcm_bytes) < 6400 or not corrected:
             return {"captured": False, "reason": "insufficient_audio_or_text"}
@@ -279,7 +302,7 @@ class MLXRuntimeState:
         pad = np.zeros(int(16000 * 0.22), dtype=np.float32)
         padded = np.concatenate([pad, audio, pad])
         sys_prompt = format_system_prompt(mode, vocab_list)
-        lang_arg = language if language in ("Korean", "English") else "Korean"
+        lang_arg = language if language in SUPPORTED_LANGUAGES else "Korean"
 
         should_auto_train = False
         with self.lock:
@@ -293,6 +316,7 @@ class MLXRuntimeState:
             npy_path = self.samples_dir / f"{stamp}.npy"
             json_path = self.samples_dir / f"{stamp}.json"
             np.save(str(npy_path), feat_np)
+            _chmod_safe(npy_path, 0o600)
             json_path.write_text(
                 json.dumps(
                     {
@@ -309,6 +333,7 @@ class MLXRuntimeState:
                 ),
                 encoding="utf-8",
             )
+            _chmod_safe(json_path, 0o600)
 
             # Cap rolling buffer at 200 most recent personal samples
             all_jsons = self._list_sample_jsons()
@@ -319,7 +344,7 @@ class MLXRuntimeState:
 
             total = len(all_jsons)
             pstate = self._read_personal_state()
-            pending = max(0, total - int(pstate.get("trained_sample_count", 0)))
+            pending = self._count_pending_samples(all_jsons, pstate, self._is_personal_lora_compatible())
             if pending >= self.auto_train_threshold and not self.is_training_personal:
                 should_auto_train = True
 
@@ -455,9 +480,11 @@ class MLXRuntimeState:
 
                 weights = dict(tree_flatten(model.model.trainable_parameters()))
                 mx.save_safetensors(str(self.adapter_path), weights)
+                _chmod_safe(self.adapter_path, 0o600)
                 self._write_personal_state({
                     "base_model": self.model_dir.name,
                     "trained_sample_count": len(self._list_sample_jsons()),
+                    "last_trained_sample_id": jsons[-1].stem,
                     "last_trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "last_train_seconds": round(time.perf_counter() - t0, 1),
                 })

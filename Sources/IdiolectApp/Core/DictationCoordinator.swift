@@ -999,18 +999,21 @@ final class DictationCoordinator {
                             bundleId: origin.bundleId,
                             appName: origin.appName
                         ) {
-                            // Silently feed anonymized audio_tower features into Personal LoRA queue (no HUD prompt)
-                            if ev.decision != .noOp && ev.decision != .rejectedThoughtChange,
+                            // Silently feed audio_tower features into Personal LoRA ONLY when confirmed as autoApplied
+                            // (never train on unconfirmed pendingCandidate or rejected thought changes).
+                            if ev.decision == .autoApplied,
                                !self.transientLastPCM.isEmpty {
                                 let pcmCopy = self.transientLastPCM
                                 let vocabCopy = self.transientLastVocab
+                                let langName = self.dictationLanguage.mlxLanguageName
                                 self.transientLastPCM = []
                                 self.transientPCMClearTask?.cancel()
                                 Task { [weak self] in
                                     await self?.idiolectMLXSpeech.captureCorrection(
                                         pcm16k: pcmCopy,
                                         correctedText: edited,
-                                        vocab: vocabCopy
+                                        vocab: vocabCopy,
+                                        language: langName
                                     )
                                     await self?.refreshMLXStatus()
                                 }
@@ -1242,7 +1245,8 @@ final class DictationCoordinator {
             await idiolectMLXSpeech.captureCorrection(
                 pcm16k: compacted,
                 correctedText: referenceText,
-                vocab: []
+                vocab: [],
+                language: dictationLanguage.mlxLanguageName
             )
             await refreshMLXStatus()
         }

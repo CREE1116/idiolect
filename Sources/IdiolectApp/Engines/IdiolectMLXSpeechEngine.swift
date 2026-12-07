@@ -161,16 +161,25 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         // Fallback local disk inspection even before daemon starts
         let personalDir = Self.personalLoraDirectory
         let samplesDir = personalDir.appendingPathComponent("samples", isDirectory: true)
+        var sampleStems: [String] = []
         if let files = try? FileManager.default.contentsOfDirectory(atPath: samplesDir.path) {
-            personalSampleCount = files.filter { $0.hasSuffix(".json") }.count
+            sampleStems = files
+                .filter { $0.hasSuffix(".json") }
+                .map { String($0.dropLast(5)) }
+                .sorted()
+            personalSampleCount = sampleStems.count
         }
         personalLoraActive = FileManager.default.fileExists(
             atPath: personalDir.appendingPathComponent("personal_lora.safetensors").path
         )
         if let stateData = try? Data(contentsOf: personalDir.appendingPathComponent("personal_state.json")),
            let stObj = try? JSONSerialization.jsonObject(with: stateData) as? [String: Any] {
-            let trainedCnt = (stObj["trained_sample_count"] as? Int) ?? 0
-            personalPendingCount = max(0, personalSampleCount - trainedCnt)
+            if let lastId = stObj["last_trained_sample_id"] as? String, !lastId.isEmpty {
+                personalPendingCount = sampleStems.filter { $0 > lastId }.count
+            } else {
+                let trainedCnt = (stObj["trained_sample_count"] as? Int) ?? 0
+                personalPendingCount = max(0, personalSampleCount - trainedCnt)
+            }
             lastPersonalTrainAt = (stObj["last_trained_at"] as? String) ?? ""
         } else {
             personalPendingCount = personalSampleCount
@@ -305,9 +314,17 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         _ = try? await URLSession.shared.data(for: req)
     }
 
-    /// Silently sends temporary PCM + user-corrected text to the MLX daemon to extract anonymized
-    /// audio_tower features for background Personal LoRA evolution. Raw PCM is never persisted.
-    func captureCorrection(pcm16k: [Float], correctedText: String, vocab: [String]) async {
+    static func mlxLanguageName(forLocale locale: String) -> String {
+        let lower = locale.lowercased()
+        if lower.hasPrefix("en") { return "English" }
+        if lower.hasPrefix("ja") { return "Japanese" }
+        if lower.hasPrefix("zh") { return "Chinese" }
+        return "Korean"
+    }
+
+    /// Silently sends temporary PCM + user-corrected text to the MLX daemon to extract on-device
+    /// audio_tower feature tensors for background Personal LoRA evolution. Raw PCM is never persisted.
+    func captureCorrection(pcm16k: [Float], correctedText: String, vocab: [String], language: String = "Korean") async {
         guard pcm16k.count >= 1600,
               !correctedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               Self.resolvePythonExecutable() != nil,
@@ -321,7 +338,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             req.httpMethod = "POST"
             req.timeoutInterval = 12
             req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-            req.setValue("Korean", forHTTPHeaderField: "X-Language")
+            req.setValue(language, forHTTPHeaderField: "X-Language")
             req.setValue("clean", forHTTPHeaderField: "X-Mode")
             if let encText = correctedText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
                 req.setValue(encText, forHTTPHeaderField: "X-Corrected-Text")
@@ -335,7 +352,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 let total = (obj["total_samples"] as? Int) ?? 0
                 let autoTrain = (obj["auto_train_triggered"] as? Bool) ?? false
-                mlxLogger.info("Captured anonymized personal correction (total=\(total), autoTrain=\(autoTrain))")
+                mlxLogger.info("Captured on-device personal correction (lang=\(language), total=\(total), autoTrain=\(autoTrain))")
             }
         } catch {
             mlxLogger.warning("captureCorrection skipped: \(error.localizedDescription)")
@@ -409,7 +426,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         req.timeoutInterval = 15
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
 
-        let langName = locale.lowercased().hasPrefix("en") ? "English" : "Korean"
+        let langName = Self.mlxLanguageName(forLocale: locale)
         let modeName = "clean"
         req.setValue(langName, forHTTPHeaderField: "X-Language")
         req.setValue(modeName, forHTTPHeaderField: "X-Mode")
