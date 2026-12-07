@@ -141,7 +141,28 @@ private enum SelfTestRunner {
                 extractedWithContinuation == "Supabase로 배포함",
                 "Expected trailing continuation trimmed, got: \(extractedWithContinuation ?? "nil")"
             )
-            print("  PASS [8] PostEditWatcher nil-range diff & continuation trimming verified")
+            // Verify chat slang jamo ("ㅋㅋ") is allowed while incomplete IME jamo ("ㅅ") is rejected
+            assertOrFail(
+                PostEditWatcher.isReadyToCommit(candidate: "Supabase로 배포함 ㅋㅋ", original: "수파베이스로 배포함 ㅋㅋ"),
+                "Expected chat slang jamo (ㅋㅋ) to be allowed"
+            )
+            assertOrFail(
+                !PostEditWatcher.isReadyToCommit(candidate: "수파베이스로 배포ㅎ", original: "수파베이스로 배포함"),
+                "Expected incomplete IME jamo to be rejected"
+            )
+            // Verify resilient extraction even when user deleted a space touching prefixContext
+            let extractedBrokenPrefix = PostEditWatcher.extractEditedSpan(
+                currentValue: "메모:오늘 Supabase로 배포함",
+                prefixContext: "메모: 오늘 ",
+                suffixContext: "",
+                injectedText: "수파베이스로 배포함",
+                baselineValue: "메모: 오늘 수파베이스로 배포함"
+            )
+            assertOrFail(
+                extractedBrokenPrefix?.contains("Supabase") == true,
+                "Expected resilient span extraction when prefix whitespace changed, got: \(extractedBrokenPrefix ?? "nil")"
+            )
+            print("  PASS [8] PostEditWatcher nil-range diff, chat jamo & resilient context verified")
 
             print("[Idiolect --self-test] ALL 8 CHECKS PASSED")
             return 0

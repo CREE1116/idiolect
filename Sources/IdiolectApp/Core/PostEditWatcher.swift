@@ -8,15 +8,27 @@ private let postEditLogger = Logger(subsystem: "com.leejongmin.idiolect", catego
 @MainActor
 final class PostEditWatcher {
     private var activeTask: Task<Void, Never>?
+    private var pendingCommitClosure: (() -> Void)?
 
     func cancelPending() {
         activeTask?.cancel()
         activeTask = nil
+        pendingCommitClosure = nil
     }
 
-    /// Watches an external Accessibility field or an in-app text provider for up to 14 seconds
-    /// after dictation injection. Retries baseline acquisition briefly for async Electron/web editors,
-    /// then waits for 2.0s of editing stillness before comparing ONCE against immutable `injectedText`.
+    /// Commits any already-captured valid edit before cancelling the watcher
+    /// (prevents losing a just-finished edit when the user immediately starts the next dictation).
+    func flushAndCancel() {
+        let commit = pendingCommitClosure
+        pendingCommitClosure = nil
+        activeTask?.cancel()
+        activeTask = nil
+        commit?()
+    }
+
+    /// Watches an external Accessibility field or an in-app text provider for up to 20 seconds
+    /// after dictation injection. Polls at 120ms to catch fast Enter-to-send edits, refreshes
+    /// stale Electron/Chromium AX elements, and commits after ~1.0s of stillness.
     func watch(
         injectedText: String,
         anchor: OriginTargetAnchor,
@@ -24,23 +36,24 @@ final class PostEditWatcher {
         localValueProvider: (@MainActor () -> String?)? = nil,
         onDetectedEdit: @escaping @MainActor (_ injected: String, _ edited: String, _ anchor: OriginTargetAnchor) -> Void
     ) {
-        cancelPending()
+        flushAndCancel()
         let injectedTrimmed = injectedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !injectedTrimmed.isEmpty else { return }
 
         activeTask = Task { @MainActor [weak self] in
-            guard self != nil else { return }
+            guard let self else { return }
 
             var targetEl = outcome.targetElement
             var resolvedBaseline: String? = outcome.postInjectionValue ?? localValueProvider?()
-            var resolvedRange: NSRange? = outcome.insertedRange
-                ?? resolvedBaseline.flatMap { Self.resolveRange(in: $0, preValue: outcome.preInjectionValue, insertedText: injectedText) }
+            var resolvedRange: NSRange? = resolvedBaseline.flatMap {
+                outcome.insertedRange ?? Self.resolveRange(in: $0, preValue: outcome.preInjectionValue, insertedText: injectedText)
+            }
 
-            // Retry baseline acquisition up to 6 x 120ms for async Electron/web AX DOM reflection
+            // Retry baseline acquisition up to 10 x 100ms (~1.0s) for async Electron/web AX DOM reflection
             if resolvedBaseline == nil || resolvedBaseline?.isEmpty == true || resolvedRange == nil {
-                for attempt in 0..<6 {
+                for attempt in 0..<10 {
                     if attempt > 0 {
-                        try? await Task.sleep(for: .milliseconds(120))
+                        try? await Task.sleep(for: .milliseconds(100))
                     }
                     guard !Task.isCancelled else { return }
                     if let localVal = localValueProvider?(),
@@ -82,17 +95,39 @@ final class PostEditWatcher {
             var latestCandidate: String?
             var lastValueSeen = baselineValue
             var stableTicks = 0
-            let maxTicks = 35 // ~14s at 400ms interval
+            var didCommit = false
 
-            for _ in 0..<maxTicks {
-                try? await Task.sleep(for: .milliseconds(400))
+            let commitOnce: (String, String) -> Void = { [weak self] pending, reason in
+                guard !didCommit else { return }
+                didCommit = true
+                self?.pendingCommitClosure = nil
+                postEditLogger.info("PostEditWatcher commit (\(reason)): \(injectedTrimmed) -> \(pending)")
+                onDetectedEdit(injectedTrimmed, pending, anchor)
+            }
+
+            // 165 ticks * 120ms ~= 19.8s total watch window
+            let maxTicks = 165
+            let settleTicks = 9 // ~1.08s stillness ensures IME composition & backspacing finished
+
+            for tick in 0..<maxTicks {
+                try? await Task.sleep(for: .milliseconds(120))
                 guard !Task.isCancelled else { return }
 
-                let currentVal: String? = localValueProvider?() ?? Self.readValue(anchor: anchor, element: targetEl)
+                // Periodically refresh focused AX element (every ~0.6s) to handle Electron/web DOM swaps
+                let shouldRefreshAX = (tick % 5 == 4)
+                let (currentVal, updatedEl) = Self.readValue(
+                    anchor: anchor,
+                    element: targetEl,
+                    localValueProvider: localValueProvider,
+                    preferFreshAX: shouldRefreshAX
+                )
+                if let updatedEl {
+                    targetEl = updatedEl
+                }
+
                 guard let currentVal else {
                     if let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
-                        postEditLogger.info("PostEditWatcher commit (field closed): \(injectedTrimmed) -> \(pending)")
-                        onDetectedEdit(injectedTrimmed, pending, anchor)
+                        commitOnce(pending, "field closed")
                     }
                     return
                 }
@@ -100,18 +135,15 @@ final class PostEditWatcher {
                 // Messenger Enter-to-send clears the input box right after user edited a word
                 if currentVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                    let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
-                    postEditLogger.info("PostEditWatcher commit (Enter-to-send cleared): \(injectedTrimmed) -> \(pending)")
-                    onDetectedEdit(injectedTrimmed, pending, anchor)
+                    commitOnce(pending, "Enter-to-send cleared")
                     return
                 }
 
                 if currentVal == lastValueSeen {
                     if let pending = latestCandidate {
                         stableTicks += 1
-                        // 2.0s stillness (5 * 400ms) ensures IME composition & backspacing finished
-                        if stableTicks >= 5 && Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
-                            postEditLogger.info("PostEditWatcher commit (settled): \(injectedTrimmed) -> \(pending)")
-                            onDetectedEdit(injectedTrimmed, pending, anchor)
+                        if stableTicks >= settleTicks && Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
+                            commitOnce(pending, "settled")
                             return
                         }
                     }
@@ -125,20 +157,30 @@ final class PostEditWatcher {
                     currentValue: currentVal,
                     prefixContext: prefixContext,
                     suffixContext: suffixContext,
-                    injectedText: injectedTrimmed
+                    injectedText: injectedTrimmed,
+                    baselineValue: baselineValue
                 ) {
                     let trimmed = extracted.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty && trimmed != injectedTrimmed {
                         latestCandidate = trimmed
+                        if Self.isReadyToCommit(candidate: trimmed, original: injectedTrimmed) {
+                            self.pendingCommitClosure = {
+                                commitOnce(trimmed, "flushed before next dictation")
+                            }
+                        } else {
+                            self.pendingCommitClosure = nil
+                        }
                     } else if trimmed == injectedTrimmed {
                         latestCandidate = nil
+                        self.pendingCommitClosure = nil
                     }
                 }
             }
 
             if let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
-                postEditLogger.info("PostEditWatcher commit (timeout): \(injectedTrimmed) -> \(pending)")
-                onDetectedEdit(injectedTrimmed, pending, anchor)
+                commitOnce(pending, "timeout")
+            } else {
+                self.pendingCommitClosure = nil
             }
         }
     }
@@ -148,28 +190,61 @@ final class PostEditWatcher {
            let diffRange = Self.inferInsertedRangeFromDiff(preValue: preValue, postValue: baselineValue, insertedText: insertedText) {
             return diffRange
         }
-        let r = (baselineValue as NSString).range(of: insertedText, options: .backwards)
-        return r.location == NSNotFound ? nil : r
+        let nsBase = baselineValue as NSString
+        let exact = nsBase.range(of: insertedText, options: .backwards)
+        if exact.location != NSNotFound {
+            return exact
+        }
+        let trimmed = insertedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, trimmed != insertedText {
+            let trimmedRange = nsBase.range(of: trimmed, options: .backwards)
+            if trimmedRange.location != NSNotFound {
+                return trimmedRange
+            }
+        }
+        return nil
     }
 
     static func isReadyToCommit(candidate: String, original: String) -> Bool {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != original else { return false }
 
-        // Reject incomplete Hangul Jamo still in IME composition
-        for scalar in trimmed.unicodeScalars {
-            if (0x3131...0x318E).contains(scalar.value) || (0x1100...0x11FF).contains(scalar.value) {
+        // Only reject trailing/isolated IME mid-composition jamo, NOT intentional chat slang ("ㅋㅋ", "ㅎㅎ", "ㅇㅇ", "ㅠㅠ").
+        let allowedChatJamo: Set<Unicode.Scalar> = ["ㅋ", "ㅎ", "ㅇ", "ㅠ", "ㅜ"]
+        let tokens = trimmed.split(whereSeparator: \.isWhitespace)
+        for token in tokens {
+            let scalars = Array(token.unicodeScalars)
+            let hasJamo = scalars.contains { (0x3131...0x318E).contains($0.value) || (0x1100...0x11FF).contains($0.value) }
+            guard hasJamo else { continue }
+            // Allow repeated chat laughter/slang tokens like "ㅋㅋ", "ㅎㅎㅎ", "ㅇㅇ", "ㅠㅠ"
+            let isChatSlang = scalars.count >= 2 && scalars.allSatisfy { allowedChatJamo.contains($0) }
+            if !isChatSlang {
                 return false
             }
         }
         return true
     }
 
-    private static func readValue(anchor: OriginTargetAnchor, element: AXUIElement?) -> String? {
-        if let el = element, let str = OriginTargetAnchor.readText(from: el) {
-            return str
+    private static func readValue(
+        anchor: OriginTargetAnchor,
+        element: AXUIElement?,
+        localValueProvider: (@MainActor () -> String?)?,
+        preferFreshAX: Bool
+    ) -> (String?, AXUIElement?) {
+        if let localVal = localValueProvider?() {
+            return (localVal, element)
         }
-        return anchor.currentElementValue()
+        if preferFreshAX {
+            let live = anchor.refreshedFocusedElementAndValue()
+            if let val = live.value {
+                return (val, live.element ?? element)
+            }
+        }
+        if let el = element, let str = OriginTargetAnchor.readText(from: el) {
+            return (str, el)
+        }
+        let live = anchor.refreshedFocusedElementAndValue()
+        return (live.value ?? anchor.currentElementValue(), live.element ?? element)
     }
 
     static func inferInsertedRangeFromDiff(
@@ -209,21 +284,56 @@ final class PostEditWatcher {
         currentValue: String,
         prefixContext: String,
         suffixContext: String,
-        injectedText: String = ""
+        injectedText: String = "",
+        baselineValue: String? = nil
     ) -> String? {
-        guard currentValue.hasPrefix(prefixContext), currentValue.hasSuffix(suffixContext) else {
-            return nil
+        // Fast path: exact surrounding context match
+        if currentValue.hasPrefix(prefixContext), currentValue.hasSuffix(suffixContext) {
+            let startIdx = currentValue.index(currentValue.startIndex, offsetBy: prefixContext.count)
+            let endOffset = currentValue.count - suffixContext.count
+            if endOffset >= prefixContext.count {
+                let endIdx = currentValue.index(currentValue.startIndex, offsetBy: endOffset)
+                let rawSpan = String(currentValue[startIdx..<endIdx])
+                if suffixContext.isEmpty && !injectedText.isEmpty {
+                    return trimTrailingContinuation(rawSpan: rawSpan, injectedText: injectedText)
+                }
+                return rawSpan
+            }
         }
-        let startIdx = currentValue.index(currentValue.startIndex, offsetBy: prefixContext.count)
-        let endOffset = currentValue.count - suffixContext.count
-        guard endOffset >= prefixContext.count else { return nil }
-        let endIdx = currentValue.index(currentValue.startIndex, offsetBy: endOffset)
-        let rawSpan = String(currentValue[startIdx..<endIdx])
 
-        if suffixContext.isEmpty && !injectedText.isEmpty {
-            return trimTrailingContinuation(rawSpan: rawSpan, injectedText: injectedText)
+        // Resilient fallback: when user deletes/adds a space or newline touching prefix/suffix,
+        // compute longest common prefix/suffix against `baselineValue` and extract the edited sentence window.
+        let reference = baselineValue ?? (prefixContext + injectedText + suffixContext)
+        guard !reference.isEmpty, !injectedText.isEmpty else { return nil }
+
+        let refChars = Array(reference)
+        let curChars = Array(currentValue)
+        var commonPre = 0
+        while commonPre < refChars.count && commonPre < curChars.count && refChars[commonPre] == curChars[commonPre] {
+            commonPre += 1
         }
-        return rawSpan
+        var commonSuf = 0
+        while (commonPre + commonSuf) < refChars.count
+            && (commonPre + commonSuf) < curChars.count
+            && refChars[refChars.count - 1 - commonSuf] == curChars[curChars.count - 1 - commonSuf] {
+            commonSuf += 1
+        }
+
+        // Map the original injected window inside `reference` into `currentValue`
+        let injStart = prefixContext.count
+        let injEnd = reference.count - suffixContext.count
+        let editStartInCur = min(commonPre, injStart)
+        let editEndInCur = max(editStartInCur, curChars.count - min(commonSuf, reference.count - injEnd))
+        guard editEndInCur > editStartInCur else { return nil }
+
+        let extracted = String(curChars[editStartInCur..<editEndInCur])
+        let trimmed = extracted.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= max(injectedText.count * 3, 240) else { return nil }
+
+        if suffixContext.isEmpty {
+            return trimTrailingContinuation(rawSpan: trimmed, injectedText: injectedText)
+        }
+        return trimmed
     }
 
     private static func trimTrailingContinuation(rawSpan: String, injectedText: String) -> String {

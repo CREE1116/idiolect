@@ -637,7 +637,7 @@ final class DictationCoordinator {
         dismissHudTask?.cancel()
         startSessionTask?.cancel()
         audioStartTask?.cancel()
-        postEditWatcher.cancelPending()
+        postEditWatcher.flushAndCancel()
 
         let sessionId = UUID()
         activeSessionId = sessionId
