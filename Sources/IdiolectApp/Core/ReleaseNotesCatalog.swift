@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.3.1",
+            date: "2026-12-07",
+            headline: "일본어·중국어 MLX 추론/LoRA 완전 연결 및 개인화 안정성 패치",
+            highlights: [
+                "일본어(ja-JP) · 중국어(zh-CN) MLX 추론 및 Personal LoRA 언어 전달 버그 수정 (4개 언어 엔드투엔드 완결)",
+                "Personal LoRA 학습 필터링 강화: 미승인 보류 후보(pendingCandidate)를 제외하고 확정된 교정(autoApplied)만 학습",
+                "200개 롤링 샘플 버퍼 상한 도달 시 자동 학습이 멈추던 카운터 버그를 타임스탬프 ID 기반 추적으로 해결",
+                "Personal LoRA 저장 디렉터리(0700) 및 샘플·어댑터 파일(0600) 권한 강제 적용"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.3.0",
             date: "2026-12-07",
             headline: "Idiolect-ASR Global v0.5 (4개 언어 통합) · 한국어/English/日本語/中文 앱 UI 지원",

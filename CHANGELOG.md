@@ -2,6 +2,14 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.3.1] - 2026-12-07
+
+### Fixed
+- **End-to-End Japanese & Chinese MLX / LoRA Routing**: Fixed `IdiolectMLXSpeechEngine`, `DictationCoordinator`, and `idiolect_asr_daemon.py` so `Japanese` and `Chinese` locales are passed end-to-end for both inference and Personal LoRA capture instead of falling back to `Korean`.
+- **Personal LoRA Confirmation Gate**: Restricted Personal LoRA sample capture to confirmed `autoApplied` corrections only, preventing unconfirmed `pendingCandidate` edits from training the adapter.
+- **200-Sample Rolling Buffer Auto-Train Stall**: Switched pending sample tracking from `total - trained_sample_count` to `last_trained_sample_id` so automatic Personal LoRA retraining continues reliably after hitting the 200-sample cap.
+- **Local Privacy Permissions**: Enforced `0700` permissions on Personal LoRA directories and `0600` on `.npy`, `.json`, `personal_state.json`, and `personal_lora.safetensors` files.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

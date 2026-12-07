@@ -232,6 +232,14 @@ cargo test --workspace
 
       <h2 id="changelog">7. 릴리즈 노트 (변경 이력)</h2>
 
+      <h3>v0.3.1 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
+      <ul>
+        <li><strong>일본어·중국어 MLX 추론 &amp; LoRA 엔드투엔드 연결 수정</strong>: <code>Japanese</code>·<code>Chinese</code> 로케일이 추론과 Personal LoRA 수집 전 구간에 정확히 전달되도록 수정했습니다.</li>
+        <li><strong>Personal LoRA 확정 수정 전용 학습</strong>: 보류 후보(<code>pendingCandidate</code>)를 제외하고 <code>autoApplied</code>로 확정된 교정만 신경망 학습 큐에 전달합니다.</li>
+        <li><strong>200개 롤링 캡 자동 학습 정지 버그 해결</strong>: <code>last_trained_sample_id</code> 기반 추적으로 200개 상한 이후에도 신규 수정이 정상적으로 자동 재학습됩니다.</li>
+        <li><strong>Personal LoRA 파일 보안 강화</strong>: 디렉터리 <code>0700</code>, 샘플·어댑터 파일 <code>0600</code> 권한을 강제합니다.</li>
+      </ul>
+
       <h3>v0.3.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
       <ul>
         <li><strong>전용 다국어 통합 모델 <code>Idiolect-ASR 0.6B Global (v0.5)</code> 출시</strong>: 실제 원어민 육성 <code>10,700</code>건(KsponSpeech, Zeroth, DisfluencySpeech, FLEURS, Common Voice 17.0, AISHELL-1) + 합성 <code>3,497</code>건(총 <code>14,197</code>건, LoRA <code>r=24</code>)으로 한국어·영어·일본어·중국어를 단일 8-bit <code>960 MB</code> 모델로 통합 (<a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit" target="_blank" rel="noreferrer">Hugging Face ↗</a>)</li>
