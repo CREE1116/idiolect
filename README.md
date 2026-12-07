@@ -2,11 +2,11 @@
   <img src="assets/AppIcon.svg" width="84" height="84" alt="Idiolect" />
   <h1>Idiolect</h1>
   <p><b>A 100% local macOS Push-to-Talk voice input app that adapts to how you actually speak.</b></p>
-  <p>Zero cloud uploads · Apple Silicon 1-Pass MLX 0.6B (<code>v0.3</code>) · Zero-dependency Rust Core</p>
+  <p>Zero cloud uploads · Apple Silicon 1-Pass MLX 0.6B Global (<code>v0.5</code> · KO/EN/JA/ZH) · Zero-dependency Rust Core</p>
 
   <p>
     <a href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20.dmg-141413?style=flat-square" alt="Download DMG" /></a>
-    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20v0.3-15803D?style=flat-square" alt="Hugging Face Model" /></a>
+    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20Global%20v0.5-15803D?style=flat-square" alt="Hugging Face Model" /></a>
     <a href="https://cree1116.github.io/idiolect/"><img src="https://img.shields.io/badge/Website%20%26%20Docs-Live-5C5B55?style=flat-square" alt="Website" /></a>
     <a href="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml"><img src="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/License-MIT-5C5B55?style=flat-square" alt="MIT License" />
@@ -17,7 +17,7 @@
     <a href="https://cree1116.github.io/idiolect/"><b>Website</b></a> ·
     <a href="https://cree1116.github.io/idiolect/docs/"><b>Docs</b></a> ·
     <a href="#install"><b>Install</b></a> ·
-    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"><b>MLX Model Card</b></a>
+    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"><b>MLX Model Card</b></a>
   </p>
 </div>
 
@@ -52,17 +52,17 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 
 ---
 
-## Dedicated On-Device Model · `Idiolect-ASR 0.6B (v0.3)`
+## Dedicated On-Device Model · `Idiolect-ASR 0.6B Global (v0.5)`
 
-[`lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit) (`960 MB`, 8-bit MLX) is a 1-pass fine-tuned `Qwen3-ASR-0.6B` model built for low-latency dictation without needing a second LLM stage.
+[`lCREEl/idiolect-asr-0.6b-global-v0.5-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **14,197 balanced samples** (10,700 real human speech + 3,497 disfluency/self-repair/ITN/`vocab=` samples) across **Korean, English, Japanese, and Chinese** — switch languages in the app with zero re-downloads.
 
-| Held-Out Benchmark | Stock `Qwen3-ASR 0.6B` | **`Idiolect-ASR v0.3`** |
+| Held-Out Benchmark | Stock `Qwen3-ASR 0.6B` | **`Idiolect-ASR Global v0.5`** |
 | :--- | :---: | :---: |
-| **Noisy & Fast Speech (`1.15x · 16dB`)** | err `0.8915` · vocab `0%` | **err `0.4664` · vocab `50%`** |
-| **Spontaneous Korean (`KsponSpeech`)** | err `0.2740` · fillers `15%` | **err `0.1675` · fillers `5%`** |
-| **English Disfluency (`DisfluencySpeech`)** | err `0.1457` · fillers `55%` | **err `0.0561` · fillers `0%`** |
-| **Multi-Term Bilingual Switching** | err `0.4454` · `40%` | **err `0.0861` · `100%`** |
-| **Bidirectional `vocab=` Script Following** | EN `30%` / KO `60%` | **EN `80%` / KO `90%`** |
+| **KO Real (`KsponSpeech` / `Zeroth`)** | `0.2740` / `0.0295` | **`0.1818` (-34%) / `0.0283`** |
+| **KO↔EN `vocab=` & Multi-Switch** | EN `30%` · KO `60%` · Multi `40%` | **EN `90%` · KO `90%` · Multi `100%`** |
+| **EN Real (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (`55%` filler) / `0.0541` | **`0.0414` (`0%` filler) / `0.0493`** |
+| **JA Real (`FLEURS`) & Bidirectional `vocab=`** | `0.1091` · EN `75%` / Kata `75%` | **`0.0723` (-34%) · EN `100%` / Kata `100%`** |
+| **ZH Real (`FLEURS` / `AISHELL`) & `vocab=`** | `0.0676` / `0.0084` · `100%` | **`0.0389` (-42%) / `0.0084` · `100%`** |
 
 - **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode**, or enable **`~960 MB` Idiolect-ASR 0.6B (MLX)** for 1-pass refinement + **Personal LoRA (`r=4`, `~2.2 MB`)** speaker adaptation (auto-retrains cleanly when you upgrade base models).
 
@@ -116,6 +116,6 @@ open dist/Idiolect.app
 
 ## Links & License
 
-- [Website](https://cree1116.github.io/idiolect/) · [Documentation](https://cree1116.github.io/idiolect/docs/) · [Hugging Face Model (`v0.3`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit)
+- [Website](https://cree1116.github.io/idiolect/) · [Documentation](https://cree1116.github.io/idiolect/docs/) · [Hugging Face Model (`Global v0.5`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit)
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
 - MIT License — see [LICENSE](LICENSE).

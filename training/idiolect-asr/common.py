@@ -108,12 +108,14 @@ def clean_kspon_transcript(raw_spoken: str) -> str:
 # ---------------------------------------------------------------------------
 EN_FILLER_RE = re.compile(r"\b(uh|um|uhm|er|erm|you know)\b", re.IGNORECASE)
 KO_FILLER_RE = re.compile(r"(^|\s)(어|음|저기|일단|그냥|그니까|그러니까)(\s|$)")
+JA_FILLER_RE = re.compile(r"(えーと|えっと|あのー|あのう|えーっと|まあ、)")
+ZH_FILLER_RE = re.compile(r"(^|[，。,\s])(那个|呃|嗯|就是说)([，。,\s]|$)")
 
 
 def normalize_tokens(text: str, language: str) -> list[str]:
     text = text.lower().strip()
-    text = re.sub(r"[^\w\s가-힣]", "", text)
-    if language == "Korean":
+    text = re.sub(r"[^\w\s가-힣\u3040-\u30ff\u4e00-\u9fff]", "", text)
+    if language in ("Korean", "Japanese", "Chinese"):
         return list(re.sub(r"\s+", "", text))
     return text.split()
 
@@ -143,4 +145,8 @@ def error_rate(ref_text: str, hyp_text: str, language: str) -> float:
 def has_filler(text: str, language: str) -> bool:
     if language == "English":
         return bool(EN_FILLER_RE.search(text))
+    if language == "Japanese":
+        return bool(JA_FILLER_RE.search(text))
+    if language == "Chinese":
+        return bool(ZH_FILLER_RE.search(text))
     return bool(KO_FILLER_RE.search(text))

@@ -232,6 +232,13 @@ cargo test --workspace
 
       <h2 id="changelog">7. 릴리즈 노트 (변경 이력)</h2>
 
+      <h3>v0.3.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
+      <ul>
+        <li><strong>전용 다국어 통합 모델 <code>Idiolect-ASR 0.6B Global (v0.5)</code> 출시</strong>: 실제 원어민 육성 <code>10,700</code>건(KsponSpeech, Zeroth, DisfluencySpeech, FLEURS, Common Voice 17.0, AISHELL-1) + 합성 <code>3,497</code>건(총 <code>14,197</code>건, LoRA <code>r=24</code>)으로 한국어·영어·일본어·중국어를 단일 8-bit <code>960 MB</code> 모델로 통합 (<a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit" target="_blank" rel="noreferrer">Hugging Face ↗</a>)</li>
+        <li><strong>4개 언어 네이티브 앱 UI (한국어 · English · 日本語 · 中文)</strong>: macOS 시스템 언어 자동 감지 및 설정에서 즉시 전환, 온보딩 언어 선택 및 4개 언어 보이스 캘리브레이션 지원</li>
+        <li><strong>전 언어 실제 육성 &amp; <code>vocab=</code> 벤치마크 대폭 개선</strong>: KO <code>-34%</code>, EN <code>-72%</code>, JA <code>-34%</code>, ZH <code>-42%</code> 오차 감소 및 4개 언어 <code>vocab=</code> 적중률 <code>90–100%</code></li>
+      </ul>
+
       <h3>v0.2.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-07)</small></h3>
       <ul>
         <li><strong>전용 모델 <code>Idiolect-ASR 0.6B (v0.3)</code> 출시</strong>: 양방향 단어장 언어 준수(영문 <code>80–100%</code> · 한글 <code>90%</code>), 다중 한영 스위칭(<code>100%</code>), 숫자·날짜·단위 ITN(<code>512MB</code>, <code>3시 30분</code>, <code>35%</code>), 1.15배속+16dB 소음 증강 학습 적용 (<a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit" target="_blank" rel="noreferrer">Hugging Face ↗</a>)</li>
@@ -252,7 +259,7 @@ cargo test --workspace
   </div>
 
   <footer>
-    Idiolect (개인어) 공식 기술 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit" target="_blank" rel="noreferrer">Hugging Face</a>
+    Idiolect (개인어) 공식 기술 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit" target="_blank" rel="noreferrer">Hugging Face</a>
   </footer>
 </body>
 </html>

@@ -81,8 +81,13 @@ struct PersonalizationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             IdiolectSectionHeader(
-                "내 단어",
-                subtitle: "자주 쓰는 단어와 고친 표현이 앱별로 차곡차곡 쌓이고, 여러 앱에서 반복되면 공용으로 자동 승격됩니다."
+                coordinator.t("내 단어", "My Words", ja: "マイ単語", zh: "我的词库"),
+                subtitle: coordinator.t(
+                    "자주 쓰는 단어와 고친 표현이 앱별로 차곡차곡 쌓이고, 여러 앱에서 반복되면 공용으로 자동 승격됩니다.",
+                    "Frequently used words and corrections are learned per app, and automatically promoted to Global when reused across apps.",
+                    ja: "よく使う単語や修正した表現がアプリごとに蓄積され、複数アプリで使われると自動で共通に昇格します。",
+                    zh: "常用词汇和纠错记录会按应用自动积累，在多个应用中重复使用时会自动提升为全局词库。"
+                )
             )
             .padding(.horizontal, 28)
             .padding(.top, 24)
@@ -124,8 +129,8 @@ struct PersonalizationView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 masterRow(
-                    title: "공용",
-                    subtitle: "모든 앱 기본",
+                    title: coordinator.t("공용", "Global", ja: "共通", zh: "全局"),
+                    subtitle: coordinator.t("모든 앱 기본", "All apps default", ja: "全アプリ共通", zh: "所有应用默认"),
                     count: combinedCount(for: RecognitionVocabEntry.globalScopeKey),
                     isSelected: selection == .global,
                     hasNew: coordinator.hasUnseenPersonalization(scopeKey: RecognitionVocabEntry.globalScopeKey)
@@ -144,7 +149,7 @@ struct PersonalizationView: View {
             .padding(.bottom, 10)
 
             HStack {
-                Text("사용한 앱")
+                Text(coordinator.t("사용한 앱", "Apps", ja: "使用したアプリ", zh: "已用应用"))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(IdiolectTheme.textMuted)
                 Spacer()
@@ -154,7 +159,7 @@ struct PersonalizationView: View {
                     HStack(spacing: 2) {
                         Image(systemName: "plus")
                             .font(.system(size: 9.5, weight: .semibold))
-                        Text("추가")
+                        Text(coordinator.t("추가", "Add", ja: "追加", zh: "添加"))
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .foregroundStyle(IdiolectTheme.textSecondary)
@@ -173,7 +178,12 @@ struct PersonalizationView: View {
             ScrollView {
                 LazyVStack(spacing: 3) {
                     if coordinator.snapshot.appOverrides.isEmpty {
-                        Text("다른 앱에서 말하면\n자동으로 이곳에 추가됩니다.")
+                        Text(coordinator.t(
+                            "다른 앱에서 말하면\n자동으로 이곳에 추가됩니다.",
+                            "Dictate in any app and it will\nappear here automatically.",
+                            ja: "他のアプリで話すと\n自動でここに追加されます。",
+                            zh: "在其他应用中说话后\n会自动添加到这里。"
+                        ))
                             .font(.system(size: 11.5))
                             .foregroundStyle(IdiolectTheme.textMuted)
                             .multilineTextAlignment(.center)
@@ -206,12 +216,17 @@ struct PersonalizationView: View {
     private var addAppPopoverContent: some View {
         let candidates = coordinator.runningCandidateApps()
         return VStack(alignment: .leading, spacing: 8) {
-            Text("실행 중인 앱 추가")
+            Text(coordinator.t("실행 중인 앱 추가", "Add Running App", ja: "起動中のアプリを追加", zh: "添加运行中的应用"))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(IdiolectTheme.textPrimary)
 
             if candidates.isEmpty {
-                Text("추가할 수 있는 실행 중인 앱이 없습니다.")
+                Text(coordinator.t(
+                    "추가할 수 있는 실행 중인 앱이 없습니다.",
+                    "No eligible running apps found.",
+                    ja: "追加できる起動中アプリがありません。",
+                    zh: "没有可添加的运行中应用。"
+                ))
                     .font(.system(size: 11.5))
                     .foregroundStyle(IdiolectTheme.textMuted)
                     .padding(.vertical, 8)
@@ -314,10 +329,15 @@ struct PersonalizationView: View {
         switch selection {
         case .global:
             unifiedDetailContent(
-                title: "공용 단어",
-                subtitle: "모든 앱에서 공통으로 적용되는 내 단어와 표현입니다.",
+                title: coordinator.t("공용 단어", "Global Words", ja: "共通単語", zh: "全局词库"),
+                subtitle: coordinator.t(
+                    "모든 앱에서 공통으로 적용되는 내 단어와 표현입니다.",
+                    "Your personal words and replacements applied across all apps.",
+                    ja: "すべてのアプリで共通に適用される単語と表現です。",
+                    zh: "在所有应用中通用生效的个人词汇与替换规则。"
+                ),
                 scopeKey: RecognitionVocabEntry.globalScopeKey,
-                scopeAppName: "공용",
+                scopeAppName: coordinator.t("공용", "Global", ja: "共通", zh: "全局"),
                 lexiconScope: nil,
                 appOverride: nil
             )
@@ -325,7 +345,12 @@ struct PersonalizationView: View {
             if let app = coordinator.snapshot.appOverrides.first(where: { $0.bundleId == bundleId }) {
                 unifiedDetailContent(
                     title: app.appName,
-                    subtitle: "이 앱에서 자주 쓰는 단어와 전용 문체 설정입니다.",
+                    subtitle: coordinator.t(
+                        "이 앱에서 자주 쓰는 단어와 전용 문체 설정입니다.",
+                        "App-specific vocabulary and writing tone for this app.",
+                        ja: "このアプリでよく使う単語と専用スタイル設定です。",
+                        zh: "该应用专属的常用词汇与文风设置。"
+                    ),
                     scopeKey: app.bundleId,
                     scopeAppName: app.appName,
                     lexiconScope: app.bundleId,
@@ -333,10 +358,10 @@ struct PersonalizationView: View {
                 )
             } else {
                 VStack(spacing: 10) {
-                    Text("앱을 찾을 수 없습니다.")
+                    Text(coordinator.t("앱을 찾을 수 없습니다.", "App not found.", ja: "アプリが見つかりません。", zh: "未找到该应用。"))
                         .font(.system(size: 13))
                         .foregroundStyle(IdiolectTheme.textMuted)
-                    IdiolectSecondaryButton(title: "공용으로 돌아가기") {
+                    IdiolectSecondaryButton(title: coordinator.t("공용으로 돌아가기", "Back to Global", ja: "共通に戻る", zh: "返回全局")) {
                         selection = .global
                     }
                 }

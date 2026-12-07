@@ -30,8 +30,18 @@ struct MenuBarPopoverView: View {
                     }
                     Text(
                         coordinator.eventTapActive
-                            ? "\(coordinator.hotkeyBinding.shortHint) 누르고 말하기"
-                            : "손쉬운 사용 권한 필요"
+                            ? coordinator.t(
+                                "\(coordinator.hotkeyBinding.shortHint) 누르고 말하기",
+                                "Hold \(coordinator.hotkeyBinding.shortHint) to speak",
+                                ja: "\(coordinator.hotkeyBinding.shortHint) を押して話す",
+                                zh: "按住 \(coordinator.hotkeyBinding.shortHint) 说话"
+                            )
+                            : coordinator.t(
+                                "손쉬운 사용 권한 필요",
+                                "Accessibility required",
+                                ja: "アクセシビリティ権限が必要",
+                                zh: "需要辅助功能权限"
+                            )
                     )
                     .font(.system(size: 11))
                     .foregroundStyle(IdiolectTheme.textSecondary)
@@ -39,7 +49,7 @@ struct MenuBarPopoverView: View {
 
                 Spacer()
 
-                IdiolectPrimaryButton(title: "열기") {
+                IdiolectPrimaryButton(title: coordinator.t("열기", "Open", ja: "開く", zh: "打开")) {
                     AppWindowManager.shared.showStudio(coordinator: coordinator)
                 }
             }
@@ -47,7 +57,7 @@ struct MenuBarPopoverView: View {
             Divider().overlay(IdiolectTheme.borderHairline)
 
             HStack {
-                Text("엔진")
+                Text(coordinator.t("엔진", "Engine", ja: "エンジン", zh: "引擎"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(IdiolectTheme.textMuted)
                 Spacer()
@@ -61,7 +71,10 @@ struct MenuBarPopoverView: View {
                     Text(coordinator.hotkeyTransportLabel)
                         .font(.system(size: 10.5))
                         .foregroundStyle(IdiolectTheme.textMuted)
-                    IdiolectSecondaryButton(title: "손쉬운 사용 권한 켜기", systemImage: "cursorarrow.click.2") {
+                    IdiolectSecondaryButton(
+                        title: coordinator.t("손쉬운 사용 권한 켜기", "Enable Accessibility", ja: "アクセシビリティを有効化", zh: "开启辅助功能权限"),
+                        systemImage: "cursorarrow.click.2"
+                    ) {
                         coordinator.openAccessibilitySettings()
                     }
                 }
@@ -70,11 +83,11 @@ struct MenuBarPopoverView: View {
             Divider().overlay(IdiolectTheme.borderHairline)
 
             HStack {
-                IdiolectGhostButton(title: "초기 설정") {
+                IdiolectGhostButton(title: coordinator.t("초기 설정", "Setup", ja: "初期設定", zh: "初始设置")) {
                     AppWindowManager.shared.showOnboarding(coordinator: coordinator)
                 }
                 Spacer()
-                IdiolectGhostButton(title: "종료") {
+                IdiolectGhostButton(title: coordinator.t("종료", "Quit", ja: "終了", zh: "退出")) {
                     NSApp.terminate(nil)
                 }
             }

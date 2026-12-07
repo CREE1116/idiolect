@@ -45,18 +45,28 @@ struct SettingsInputView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 IdiolectSectionHeader(
-                    "단축키 · 입력",
-                    subtitle: "전역 호출 키, 반응 속도, 외부 앱 입력 안정성과 시스템 권한을 관리합니다."
+                    coordinator.t("단축키 · 입력", "Shortcut & Input", ja: "ショートカット・入力", zh: "快捷键与输入"),
+                    subtitle: coordinator.t(
+                        "전역 호출 키, 반응 속도, 외부 앱 입력 안정성과 시스템 권한을 관리합니다.",
+                        "Configure your global Push-to-Talk key, responsiveness, paste reliability, and macOS permissions.",
+                        ja: "グローバル呼び出しキー、応答速度、外部アプリへの入力安定性とシステム権限を管理します。",
+                        zh: "管理全局按键、响应速度、外部应用输入稳定性及系统权限。"
+                    )
                 )
 
                 // Card 1: Push-to-Talk Hotkey
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Push-to-Talk 단축키")
+                            Text(coordinator.t("Push-to-Talk 단축키", "Push-to-Talk Shortcut", ja: "Push-to-Talk ショートカット", zh: "按键说话快捷键"))
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(IdiolectTheme.textPrimary)
-                            Text("원하는 키 또는 조합을 눌러 바로 지정할 수 있습니다.")
+                            Text(coordinator.t(
+                                "원하는 키 또는 조합을 눌러 바로 지정할 수 있습니다.",
+                                "Press any modifier or key combination to bind it instantly.",
+                                ja: "任意のキーまたは組み合わせを押してすぐに設定できます。",
+                                zh: "按下任意按键或组合键即可立即绑定。"
+                            ))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(IdiolectTheme.textSecondary)
                         }

@@ -2,11 +2,11 @@
   <img src="assets/AppIcon.svg" width="84" height="84" alt="Idiolect" />
   <h1>Idiolect (개인어)</h1>
   <p><b>쓸수록 내 말귀를 알아듣는 1인용 로컬 macOS 음성 입력기</b></p>
-  <p>클라우드 전송 없음 · Apple Silicon 1-Pass MLX 0.6B (`v0.3`) · 외부 크레이트 0개 Rust 코어</p>
+  <p>클라우드 전송 없음 · Apple Silicon 1-Pass MLX 0.6B Global (<code>v0.5</code> · 한/영/일/중) · 외부 크레이트 0개 Rust 코어</p>
 
   <p>
     <a href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20.dmg-141413?style=flat-square" alt="Download DMG" /></a>
-    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20v0.3-15803D?style=flat-square" alt="Hugging Face Model" /></a>
+    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20Global%20v0.5-15803D?style=flat-square" alt="Hugging Face Model" /></a>
     <a href="https://cree1116.github.io/idiolect/"><img src="https://img.shields.io/badge/Website%20%26%20Docs-Live-5C5B55?style=flat-square" alt="Website" /></a>
     <a href="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml"><img src="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/License-MIT-5C5B55?style=flat-square" alt="MIT License" />
@@ -16,7 +16,7 @@
     <a href="https://cree1116.github.io/idiolect/"><b>공식 웹사이트</b></a> ·
     <a href="https://cree1116.github.io/idiolect/docs/"><b>공식 문서</b></a> ·
     <a href="#설치"><b>빠른 설치</b></a> ·
-    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"><b>MLX 모델 카드</b></a>
+    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"><b>MLX 모델 카드</b></a>
   </p>
 </div>
 
@@ -52,18 +52,17 @@
 
 ---
 
-## 전용 온디바이스 모델 · `Idiolect-ASR 0.6B (v0.3)`
+## 전용 온디바이스 모델 · `Idiolect-ASR 0.6B Global (v0.5)`
 
-[`lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit) (`960 MB`, 8-bit MLX)은 `Qwen3-ASR-0.6B`를 한국어·한영 혼용 받아쓰기에 맞춰 1-Pass 파인튜닝한 오픈 모델입니다.
+[`lCREEl/idiolect-asr-0.6b-global-v0.5-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit) (`960 MB`, 8-bit MLX)은 **실제 원어민 육성 10,700건 + 합성 3,497건(총 14,197건, LoRA `r=24`)**으로 **한국어·영어·일본어·중국어**를 단일 모델 1개에 통합 파인튜닝한 오픈 모델입니다. 앱에서 언어를 바꿔도 추가 다운로드가 필요 없습니다.
 
-| 미학습(Held-Out) 평가 항목 | 베이스라인 (`Qwen3-ASR 0.6B`) | **`Idiolect-ASR v0.3`** |
+| 미학습(Held-Out) 평가 항목 | 베이스라인 (`Qwen3-ASR 0.6B`) | **`Idiolect-ASR Global v0.5`** |
 | :--- | :---: | :---: |
-| **소음·고속·뭉개짐 (`1.15x · 16dB`)** | err `0.8915` · vocab `0%` | **err `0.4664` · vocab `50%`** |
-| **실제 한국어 구어체 (`KsponSpeech`)** | err `0.2740` · 추임새 `15%` | **err `0.1675` · 추임새 `5%`** |
-| **다중 한영 스위칭 (한 문장 2단어)** | err `0.4454` · `40%` | **err `0.0861` · `100%`** |
-| **한글 단어장 언어 준수 (`vocab=수파베이스`)** | err `0.4204` · `60%` | **err `0.0048` · `90%`** |
-| **영문 단어장 언어 준수 (`vocab=Supabase`)** | err `0.4551` · `30%` | **err `0.1231` · `80%`** |
-| **영어 구어체 (`DisfluencySpeech`)** | err `0.1457` · 추임새 `55%` | **err `0.0561` · 추임새 `0%`** |
+| **한국어 실제 육성 (`KsponSpeech` / `Zeroth`)** | `0.2740` / `0.0295` | **`0.1818` (-34%) / `0.0283`** |
+| **한영 `vocab=` 양방향 & 다중 스위칭** | 영문 `30%` · 한글 `60%` · 다중 `40%` | **영문 `90%` · 한글 `90%` · 다중 `100%`** |
+| **영어 실제 육성 (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (추임새 `55%`) / `0.0541` | **`0.0414` (추임새 `0%`) / `0.0493`** |
+| **일본어 실제 육성 (`FLEURS`) & 양방향 `vocab=`** | `0.1091` · 영문 `75%` / 가타카나 `75%` | **`0.0723` (-34%) · 영문 `100%` / 가타카나 `100%`** |
+| **중국어 실제 육성 (`FLEURS` / `AISHELL`) & `vocab=`** | `0.0676` / `0.0084` · `100%` | **`0.0389` (-42%) / `0.0084` · `100%`** |
 
 - **2-모드 선택**: 별도 다운로드 없는 **`0 MB` Apple 온디바이스 기본 모드**와 **`~960 MB` Idiolect-ASR 0.6B (MLX)** 고급 모드를 자유롭게 전환할 수 있습니다.
 - **Personal LoRA (`r=4`) 자동 재적응**: 본인 발음·말투에 맞추는 경량 어댑터(`~2.2 MB`)를 지원하며, 베이스 모델이 업데이트되면 기존 샘플로 자동 재학습합니다.
@@ -125,6 +124,6 @@ open dist/Idiolect.app
 
 ## 문서 & 라이선스
 
-- [공식 웹사이트](https://cree1116.github.io/idiolect/) · [공식 문서](https://cree1116.github.io/idiolect/docs/) · [Hugging Face 모델 (`v0.3`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit)
+- [공식 웹사이트](https://cree1116.github.io/idiolect/) · [공식 문서](https://cree1116.github.io/idiolect/docs/) · [Hugging Face 모델 (`Global v0.5`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit)
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
 - MIT License — 자세한 내용은 [LICENSE](LICENSE)를 참고하세요.

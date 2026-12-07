@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.3.0",
+            date: "2026-12-07",
+            headline: "Idiolect-ASR Global v0.5 (4개 언어 통합) · 한국어/English/日本語/中文 앱 UI 지원",
+            highlights: [
+                "Idiolect-ASR 0.6B Global v0.5 (8-bit MLX, 960 MB): 실제 원어민 육성 10,700건 + 합성 3,497건(총 14,197건, LoRA r=24)으로 한국어·영어·일본어·중국어를 단일 모델 1개로 통합 지원합니다",
+                "4개 언어 앱 UI (한국어 · English · 日本語 · 中文): macOS 언어 자동 감지 및 설정에서 즉시 전환 가능하며, 온보딩 언어 선택 및 4개 언어 보이스 캘리브레이션을 제공합니다",
+                "전 언어 추임새 제거(0% 잔존) · 중간 수정 · 양방향 vocab= 표기 준수(90–100% 적중) · 실제 육성 오차 대폭 개선(KO -34%, EN -72%, JA -34%, ZH -42%)",
+                "로컬 개발용 인증서(Idiolect Dev) 자동 탐색 서명 및 릴리즈 노트 인앱 뷰어 추가"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.2.0",
             date: "2026-12-07",
             headline: "Idiolect-ASR v0.3 · 자동 소음 억제 · 새 홈 & 내 단어 통합",

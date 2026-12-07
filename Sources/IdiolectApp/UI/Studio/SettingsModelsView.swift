@@ -8,25 +8,35 @@ struct SettingsModelsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 IdiolectSectionHeader(
-                    "음성 · 모델",
-                    subtitle: "가벼운 기본(Apple 온디바이스)과 전용 파인튜닝(Idiolect-ASR 0.6B MLX) 두 가지 모드 중 선택합니다."
+                    coordinator.t("음성 · 모델", "Speech & Models", ja: "音声・モデル", zh: "语音与模型"),
+                    subtitle: coordinator.t(
+                        "가벼운 기본(Apple 온디바이스)과 전용 파인튜닝(Idiolect-ASR 0.6B Global MLX) 중 선택합니다.",
+                        "Choose between lightweight Apple On-Device and the custom fine-tuned Idiolect-ASR 0.6B Global MLX engine.",
+                        ja: "軽量な Apple オンデバイスと専用ファインチューニング済み Idiolect-ASR 0.6B Global MLX から選択します。",
+                        zh: "可在轻量 Apple 端侧引擎与专属微调的 Idiolect-ASR 0.6B Global MLX 引擎之间切换。"
+                    )
                 )
 
                 // Card 1: 2-Mode Speech Engine Selector
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("음성 엔진 모드")
+                    Text(coordinator.t("음성 엔진 모드", "Speech Engine Mode", ja: "音声エンジンモード", zh: "语音引擎模式"))
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(IdiolectTheme.textPrimary)
 
                     modeCard(
                         selected: coordinator.speechEngineKind == .appleOnDevice,
-                        name: "기본 · Apple 온디바이스",
-                        runtimeBadge: "macOS 내장 ANE · 0 MB · 실시간 자막",
-                        summary: "메모리 상주 없이 즉시 동작하며 실시간 노치 자막과 Rust 내장 후처리(<1ms)를 결합합니다.",
+                        name: coordinator.t("기본 · Apple 온디바이스", "Standard · Apple On-Device", ja: "標準 · Apple オンデバイス", zh: "标准 · Apple 端侧"),
+                        runtimeBadge: coordinator.t("macOS 내장 ANE · 0 MB · 실시간 자막", "macOS ANE · 0 MB · Live Captions", ja: "macOS 内蔵 ANE · 0 MB · リアルタイム字幕", zh: "macOS 内置 ANE · 0 MB · 实时字幕"),
+                        summary: coordinator.t(
+                            "메모리 상주 없이 즉시 동작하며 실시간 노치 자막과 Rust 내장 후처리(<1ms)를 결합합니다.",
+                            "Zero resident RAM with live Notch captions and sub-millisecond Rust post-processing.",
+                            ja: "常駐メモリ不要で即座に動作し、リアルタイム字幕と超高速 Rust 後処理(<1ms)を組み合わせます。",
+                            zh: "零常驻内存，即开即用，结合实时灵动岛字幕与毫秒级 Rust 后处理(<1ms)。"
+                        ),
                         onSelect: { coordinator.speechEngineKind = .appleOnDevice },
                         trailing: {
                             if coordinator.speechEngineKind == .appleOnDevice {
-                                IdiolectBadge(text: "사용 중", tone: .active)
+                                IdiolectBadge(text: coordinator.t("사용 중", "Active", ja: "使用中", zh: "使用中"), tone: .active)
                             }
                         }
                     )
@@ -34,9 +44,14 @@ struct SettingsModelsView: View {
                     let st = coordinator.mlxRuntimeStatus
                     modeCard(
                         selected: coordinator.speechEngineKind == .idiolectMLX,
-                        name: "고급 · Idiolect-ASR 0.6B (전용 MLX)",
-                        runtimeBadge: "8-bit MLX · \(st.modelSizeLabel) · 1-pass 정제",
-                        summary: "군소리 제거·문장부호·한영 혼용을 단일 모델 1-pass로 처리하는 전용 파인튜닝 엔진입니다.",
+                        name: coordinator.t("고급 · Idiolect-ASR 0.6B Global (전용 MLX)", "Pro · Idiolect-ASR 0.6B Global (MLX)", ja: "プロ · Idiolect-ASR 0.6B Global (MLX)", zh: "专业 · Idiolect-ASR 0.6B Global (MLX)"),
+                        runtimeBadge: "8-bit MLX · \(st.modelSizeLabel) · KO/EN/JA/ZH",
+                        summary: coordinator.t(
+                            "추임새 제거·중간 수정·문장부호·4개 언어 혼용을 단일 모델 1-pass로 처리하는 전용 파인튜닝 엔진입니다.",
+                            "Custom 1-pass Speech-LLM for filler removal, self-repair, punctuation, and KO/EN/JA/ZH code-switching.",
+                            ja: "フィラー除去・言い直し修正・句読点・4言語混在を単一モデル1パスで処理する専用エンジンです。",
+                            zh: "专属微调单通 Speech-LLM，一站式完成口癖清理、中途改口、标点与中英日韩混说识别。"
+                        ),
                         onSelect: {
                             if st.runtimeInstalled && st.modelInstalled {
                                 coordinator.speechEngineKind = .idiolectMLX
@@ -45,13 +60,17 @@ struct SettingsModelsView: View {
                         trailing: {
                             if coordinator.speechEngineKind == .idiolectMLX {
                                 IdiolectBadge(
-                                    text: coordinator.isWarmingUpMLX ? "로딩 중..." : (st.modelLoaded ? "상주 중" : "사용 중"),
+                                    text: coordinator.isWarmingUpMLX
+                                        ? coordinator.t("로딩 중...", "Loading...", ja: "読み込み中...", zh: "加载中...")
+                                        : (st.modelLoaded
+                                            ? coordinator.t("상주 중", "Warm", ja: "常駐中", zh: "已常驻")
+                                            : coordinator.t("사용 중", "Active", ja: "使用中", zh: "使用中")),
                                     tone: .active
                                 )
                             } else if st.runtimeInstalled && st.modelInstalled {
-                                IdiolectBadge(text: "준비됨", tone: .active)
+                                IdiolectBadge(text: coordinator.t("준비됨", "Ready", ja: "準備完了", zh: "就绪"), tone: .active)
                             } else {
-                                IdiolectBadge(text: "모델 필요", tone: .warning)
+                                IdiolectBadge(text: coordinator.t("모델 필요", "Model Needed", ja: "モデル未導入", zh: "需下载模型"), tone: .warning)
                             }
                         }
                     )
@@ -61,10 +80,10 @@ struct SettingsModelsView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Idiolect-ASR 전용 MLX 런타임")
+                            Text(coordinator.t("Idiolect-ASR 전용 MLX 런타임", "Idiolect-ASR MLX Runtime", ja: "Idiolect-ASR 専用 MLX ランタイム", zh: "Idiolect-ASR 专属 MLX 运行时"))
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(IdiolectTheme.textPrimary)
-                            Text("모델: \(coordinator.mlxRuntimeStatus.modelName) (\(coordinator.mlxRuntimeStatus.modelSizeLabel))")
+                            Text(coordinator.t("모델", "Model", ja: "モデル", zh: "模型") + ": \(coordinator.mlxRuntimeStatus.modelName) (\(coordinator.mlxRuntimeStatus.modelSizeLabel))")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(IdiolectTheme.textMuted)
                         }
@@ -85,10 +104,15 @@ struct SettingsModelsView: View {
                         set: { coordinator.idiolectMLXConfig.vocabBiasingEnabled = $0 }
                     )) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("개인 단어장 실시간 바이어싱 (vocab=)")
+                            Text(coordinator.t("개인 단어장 실시간 바이어싱 (vocab=)", "Live Vocabulary Biasing (vocab=)", ja: "個人単語帳リアルタイムバイアス (vocab=)", zh: "个人词库实时偏置 (vocab=)"))
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(IdiolectTheme.textPrimary)
-                            Text("개인화 단어장에 등록된 용어를 추론 컨텍스트에 자동 주입해 한영 표기 정확도를 높입니다.")
+                            Text(coordinator.t(
+                                "개인화 단어장에 등록된 용어를 추론 컨텍스트에 자동 주입해 다국어 표기 정확도를 높입니다.",
+                                "Injects your personal dictionary terms directly into ASR decoding for accurate spelling and script choice.",
+                                ja: "個人単語帳に登録した用語を推論コンテキストへ自動注入し、表記精度を高めます。",
+                                zh: "将个人词库中的术语自动注入推理上下文，大幅提升专有名词与混说拼写准确率。"
+                            ))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(IdiolectTheme.textSecondary)
                         }

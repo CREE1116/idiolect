@@ -62,10 +62,10 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var subtitle: String {
         switch self {
-        case .koreanEnglish: return "Korean + English code-switching · Idiolect-ASR v0.3 (960 MB)"
-        case .english: return "English filler removal & ITN · Idiolect-ASR v0.3 (960 MB)"
-        case .japaneseEnglish: return "Japanese + English · Qwen3-ASR 0.6B Multi"
-        case .chineseEnglish: return "Chinese + English · Qwen3-ASR 0.6B Multi"
+        case .koreanEnglish: return "Korean + English · Idiolect-ASR Global v0.5 (960 MB)"
+        case .english: return "English filler removal & ITN · Idiolect-ASR Global v0.5 (960 MB)"
+        case .japaneseEnglish: return "Japanese + English · Idiolect-ASR Global v0.5 (960 MB)"
+        case .chineseEnglish: return "Chinese + English · Idiolect-ASR Global v0.5 (960 MB)"
         }
     }
 
@@ -88,12 +88,7 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     var recommendedHFRepo: String {
-        switch self {
-        case .koreanEnglish, .english:
-            return "lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"
-        case .japaneseEnglish, .chineseEnglish:
-            return "mlx-community/Qwen3-ASR-0.6B-bf16"
-        }
+        "lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"
     }
 
     var calibrationPrompts: [String] {

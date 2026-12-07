@@ -2,6 +2,20 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.3.0] - 2026-12-07
+
+### Added
+- **Idiolect-ASR 0.6B Global v0.5 (`lCREEl/idiolect-asr-0.6b-global-v0.5-8bit`)**: Single 8-bit MLX model (`959.6 MB`, LoRA `r=24`) trained on **14,197 balanced samples** (10,700 real human speech across KsponSpeech, Zeroth, DisfluencySpeech, FLEURS, Common Voice 17.0, AISHELL-1 + 3,497 disfluency/self-repair/ITN/bidirectional `vocab=` samples) supporting **Korean, English, Japanese, and Chinese** with zero model re-download when switching languages.
+- **4-Language Native App UI (`KO / EN / JA / ZH`)**: Automatic macOS locale detection (`Auto`) + instant switching across Korean, English, Japanese, and Chinese in Onboarding, Studio Sidebar, Home, My Words, Menu Bar, and Settings, plus localized 5-sentence voice calibration prompts.
+- **In-App What's New & Release Notes Viewer**: Automatic update highlight card on new version launch and full changelog sheet in Settings.
+- **Persistent Local Dev Signing**: `scripts/build_app.sh` automatically signs with a local `"Idiolect Dev"` certificate when trusted, preserving macOS TCC permissions across rebuilds.
+
+### Benchmarks (Stock Qwen3-ASR 0.6B → `v0.5-global`)
+- **Korean (Real)**: `ksponspeech_ko` `0.2740 → 0.1818` (-34%), `zeroth_ko_anchor` `0.0295 → 0.0283`, `koen_unseen_vocab_en` `30% → 90%`, `koen_unseen_multi` `40% → 100%`.
+- **English (Real)**: `disfluency_en` `0.1457 (55% filler) → 0.0414 (0% filler)` (-72%), `en_fleurs_real` `0.0541 → 0.0493`.
+- **Japanese (Real & Biased)**: `ja_fleurs_real` `0.1091 → 0.0723` (-34%), `ja_vocab_en/kata` `75%/75% → 100%/100%`.
+- **Chinese (Real & Biased)**: `zh_fleurs_real` `0.0676 → 0.0389` (-42%), `zh_aishell_real` `0.0084 → 0.0084`, `zh_vocab_en` `100%`.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

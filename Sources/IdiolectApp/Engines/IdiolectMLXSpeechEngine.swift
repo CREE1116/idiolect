@@ -14,7 +14,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
         vocabBiasingEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
-        hfRepoId: "lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"
+        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"
     )
 }
 
@@ -109,11 +109,13 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
-    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit"
+    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"
 
     static func resolveModelDirectory() -> URL? {
         let fm = FileManager.default
         let candidates: [URL] = [
+            modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.5-8bit"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.5-global-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-v0.3-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.3-8bit"),
