@@ -20,14 +20,24 @@ LORA_CONFIG_DEFAULT = {
 }
 
 
-def format_system_prompt(mode: str = "clean", vocab: Iterable[str] | None = None) -> str:
+def format_system_prompt(
+    mode: str = "clean",
+    vocab: Iterable[str] | None = None,
+    style: str | None = None,
+    ctx: str | None = None,
+) -> str:
     """
     Canonical system_prompt used identically in training and Idiolect app inference.
-      mode=clean      : remove fillers/stutters/simple self-repairs + smart punctuation
-      mode=structured : optional bullet-list structuring + explicit intent-reset cleanup
-      vocab=...       : top-K terms retrieved from Idiolect's local vector dictionary
+      mode=clean      : remove fillers/stutters/self-repairs + smart punctuation
+      style=casual    : optional messenger style (preserves natural laughter -> ㅋㅋ/haha/笑)
+      ctx=...         : optional previous sentence context for seamless continuity
+      vocab=...       : top-K terms retrieved from Acoustic RAG & local dictionary
     """
     parts = [f"mode={mode}"]
+    if style and style.strip():
+        parts.append(f"style={style.strip()}")
+    if ctx and ctx.strip():
+        parts.append("ctx=" + ctx.strip()[:120])
     cleaned_vocab = [v.strip() for v in (vocab or []) if v and v.strip()]
     if cleaned_vocab:
         parts.append("vocab=" + ", ".join(cleaned_vocab))

@@ -168,11 +168,37 @@ final class DictationCoordinator {
     )
     var isWarmingUpMLX: Bool = false
     var mlxLastError: String? = nil
+    var recentlyCompletedPersonalTraining: Bool = false
+    var requestedStudioTab: StudioTab? = nil
+
+    private var personalTrainingPollTask: Task<Void, Never>?
+    private var personalTrainingCompletionTask: Task<Void, Never>?
+
+    var hasAllRequiredPermissions: Bool {
+        accessibilityTrusted && microphoneGranted && speechGranted
+    }
+
+    var hasAvailableUpdate: Bool {
+        if case .available = updateState { return true }
+        return false
+    }
+
+    var personalTrainingProgress: Double {
+        let total = max(1, mlxRuntimeStatus.personalTrainTotalSteps)
+        return min(1.0, max(0.0, Double(mlxRuntimeStatus.personalTrainStep) / Double(total)))
+    }
+
+    static let personalAutoTrainThreshold: Int = 8
 
     // Short-lived (15s max) in-memory PCM buffer for silent Personal LoRA feature extraction on user edit.
     private var transientLastPCM: [Float] = []
     private var transientLastVocab: [String] = []
     private var transientPCMClearTask: Task<Void, Never>?
+
+    // Short-lived (60s max, same-app) previous utterance context for v0.6 2-turn `ctx=` continuity.
+    private var lastContextText: String = ""
+    private var lastContextBundleId: String = ""
+    private var lastContextAt: Date = .distantPast
 
     var idiolectMLXConfig: IdiolectMLXConfig {
         didSet {
@@ -874,10 +900,22 @@ final class DictationCoordinator {
                     } else {
                         routedVocab = Array(self.transientLastVocab.prefix(5))
                     }
+                    let styleName = (self.activeCategory == .messenger) ? "casual" : ""
+                    let curBundle = anchor.bundleId ?? ""
+                    let prevCtx: String
+                    if !self.lastContextText.isEmpty,
+                       self.lastContextBundleId == curBundle,
+                       Date().timeIntervalSince(self.lastContextAt) <= 60.0 {
+                        prevCtx = self.lastContextText
+                    } else {
+                        prevCtx = ""
+                    }
                     self.idiolectMLXSpeech.setPreparedVocab(routedVocab)
                     self.idiolectMLXSpeech.setPreparedAppBundle(anchor.bundleId)
+                    self.idiolectMLXSpeech.setPreparedStyle(styleName)
+                    self.idiolectMLXSpeech.setPreparedContext(prevCtx)
                     self.transientLastVocab = routedVocab
-                    dictationLogger.info("Hybrid MLX vocab router: draftChars=\(liveDraft.count) -> routed=\(routedVocab.count)")
+                    dictationLogger.info("Hybrid MLX router: draftChars=\(liveDraft.count) routed=\(routedVocab.count) style=\(styleName.isEmpty ? "formal" : styleName) ctx=\(prevCtx.count)c")
                 }
 
                 let recognized = try await speechEngine.finishRecognition(compactedPCM16k: compactedPCM)
@@ -962,6 +1000,9 @@ final class DictationCoordinator {
                     usedFallback: refRes.usedFallback
                 )
                 self.lastDictation = summary
+                self.lastContextText = String(finalText.prefix(80))
+                self.lastContextBundleId = anchor.bundleId ?? ""
+                self.lastContextAt = Date()
                 self.recentDictations.insert(summary, at: 0)
                 if self.recentDictations.count > 60 {
                     self.recentDictations.removeLast(self.recentDictations.count - 60)
@@ -1014,6 +1055,7 @@ final class DictationCoordinator {
                                     sampleKind: "positive"
                                 )
                                 await self?.refreshMLXStatus()
+                                self?.schedulePostCaptureTrainingCheck()
                             }
                         }
                     ) { [weak self] injected, edited, origin in
@@ -1045,6 +1087,7 @@ final class DictationCoordinator {
                                         sampleKind: "correction"
                                     )
                                     await self?.refreshMLXStatus()
+                                self?.schedulePostCaptureTrainingCheck()
                                 }
                             }
                         }
@@ -1208,8 +1251,57 @@ final class DictationCoordinator {
     }
 
     func refreshMLXStatus() async {
+        let wasTraining = mlxRuntimeStatus.isTrainingPersonal
         let status = await idiolectMLXSpeech.fetchStatus()
         self.mlxRuntimeStatus = status
+
+        if status.isTrainingPersonal {
+            recentlyCompletedPersonalTraining = false
+            personalTrainingCompletionTask?.cancel()
+            ensurePersonalTrainingPolling()
+        } else if wasTraining {
+            personalTrainingPollTask?.cancel()
+            personalTrainingPollTask = nil
+            markPersonalTrainingCompleted()
+        }
+    }
+
+    private func ensurePersonalTrainingPolling() {
+        guard personalTrainingPollTask == nil else { return }
+        personalTrainingPollTask = Task { @MainActor [weak self] in
+            defer { self?.personalTrainingPollTask = nil }
+            for _ in 0..<240 {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard let self, !Task.isCancelled else { return }
+                let wasTraining = self.mlxRuntimeStatus.isTrainingPersonal
+                let status = await self.idiolectMLXSpeech.fetchStatus()
+                self.mlxRuntimeStatus = status
+                if !status.isTrainingPersonal {
+                    if wasTraining {
+                        self.markPersonalTrainingCompleted()
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    private func schedulePostCaptureTrainingCheck() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self else { return }
+            await self.refreshMLXStatus()
+        }
+    }
+
+    private func markPersonalTrainingCompleted() {
+        recentlyCompletedPersonalTraining = true
+        personalTrainingCompletionTask?.cancel()
+        personalTrainingCompletionTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard let self, !Task.isCancelled else { return }
+            self.recentlyCompletedPersonalTraining = false
+        }
     }
 
     func warmupMLXRuntime() async {
@@ -1221,30 +1313,20 @@ final class DictationCoordinator {
         } catch {
             mlxLastError = error.localizedDescription
         }
-        self.mlxRuntimeStatus = await idiolectMLXSpeech.fetchStatus()
+        await refreshMLXStatus()
     }
 
     func sleepMLXRuntime() async {
         await idiolectMLXSpeech.sleepModel()
-        self.mlxRuntimeStatus = await idiolectMLXSpeech.fetchStatus()
+        await refreshMLXStatus()
     }
 
     func triggerPersonalLoRATraining() async {
         mlxLastError = nil
         do {
             try await idiolectMLXSpeech.triggerPersonalTraining()
-            self.mlxRuntimeStatus = await idiolectMLXSpeech.fetchStatus()
-            // Poll rapidly (350ms) so live Personal LoRA training step/loss progress is visible
-            Task { @MainActor [weak self] in
-                for _ in 0..<120 {
-                    try? await Task.sleep(for: .milliseconds(350))
-                    guard let self else { return }
-                    await self.refreshMLXStatus()
-                    if !self.mlxRuntimeStatus.isTrainingPersonal {
-                        break
-                    }
-                }
-            }
+            await refreshMLXStatus()
+            ensurePersonalTrainingPolling()
         } catch {
             mlxLastError = error.localizedDescription
         }

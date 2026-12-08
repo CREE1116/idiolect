@@ -14,7 +14,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
         vocabBiasingEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
-        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"
+        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
     )
 }
 
@@ -85,6 +85,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     private var preparedVocab: [String] = []
     private var preparedLocale: String = "ko-KR"
     private var preparedAppBundle: String = ""
+    private var preparedStyle: String = ""
+    private var preparedContext: String = ""
     private var streamCallback: (@Sendable (SpeechTranscriptUpdate) -> Void)?
     private var lastLatencyMs: Double = 0
 
@@ -140,11 +142,13 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
-    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"
+    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
 
     static func resolveModelDirectory() -> URL? {
         let fm = FileManager.default
         let candidates: [URL] = [
+            modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.6-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.5-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.5-global-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-v0.3-8bit"),
@@ -388,6 +392,18 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         }
     }
 
+    func setPreparedStyle(_ style: String) {
+        lock.withLock {
+            self.preparedStyle = style
+        }
+    }
+
+    func setPreparedContext(_ context: String) {
+        lock.withLock {
+            self.preparedContext = context
+        }
+    }
+
     /// Silently sends temporary PCM + user-corrected text to the MLX daemon to extract on-device
     /// audio_tower feature tensors for background Personal LoRA evolution. Raw PCM is never persisted.
     func captureCorrection(
@@ -493,8 +509,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     func finishRecognition(compactedPCM16k: [Float]) async throws -> String {
         guard compactedPCM16k.count >= 1600 else { return "" }
 
-        let (cfg, vocab, locale, appBundle) = lock.withLock {
-            (self.config, self.preparedVocab, self.preparedLocale, self.preparedAppBundle)
+        let (cfg, vocab, locale, appBundle, style, context) = lock.withLock {
+            (self.config, self.preparedVocab, self.preparedLocale, self.preparedAppBundle, self.preparedStyle, self.preparedContext)
         }
         try await ensureDaemonAndWarmup()
 
@@ -510,6 +526,12 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         req.setValue(modeName, forHTTPHeaderField: "X-Mode")
         if !appBundle.isEmpty, let encApp = appBundle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
             req.setValue(encApp, forHTTPHeaderField: "X-App-Bundle")
+        }
+        if !style.isEmpty {
+            req.setValue(style, forHTTPHeaderField: "X-Style")
+        }
+        if !context.isEmpty, let encCtx = String(context.prefix(80)).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            req.setValue(encCtx, forHTTPHeaderField: "X-Context")
         }
 
         if cfg.vocabBiasingEnabled, !vocab.isEmpty {

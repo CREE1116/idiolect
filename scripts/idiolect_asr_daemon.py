@@ -37,6 +37,7 @@ import soundfile as sf
 from huggingface_hub import snapshot_download
 from mlx.utils import tree_flatten, tree_map
 from mlx_audio.stt import load as load_stt
+from mlx_lm.tuner.lora import LoRALinear
 from mlx_lm.tuner.utils import linear_to_lora_layers
 
 PERSONAL_LORA_CONFIG = {
@@ -52,11 +53,30 @@ PERSONAL_LORA_CONFIG = {
 }
 
 
-def format_system_prompt(mode: str, vocab_list: list[str]) -> str:
+def collapse_repetition_loop(text: str) -> str:
+    """Trim runaway ASR repetition loops (a >=4-char phrase repeated >=3 times consecutively) without touching normal speech."""
+    if len(text) < 24:
+        return text
+    out = re.sub(r"(.{4,64}?)\1{2,}", r"\1", text)
+    return out.strip()
+
+
+def format_system_prompt(
+    mode: str,
+    vocab_list: list[str],
+    style: str = "",
+    context: str = "",
+) -> str:
     parts = ["mode=clean"]
+    s = (style or "").strip().lower()
+    if s == "casual":
+        parts.append("style=casual")
     cleaned = [v.strip() for v in vocab_list if v and v.strip()]
     if cleaned:
         parts.append("vocab=" + ", ".join(cleaned[:14]))
+    ctx = " ".join((context or "").split()).strip()
+    if ctx:
+        parts.append("ctx=" + ctx[:80])
     return " | ".join(parts)
 
 
@@ -396,6 +416,7 @@ class MLXRuntimeState:
         self.personal_dir = Path(personal_dir)
         self.samples_dir = self.personal_dir / "samples"
         self.adapter_path = self.personal_dir / "personal_lora.safetensors"
+        self.audio_adapter_path = self.personal_dir / "personal_audio_lora.safetensors"
         self.state_path = self.personal_dir / "personal_state.json"
         self.personal_dir.mkdir(parents=True, exist_ok=True)
         self.samples_dir.mkdir(parents=True, exist_ok=True)
@@ -476,10 +497,87 @@ class MLXRuntimeState:
                 num_layers=len(self.model.model.layers),
                 config=PERSONAL_LORA_CONFIG,
             )
+            # Also attach Personal LoRA (r=4) to the top 2 audio_tower Transformer blocks + proj1/proj2
+            # so voice timbre, pronunciation slurring, and Acoustic RAG embeddings adapt directly!
+            if hasattr(self.model, "audio_tower"):
+                at = self.model.audio_tower
+                if hasattr(at, "layers") and len(at.layers) >= 2:
+                    for layer in at.layers[-2:]:
+                        sa = getattr(layer, "self_attn", None)
+                        if sa is not None:
+                            for proj_name in ("q_proj", "k_proj", "v_proj", "o_proj"):
+                                base_mod = getattr(sa, proj_name, None)
+                                if base_mod is not None and not isinstance(base_mod, LoRALinear):
+                                    setattr(sa, proj_name, LoRALinear.from_base(base_mod, r=4, scale=1.0, dropout=0.05))
+                for p_name in ("proj1", "proj2"):
+                    base_p = getattr(at, p_name, None)
+                    if base_p is not None and not isinstance(base_p, LoRALinear):
+                        setattr(at, p_name, LoRALinear.from_base(base_p, r=4, scale=1.0, dropout=0.05))
             self.lora_attached = True
         if load_existing and self.adapter_path.exists():
             self.model.model.load_weights(str(self.adapter_path), strict=False)
+            if self.audio_adapter_path.exists() and hasattr(self.model, "audio_tower"):
+                self.model.audio_tower.load_weights(str(self.audio_adapter_path), strict=False)
             mx.eval(self.model.parameters())
+
+    def _extract_audio_h16_and_features_locked(self, padded_audio: np.ndarray) -> tuple[mx.array, mx.array, int]:
+        """Run frozen audio_tower layers[0..-2] to get intermediate h16 [T, D_enc] + final audio_features [T, 1024]."""
+        inp, mask, num_audio_tokens = self.model._preprocess_audio(padded_audio)
+        at = self.model.audio_tower
+
+        # Replicate audio_tower front-end + layers[:-2] cleanly so we can train layers[-2:] + proj1/proj2 in ~15s
+        if mask is not None:
+            feature_lens = mask.sum(axis=-1).astype(mx.int32)
+        else:
+            feature_lens = mx.array([inp.shape[-1]] * inp.shape[0], dtype=mx.int32)
+        feature_lens_np = np.array(feature_lens)
+        chunk_size = at.n_window * 2
+        chunk_num = np.ceil(feature_lens_np / chunk_size).astype(np.int32)
+        chunk_lengths = []
+        chunks = []
+        for i in range(len(feature_lens_np)):
+            feat = inp[i]
+            feat_len = int(feature_lens_np[i])
+            pos = 0
+            for j in range(int(chunk_num[i])):
+                rem = feat_len % chunk_size
+                clen = (chunk_size if rem == 0 else rem) if j == int(chunk_num[i]) - 1 else chunk_size
+                chunk_lengths.append(clen)
+                chunks.append(feat[:, pos : pos + clen])
+                pos += clen
+        max_clen = int(max(chunk_lengths))
+        padded_chunks = [
+            mx.pad(c, [(0, 0), (0, max_clen - int(clen))]) if int(clen) < max_clen else c
+            for c, clen in zip(chunks, chunk_lengths)
+        ]
+        padded_feat = mx.stack(padded_chunks, axis=0)
+        x = padded_feat[:, :, :, None]
+        x = nn.gelu(at.conv2d1(x))
+        x = nn.gelu(at.conv2d2(x))
+        x = nn.gelu(at.conv2d3(x))
+        b, f, t, c = x.shape
+        x = at.conv_out(x.transpose(0, 2, 3, 1).reshape(b, t, c * f))
+        x = x + at.positional_embedding(x.shape[1])[None, :, :]
+
+        # Compute exact valid lengths per chunk
+        def _out_len(n_in: int) -> int:
+            l = (n_in - 1) // 2 + 1
+            l = (l - 1) // 2 + 1
+            l = (l - 1) // 2 + 1
+            return l
+
+        valid_lens = [_out_len(int(cl)) for cl in chunk_lengths]
+        hidden = mx.concatenate([x[i, : valid_lens[i]] for i in range(x.shape[0])], axis=0)[None, :, :]
+        for layer in at.layers[:-2]:
+            hidden = layer(hidden, mask=None)
+        h16 = hidden[0]
+        # Finish top 2 blocks + proj1/proj2 for final audio_features
+        h_top = hidden
+        for layer in at.layers[-2:]:
+            h_top = layer(h_top, mask=None)
+        af = at.proj2(nn.gelu(at.proj1(at.ln_post(h_top[0]))))
+        mx.eval(h16, af)
+        return h16, af, int(num_audio_tokens)
 
     def _is_personal_lora_compatible(self) -> bool:
         if not self.adapter_path.exists():
@@ -577,6 +675,8 @@ class MLXRuntimeState:
         mode: str,
         vocab_list: list[str],
         app_bundle: str = "",
+        style: str = "",
+        context: str = "",
     ) -> dict:
         if not pcm_bytes or len(pcm_bytes) < 400:
             return {"text": "", "latency_ms": 0.0}
@@ -616,22 +716,29 @@ class MLXRuntimeState:
                 if len(merged_vocab) >= 14:
                     break
 
-            sys_prompt = format_system_prompt(mode, merged_vocab)
+            sys_prompt = format_system_prompt(mode, merged_vocab, style=style, context=context)
 
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                 tmp_path = tmp.name
             try:
                 sf.write(tmp_path, padded, 16000)
+                audio_sec = max(1.0, float(audio.size) / 16000.0)
+                dyn_max_tokens = max(96, min(768, int(audio_sec * 24) + 48))
                 t0 = time.perf_counter()
                 out = self.model.generate(
                     tmp_path,
                     language=lang_arg,
                     system_prompt=sys_prompt,
                     temperature=0.0,
+                    max_tokens=dyn_max_tokens,
+                    repetition_penalty=1.08,
+                    repetition_context_size=48,
                     verbose=False,
                 )
                 ms = (time.perf_counter() - t0) * 1000.0
-                text = (out.text if hasattr(out, "text") else str(out)).strip()
+                text = collapse_repetition_loop(
+                    (out.text if hasattr(out, "text") else str(out)).strip()
+                )
                 self.last_latency_ms = ms
                 self.last_used_at = time.monotonic()
                 try:
@@ -656,6 +763,8 @@ class MLXRuntimeState:
         vocab_list: list[str],
         app_bundle: str = "",
         sample_kind: str = "correction",
+        style: str = "",
+        context: str = "",
     ) -> dict:
         """Extract audio_tower feature tensors from temporary PCM and discard raw audio immediately (on-device 0600)."""
         corrected = corrected_text.strip()
@@ -668,7 +777,7 @@ class MLXRuntimeState:
 
         pad = np.zeros(int(16000 * 0.22), dtype=np.float32)
         padded = np.concatenate([pad, audio, pad])
-        sys_prompt = format_system_prompt(mode, vocab_list)
+        sys_prompt = format_system_prompt(mode, vocab_list, style=style, context=context)
         lang_arg = language if language in SUPPORTED_LANGUAGES else "Korean"
         is_positive = (sample_kind == "positive")
 
@@ -676,9 +785,14 @@ class MLXRuntimeState:
         rag_added = 0
         with self.lock:
             self.ensure_loaded_locked()
-            input_features, mask, num_audio_tokens = self.model._preprocess_audio(padded)
-            audio_features = self.model.get_audio_features(input_features, mask)
-            mx.eval(audio_features)
+            try:
+                h16_mx, audio_features, num_audio_tokens = self._extract_audio_h16_and_features_locked(padded)
+                h16_np = np.array(h16_mx.astype(mx.float16))
+            except Exception:
+                input_features, mask, num_audio_tokens = self.model._preprocess_audio(padded)
+                audio_features = self.model.get_audio_features(input_features, mask)
+                mx.eval(audio_features)
+                h16_np = None
             feat_np = np.array(audio_features.astype(mx.float16))
 
             rag_added = self.acoustic_rag.add_utterance(
@@ -709,14 +823,21 @@ class MLXRuntimeState:
             if save_to_lora:
                 stamp = f"{int(time.time() * 1000)}"
                 npy_path = self.samples_dir / f"{stamp}.npy"
+                h16_path = self.samples_dir / f"{stamp}_h16.npy"
                 json_path = self.samples_dir / f"{stamp}.json"
                 np.save(str(npy_path), feat_np)
                 _chmod_safe(npy_path, 0o600)
+                h16_name = ""
+                if h16_np is not None:
+                    np.save(str(h16_path), h16_np)
+                    _chmod_safe(h16_path, 0o600)
+                    h16_name = h16_path.name
                 json_path.write_text(
                     json.dumps(
                         {
                             "id": stamp,
                             "npy_file": npy_path.name,
+                            "h16_file": h16_name,
                             "num_audio_tokens": int(num_audio_tokens),
                             "corrected_text": corrected,
                             "language": lang_arg,
@@ -736,6 +857,7 @@ class MLXRuntimeState:
                 while len(all_jsons) > 200:
                     old = all_jsons.pop(0)
                     old.with_suffix(".npy").unlink(missing_ok=True)
+                    (self.samples_dir / f"{old.stem}_h16.npy").unlink(missing_ok=True)
                     old.unlink(missing_ok=True)
 
             total = len(all_jsons)
@@ -802,6 +924,12 @@ class MLXRuntimeState:
                     if not npy_p.exists():
                         continue
                     af = mx.array(np.load(str(npy_p)))
+                    h16_arr = None
+                    h16_name = meta.get("h16_file") or ""
+                    if h16_name:
+                        h16_p = self.samples_dir / h16_name
+                        if h16_p.exists():
+                            h16_arr = mx.array(np.load(str(h16_p)))
                     p_ids_mx = self.model._build_prompt(
                         int(meta["num_audio_tokens"]),
                         language=meta.get("language", "Korean"),
@@ -814,6 +942,7 @@ class MLXRuntimeState:
                     examples.append({
                         "full_ids": mx.array([full_ids], dtype=mx.int32),
                         "af": af,
+                        "h16": h16_arr,
                         "a_pos": a_pos,
                         "p_len": len(p_ids),
                     })
@@ -823,10 +952,18 @@ class MLXRuntimeState:
 
                 model = self.model
 
-                def loss_fn(decoder, ex: dict) -> mx.array:
+                def loss_fn(ex: dict) -> mx.array:
+                    decoder = model.model
                     full_ids = ex["full_ids"]
                     embeds = decoder.embed_tokens(full_ids)
-                    af = ex["af"].astype(embeds.dtype)
+                    if ex["h16"] is not None and hasattr(model, "audio_tower"):
+                        at = model.audio_tower
+                        h = ex["h16"].astype(embeds.dtype)[None, :, :]
+                        for layer in at.layers[-2:]:
+                            h = layer(h, mask=None)
+                        af = at.proj2(nn.gelu(at.proj1(at.ln_post(h[0])))).astype(embeds.dtype)
+                    else:
+                        af = ex["af"].astype(embeds.dtype)
                     a_pos = ex["a_pos"]
                     if a_pos:
                         start = a_pos[0]
@@ -838,17 +975,29 @@ class MLXRuntimeState:
                     p_len = ex["p_len"]
                     return nn.losses.cross_entropy(logits[0, p_len - 1 : -1, :], full_ids[0, p_len:], reduction="mean")
 
-                loss_and_grad = nn.value_and_grad(model.model, loss_fn)
+                loss_and_grad = nn.value_and_grad(model, loss_fn)
                 epochs = 3
                 grad_accum = min(4, len(examples))
                 total_steps = max(1, math.ceil((len(examples) * epochs) / grad_accum))
                 self.personal_train_step = 0
                 self.personal_train_total_steps = total_steps
                 self.personal_train_loss = 0.0
-                optimizer = optim.AdamW(
+                optimizer_dec = optim.AdamW(
                     learning_rate=optim.cosine_decay(3.0e-5, total_steps, end=5.0e-6),
                     weight_decay=0.01,
                 )
+                optimizer_aud = optim.AdamW(
+                    learning_rate=optim.cosine_decay(2.0e-5, total_steps, end=3.0e-6),
+                    weight_decay=0.01,
+                )
+
+                def _apply_step(raw_grads: dict, denom: int) -> None:
+                    scaled = tree_map(lambda g: g / denom, raw_grads)
+                    if "model" in scaled and scaled["model"]:
+                        optimizer_dec.update(model.model, scaled["model"])
+                    if "audio_tower" in scaled and scaled["audio_tower"] and hasattr(model, "audio_tower"):
+                        optimizer_aud.update(model.audio_tower, scaled["audio_tower"])
+                    mx.eval(model.trainable_parameters(), optimizer_dec.state, optimizer_aud.state)
 
                 rng = np.random.default_rng(42)
                 for _ in range(epochs):
@@ -858,28 +1007,31 @@ class MLXRuntimeState:
                     accum_loss = 0.0
                     for idx in order:
                         ex = examples[int(idx)]
-                        loss, grads = loss_and_grad(model.model, ex)
+                        loss, grads = loss_and_grad(ex)
                         mx.eval(loss, grads)
                         accum_loss += float(loss.item())
                         accum_grads = grads if accum_grads is None else tree_map(lambda a, b: a + b, accum_grads, grads)
                         accum_cnt += 1
                         if accum_cnt == grad_accum:
-                            optimizer.update(model.model, tree_map(lambda g: g / grad_accum, accum_grads))
-                            mx.eval(model.model.trainable_parameters(), optimizer.state)
+                            _apply_step(accum_grads, grad_accum)
                             self.personal_train_step += 1
                             self.personal_train_loss = accum_loss / grad_accum
                             accum_grads = None
                             accum_cnt = 0
                             accum_loss = 0.0
                     if accum_grads is not None:
-                        optimizer.update(model.model, tree_map(lambda g: g / accum_cnt, accum_grads))
-                        mx.eval(model.model.trainable_parameters(), optimizer.state)
+                        _apply_step(accum_grads, accum_cnt)
                         self.personal_train_step += 1
                         self.personal_train_loss = accum_loss / accum_cnt
 
-                weights = dict(tree_flatten(model.model.trainable_parameters()))
-                mx.save_safetensors(str(self.adapter_path), weights)
+                dec_weights = dict(tree_flatten(model.model.trainable_parameters()))
+                mx.save_safetensors(str(self.adapter_path), dec_weights)
                 _chmod_safe(self.adapter_path, 0o600)
+                if hasattr(model, "audio_tower"):
+                    aud_weights = dict(tree_flatten(model.audio_tower.trainable_parameters()))
+                    if aud_weights:
+                        mx.save_safetensors(str(self.audio_adapter_path), aud_weights)
+                        _chmod_safe(self.audio_adapter_path, 0o600)
                 self._write_personal_state({
                     "base_model": self.model_dir.name,
                     "trained_sample_count": len(self._list_sample_jsons()),
@@ -964,14 +1116,29 @@ def make_handler(state: MLXRuntimeState):
                     lang = unquote(self.headers.get("X-Language", "Korean"))
                     mode = unquote(self.headers.get("X-Mode", "clean"))
                     app_bundle = unquote(self.headers.get("X-App-Bundle", ""))
+                    style = unquote(self.headers.get("X-Style", ""))
+                    context = unquote(self.headers.get("X-Context", ""))
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
-                    self._send_json(200, state.transcribe_pcm16k(body, lang, mode, vocab_list, app_bundle=app_bundle))
+                    self._send_json(
+                        200,
+                        state.transcribe_pcm16k(
+                            body,
+                            lang,
+                            mode,
+                            vocab_list,
+                            app_bundle=app_bundle,
+                            style=style,
+                            context=context,
+                        ),
+                    )
                 elif self.path == "/capture_correction":
                     corrected = unquote(self.headers.get("X-Corrected-Text", ""))
                     lang = unquote(self.headers.get("X-Language", "Korean"))
                     mode = unquote(self.headers.get("X-Mode", "clean"))
                     app_bundle = unquote(self.headers.get("X-App-Bundle", ""))
+                    style = unquote(self.headers.get("X-Style", ""))
+                    context = unquote(self.headers.get("X-Context", ""))
                     sample_kind = unquote(self.headers.get("X-Sample-Kind", "correction"))
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
@@ -985,6 +1152,8 @@ def make_handler(state: MLXRuntimeState):
                             vocab_list,
                             app_bundle=app_bundle,
                             sample_kind=sample_kind,
+                            style=style,
+                            context=context,
                         ),
                     )
                 elif self.path == "/train_personal":
