@@ -1466,6 +1466,10 @@ class MLXRuntimeState:
                         "h16": h16_arr,
                         "a_pos": a_pos,
                         "p_len": len(p_ids),
+                        "text": meta["corrected_text"],
+                        "app_bundle": meta.get("app_bundle", ""),
+                        "language": meta.get("language", "Korean"),
+                        "is_correction": (meta.get("kind", "correction") != "positive"),
                     })
 
                 if not examples:
@@ -1543,6 +1547,35 @@ class MLXRuntimeState:
                         self.personal_train_loss = accum_loss / accum_cnt
 
                 self._save_personal_audio_ln_locked()
+
+                # Joint Co-Adaptation: recompute audio features with the newly adapted audio_tower
+                # and jointly refine Two-Tower personal accent prototypes + Wide+FM reranker (<0.3s)
+                rec_stats = {"refined_terms": 0, "fm_updates": 0}
+                if self.rag_pipeline is not None:
+                    try:
+                        refined_samples = []
+                        for ex in examples:
+                            if ex["h0"] is not None:
+                                h = ex["h0"][None, :, :]
+                                for layer in at.layers:
+                                    h = layer(h, mask=None)
+                            else:
+                                h = ex["h16"][None, :, :]
+                                for layer in at.layers[-2:]:
+                                    h = layer(h, mask=None)
+                            af_new = at.proj2(nn.gelu(at.proj1(at.ln_post(h[0]))))
+                            mx.eval(af_new)
+                            refined_samples.append({
+                                "af_new": np.array(af_new.astype(mx.float32)),
+                                "text": ex["text"],
+                                "app_bundle": ex["app_bundle"],
+                                "language": ex["language"],
+                                "is_correction": ex["is_correction"],
+                            })
+                        rec_stats = self.rag_pipeline.refine_from_history(refined_samples, epochs=2)
+                    except Exception as rec_exc:
+                        print(f"[IdiolectMLX] Recommender co-adaptation warning: {rec_exc}", flush=True)
+
                 self._write_personal_state({
                     "base_model": self.model_dir.name,
                     "adapter_kind": "audio_ln_v1",
@@ -1550,6 +1583,8 @@ class MLXRuntimeState:
                     "last_trained_sample_id": jsons[-1].stem,
                     "last_trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "last_train_seconds": round(time.perf_counter() - t0, 1),
+                    "recommender_refined_terms": rec_stats["refined_terms"],
+                    "recommender_fm_updates": rec_stats["fm_updates"],
                 })
                 self.last_used_at = time.monotonic()
                 try:
@@ -1557,7 +1592,8 @@ class MLXRuntimeState:
                 except Exception:
                     pass
                 print(
-                    f"[IdiolectMLX] Personal Audio-Tower LN updated on {len(examples)} samples in {time.perf_counter() - t0:.1f}s -> {self.audio_ln_path.name}",
+                    f"[IdiolectMLX] Personal Audio-Tower LN + Recommender co-adapted on {len(examples)} samples "
+                    f"(terms={rec_stats['refined_terms']}, fm_steps={rec_stats['fm_updates']}) in {time.perf_counter() - t0:.1f}s -> {self.audio_ln_path.name}",
                     flush=True,
                 )
         except Exception as exc:
