@@ -29,4 +29,4 @@ __all__ = [
     "weighted_phoneme_similarity",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"

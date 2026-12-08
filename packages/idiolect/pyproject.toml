@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "idiolect-core"
-version = "0.2.0"
+version = "0.2.1"
 description = "OS-independent, pure-NumPy Personalized Audio RAG & Voice Reranking engine for local and streaming ASR (<1ms)"
 readme = "README.md"
 requires-python = ">=3.10"

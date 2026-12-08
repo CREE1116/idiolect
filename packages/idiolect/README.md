@@ -19,17 +19,22 @@ Turns any speech-to-text model into a self-adapting voice recognizer in `<1ms` p
 pip install idiolect-core
 ```
 
-*(From source monorepo: `pip install -e packages/idiolect`)*
+> **Note**: The PyPI distribution is named `idiolect-core` (as `idiolect` was already taken on PyPI), and the Python import package is `idiolect` (`from idiolect import AudioRAGPipeline`).  
+> *(From source monorepo: `pip install -e packages/idiolect`)*
 
 ## Quick Start
+
+`AudioRAGPipeline` works out of the box with **zero external weights** (`two_tower_path=None`) on any ASR encoder's frame features `[T, D]` (Whisper, Qwen3-ASR, Parakeet, etc.).  
+If you use Qwen3-ASR and also want zero-shot Audio-Text Two-Tower matching, you can optionally pass `two_tower_path` pointing to [`qwen_two_tower_v0.1.npz`](https://github.com/CREE1116/idiolect) (`0.71 MB`, not bundled in the wheel to keep the package model-agnostic).
 
 ```python
 import numpy as np
 from idiolect import AudioRAGPipeline
 
+# Works immediately with zero external weights (model-agnostic: Whisper, Qwen3-ASR, Parakeet, ...)
 rag = AudioRAGPipeline(
     storage_dir="~/.idiolect_rag",
-    two_tower_path="qwen_two_tower_v0.1.npz",  # optional 0.71MB Audio-Text Two-Tower
+    # two_tower_path="qwen_two_tower_v0.1.npz",  # optional 0.71MB Qwen3-ASR Two-Tower weights
 )
 
 # 1. Retrieve & rank personalized vocab hints directly from ASR audio_tower features [T, 1024]
