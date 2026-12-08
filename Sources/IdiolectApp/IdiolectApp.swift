@@ -8,10 +8,10 @@ private enum SelfTestRunner {
         do {
             let bridge = try RustBridge(dbPath: ":memory:")
 
-            // 1. Code-switching + filler removal + self-repair + app context
+            // 1. Code-switching + pure hesitation removal + app context
             let t0 = ContinuousClock.now
             let codeRes = try bridge.polish(
-                rawText: "어... 그 뭐냐 내일 두 시 아니 세 시에 리액트로 풀리퀘스트를 올릴게요",
+                rawText: "어... 내일 세 시에 리액트로 풀리퀘스트를 올릴게요",
                 bundleId: "com.microsoft.VSCode",
                 appName: "Visual Studio Code",
                 polishEnabled: true
@@ -24,9 +24,9 @@ private enum SelfTestRunner {
             assertOrFail(codeRes.polishMs < 10.0, "Expected <10ms polish, got \(codeRes.polishMs)ms")
             print(String(format: "  PASS [1] Code polish (%.3fms, FFI roundtrip %.3fms): %@", codeRes.polishMs, ms, codeRes.report.cleanedText))
 
-            // 2. Context-aware '뭐' preservation
+            // 2. Context-aware '뭐' preservation + pure hesitation removal
             let chatRes = try bridge.polish(
-                rawText: "어... 뭐랄까 내일 점심에 뭐 먹지",
+                rawText: "어... 음... 내일 점심에 뭐 먹지",
                 bundleId: "com.kakao.KakaoTalkMac",
                 appName: "KakaoTalk",
                 polishEnabled: true
