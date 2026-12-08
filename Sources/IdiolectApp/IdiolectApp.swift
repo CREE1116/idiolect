@@ -247,13 +247,9 @@ struct IdiolectApp: App {
             }
         } label: {
             if let coordinator, coordinator.isPersonalTrainingActive {
-                let step = coordinator.mlxRuntimeStatus.personalTrainStep
                 let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
-                HStack(spacing: 4) {
-                    Image(nsImage: IdiolectTheme.menuBarDogIcon(active: true))
-                    Text(total > 0 ? "\(step)/\(total)" : coordinator.t("학습", "Adapting", ja: "学習", zh: "训练"))
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                }
+                let progress = total > 0 ? coordinator.personalTrainingProgress : 0.15
+                Image(nsImage: IdiolectTheme.menuBarDogIcon(active: false, progress: progress))
             } else {
                 Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
             }

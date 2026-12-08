@@ -1272,9 +1272,6 @@ final class DictationCoordinator {
             recentlyCompletedPersonalTraining = false
             personalTrainingCompletionTask?.cancel()
             ensurePersonalTrainingPolling()
-            if case .idle = phase {
-                hudController?.show()
-            }
         } else if wasTraining {
             personalTrainingPollTask?.cancel()
             personalTrainingPollTask = nil
@@ -1312,18 +1309,10 @@ final class DictationCoordinator {
 
     private func markPersonalTrainingCompleted() {
         recentlyCompletedPersonalTraining = true
-        if case .idle = phase {
-            hudController?.show()
-        }
         personalTrainingCompletionTask?.cancel()
         personalTrainingCompletionTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(2200))
+            try? await Task.sleep(for: .milliseconds(6000))
             guard let self, !Task.isCancelled else { return }
-            if case .idle = self.phase, !self.isPersonalTrainingActive {
-                self.hudController?.hide()
-            }
-            try? await Task.sleep(for: .milliseconds(3800))
-            guard !Task.isCancelled else { return }
             self.recentlyCompletedPersonalTraining = false
         }
     }
@@ -1351,9 +1340,6 @@ final class DictationCoordinator {
         recentlyCompletedPersonalTraining = false
         personalTrainingCompletionTask?.cancel()
         mlxLastError = nil
-        if case .idle = phase {
-            hudController?.show()
-        }
         defer { isStartingPersonalTraining = false }
         do {
             try await idiolectMLXSpeech.triggerPersonalTraining()
@@ -1361,9 +1347,6 @@ final class DictationCoordinator {
             ensurePersonalTrainingPolling()
         } catch {
             mlxLastError = error.localizedDescription
-            if case .idle = phase {
-                hudController?.hide()
-            }
         }
     }
 

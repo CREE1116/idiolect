@@ -112,13 +112,20 @@ enum IdiolectTheme {
 
     /// Crisp 21x21pt solid-silhouette template icon with cutout eyes/nose/ear seams
     /// so dark macOS menu bars render a cute white puppy with dark eyes (never inverted ghost eyes).
+    /// When `progress` (0.0...1.0) is provided, scales the puppy slightly up and draws a sleek
+    /// 2.5pt progress bar underneath inside the same 21x21pt frame (no text widening).
     @MainActor
-    static func menuBarDogIcon(active: Bool = false) -> NSImage {
+    static func menuBarDogIcon(active: Bool = false, progress: Double? = nil) -> NSImage {
         let ptSize = NSSize(width: 21, height: 21)
         let img = NSImage(size: ptSize, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let scale = rect.width / 1024.0
+            let hasProgress = progress != nil
+            let dogSize: CGFloat = hasProgress ? 16.5 : rect.width
+            let dogOffsetX: CGFloat = (rect.width - dogSize) / 2.0
+            let dogOffsetY: CGFloat = hasProgress ? 0.5 : 0.0
+            let scale = dogSize / 1024.0
             ctx.saveGState()
+            ctx.translateBy(x: dogOffsetX, y: dogOffsetY)
             ctx.scaleBy(x: scale, y: scale)
             ctx.setAllowsAntialiasing(true)
             ctx.setShouldAntialias(true)
@@ -189,11 +196,37 @@ enum IdiolectTheme {
 
             ctx.restoreGState()
 
-            if active {
+            if active && !hasProgress {
                 ctx.fillEllipse(in: CGRect(x: 815, y: 75, width: 155, height: 155))
             }
 
             ctx.restoreGState()
+
+            // Sleek horizontal progress bar underneath the dog icon during voice adaptation
+            if let rawProgress = progress {
+                let clamped = min(1.0, max(0.15, rawProgress))
+                let barWidth: CGFloat = 18.0
+                let barHeight: CGFloat = 2.5
+                let barX: CGFloat = (rect.width - barWidth) / 2.0
+                let barY: CGFloat = rect.height - barHeight - 0.5
+                let radius = barHeight / 2.0
+
+                let trackRect = CGRect(x: barX, y: barY, width: barWidth, height: barHeight)
+                let trackPath = CGPath(roundedRect: trackRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+                ctx.saveGState()
+                ctx.setFillColor(NSColor.black.withAlphaComponent(0.26).cgColor)
+                ctx.addPath(trackPath)
+                ctx.fillPath()
+
+                let fillWidth = max(barHeight, barWidth * CGFloat(clamped))
+                let fillRect = CGRect(x: barX, y: barY, width: fillWidth, height: barHeight)
+                let fillPath = CGPath(roundedRect: fillRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+                ctx.setFillColor(NSColor.black.cgColor)
+                ctx.addPath(fillPath)
+                ctx.fillPath()
+                ctx.restoreGState()
+            }
+
             return true
         }
         img.isTemplate = true
