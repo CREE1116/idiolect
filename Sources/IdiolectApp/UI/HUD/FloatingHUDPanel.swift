@@ -118,7 +118,24 @@ struct NotchHUDView: View {
     let hudState: NotchHUDState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var isShowingTrainingNotch: Bool {
+        if case .idle = coordinator.phase {
+            return coordinator.isPersonalTrainingActive
+        }
+        return false
+    }
+
+    private var isShowingTrainingDoneNotch: Bool {
+        if case .idle = coordinator.phase {
+            return !coordinator.isPersonalTrainingActive && coordinator.recentlyCompletedPersonalTraining
+        }
+        return false
+    }
+
     private var hasTrayContent: Bool {
+        if isShowingTrainingNotch || isShowingTrainingDoneNotch {
+            return true
+        }
         switch coordinator.phase {
         case .recording:
             return !(coordinator.committedTranscript.isEmpty && coordinator.volatileTranscript.isEmpty)
@@ -259,7 +276,27 @@ struct NotchHUDView: View {
                 .foregroundStyle(IdiolectTheme.hudCoral)
 
         default:
-            IdiolectStatusDot(tone: .muted)
+            if isShowingTrainingNotch {
+                HStack(spacing: 5) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(IdiolectTheme.hudEmerald)
+                    Text(coordinator.t("학습 중", "Adapting", ja: "学習中", zh: "训练中"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.hudEmerald)
+                }
+            } else if isShowingTrainingDoneNotch {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.hudEmerald)
+                    Text(coordinator.t("적응 완료", "Adapted", ja: "適応完了", zh: "适应完成"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.hudTextPrimary)
+                }
+            } else {
+                IdiolectStatusDot(tone: .muted)
+            }
         }
     }
 
@@ -320,7 +357,19 @@ struct NotchHUDView: View {
             }
 
         default:
-            EmptyView()
+            if isShowingTrainingNotch {
+                let step = coordinator.mlxRuntimeStatus.personalTrainStep
+                let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
+                Text(total > 0 ? "\(step)/\(total)" : coordinator.t("준비", "Prep", ja: "準備", zh: "准备"))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(IdiolectTheme.hudTextSecondary)
+            } else if isShowingTrainingDoneNotch {
+                Text(coordinator.t("반영됨", "Active", ja: "反映済", zh: "已生效"))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(IdiolectTheme.hudEmerald)
+            } else {
+                EmptyView()
+            }
         }
     }
 
@@ -366,7 +415,38 @@ struct NotchHUDView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
 
         default:
-            EmptyView()
+            if isShowingTrainingNotch {
+                let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
+                let pct = total > 0 ? Int(round(coordinator.personalTrainingProgress * 100)) : 0
+                HStack(spacing: 10) {
+                    Text(total > 0
+                        ? coordinator.t("목소리 적응 중 · \(pct)%", "Adapting voice · \(pct)%", ja: "声の適応中 · \(pct)%", zh: "声音适应中 · \(pct)%")
+                        : coordinator.t("목소리 적응 준비 중...", "Preparing voice adaptation...", ja: "声の適応を準備中...", zh: "准备声音适应..."))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(IdiolectTheme.hudTextPrimary)
+                        .lineLimit(1)
+
+                    if total > 0 {
+                        ProgressView(value: coordinator.personalTrainingProgress, total: 1.0)
+                            .tint(IdiolectTheme.hudEmerald)
+                            .frame(maxWidth: 110)
+                    } else {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .tint(IdiolectTheme.hudEmerald)
+                            .frame(maxWidth: 90)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+            } else if isShowingTrainingDoneNotch {
+                Text(coordinator.t("내 목소리 적응이 완료되어 바로 반영됐어요", "Voice adaptation complete and active", ja: "声の適応が完了し反映されました", zh: "声音适应已完成并立即生效"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(IdiolectTheme.hudTextPrimary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            } else {
+                EmptyView()
+            }
         }
     }
 }

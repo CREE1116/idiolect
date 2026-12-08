@@ -79,7 +79,7 @@ struct VoiceAdaptationView: View {
 
                 Spacer(minLength: 10)
 
-                if status.isTrainingPersonal {
+                if coordinator.isPersonalTrainingActive {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.mini)
@@ -168,10 +168,10 @@ struct VoiceAdaptationView: View {
             }
 
             // Live Training Progress Panel
-            if status.isTrainingPersonal {
+            if coordinator.isPersonalTrainingActive {
                 let step = status.personalTrainStep
-                let total = max(1, status.personalTrainTotalSteps)
-                let pct = Int(round(coordinator.personalTrainingProgress * 100))
+                let total = status.personalTrainTotalSteps
+                let pct = total > 0 ? Int(round(coordinator.personalTrainingProgress * 100)) : 0
                 let loss = status.personalTrainLoss
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -189,18 +189,30 @@ struct VoiceAdaptationView: View {
                             .foregroundStyle(IdiolectTheme.statusEmerald)
                         }
                         Spacer()
-                        Text("\(step)/\(total) step · \(pct)%")
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(IdiolectTheme.textPrimary)
-                        if loss > 0 {
-                            Text(String(format: "· loss %.3f", loss))
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(IdiolectTheme.textMuted)
+                        if total > 0 {
+                            Text("\(step)/\(total) step · \(pct)%")
+                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            if loss > 0 {
+                                Text(String(format: "· loss %.3f", loss))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(IdiolectTheme.textMuted)
+                            }
+                        } else {
+                            Text(coordinator.t("학습 준비 중...", "Preparing...", ja: "準備中...", zh: "准备中..."))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(IdiolectTheme.textSecondary)
                         }
                     }
 
-                    ProgressView(value: coordinator.personalTrainingProgress, total: 1.0)
-                        .tint(IdiolectTheme.statusEmerald)
+                    if total > 0 {
+                        ProgressView(value: coordinator.personalTrainingProgress, total: 1.0)
+                            .tint(IdiolectTheme.statusEmerald)
+                    } else {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                            .tint(IdiolectTheme.statusEmerald)
+                    }
 
                     Text(coordinator.t(
                         "백그라운드에서 조용히 진행되며 완료되면 모델에 즉시 반영됩니다. 학습 중에도 받아쓰기를 계속할 수 있어요.",
@@ -304,7 +316,7 @@ struct VoiceAdaptationView: View {
 
     @ViewBuilder
     private var loraStatusBadge: some View {
-        if status.isTrainingPersonal {
+        if coordinator.isPersonalTrainingActive {
             IdiolectBadge(text: coordinator.t("학습 중", "Training", ja: "学習中", zh: "训练中"), tone: .active)
         } else if status.personalLoraActive {
             IdiolectBadge(text: coordinator.t("적응됨 (r=4)", "Active (r=4)", ja: "適応済み (r=4)", zh: "已适应 (r=4)"), tone: .active)
@@ -355,11 +367,21 @@ struct VoiceAdaptationView: View {
 
             Spacer(minLength: 8)
 
-            IdiolectSecondaryButton(
-                title: coordinator.t("발음 맵 탐색", "Explore Map", ja: "マップを見る", zh: "查看图谱"),
-                systemImage: "sparkles"
-            ) {
-                showRAGMapSheet = true
+            HStack(spacing: 8) {
+                if status.acousticRagCount > 0 {
+                    IdiolectGhostButton(
+                        title: coordinator.t("비우기", "Clear", ja: "消去", zh: "清空")
+                    ) {
+                        Task { await coordinator.clearAcousticRAG() }
+                    }
+                }
+
+                IdiolectSecondaryButton(
+                    title: coordinator.t("발음 맵 탐색", "Explore Map", ja: "マップを見る", zh: "查看图谱"),
+                    systemImage: "sparkles"
+                ) {
+                    showRAGMapSheet = true
+                }
             }
         }
         .obsidianCard(padding: 18)

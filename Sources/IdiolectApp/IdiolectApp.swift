@@ -246,12 +246,12 @@ struct IdiolectApp: App {
                     .padding()
             }
         } label: {
-            if let coordinator, coordinator.mlxRuntimeStatus.isTrainingPersonal {
+            if let coordinator, coordinator.isPersonalTrainingActive {
                 let step = coordinator.mlxRuntimeStatus.personalTrainStep
                 let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
                 HStack(spacing: 4) {
-                    Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
-                    Text(total > 0 ? "\(step)/\(total)" : coordinator.t("학습", "LoRA", ja: "学習", zh: "训练"))
+                    Image(nsImage: IdiolectTheme.menuBarDogIcon(active: true))
+                    Text(total > 0 ? "\(step)/\(total)" : coordinator.t("학습", "Adapting", ja: "学習", zh: "训练"))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 }
             } else {
@@ -263,6 +263,7 @@ struct IdiolectApp: App {
 
     private var isMenuBarActive: Bool {
         guard let coordinator else { return false }
+        if coordinator.isPersonalTrainingActive { return true }
         switch coordinator.phase {
         case .recording, .refining, .injecting: return true
         default: return false

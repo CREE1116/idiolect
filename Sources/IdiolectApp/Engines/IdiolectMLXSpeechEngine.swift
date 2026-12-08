@@ -14,7 +14,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
         vocabBiasingEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
-        hfRepoId: "mlx-community/cohere-transcribe-2.0-nano-8bit"
+        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
     )
 }
 
@@ -70,13 +70,13 @@ struct AcousticRAGMapResponse: Codable, Sendable, Equatable {
 /// Keeps the fused 8-bit MLX model warm in Unified Memory for ~200-350ms 1-pass
 /// transcription + filler removal + punctuation + Ko-En vocab biasing.
 final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
-    let displayName = "Cohere Transcribe 2.0 Nano (MLX)"
+    let displayName = "Idiolect-ASR 0.6B Global v0.6 (MLX)"
     let engineId = "idiolect-mlx"
     let capabilities = SpeechEngineCapabilities(
         supportsStreaming: false,
         supportsWordTimestamps: true,
         supportsContextualBias: true,
-        memoryFootprintLabel: "~568 MB (8-bit MLX)"
+        memoryFootprintLabel: "~960 MB (8-bit MLX)"
     )
 
     private let lock = NSLock()
@@ -143,12 +143,11 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
-    static let huggingFaceRepoID = "mlx-community/cohere-transcribe-2.0-nano-8bit"
+    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
 
     static func resolveModelDirectory() -> URL? {
         let fm = FileManager.default
         let candidates: [URL] = [
-            modelsBaseDirectory.appendingPathComponent("cohere-transcribe-2.0-nano-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.6-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.5-8bit"),
@@ -220,7 +219,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             personalSampleCount = sampleStems.count
         }
         personalLoraActive = FileManager.default.fileExists(
-            atPath: personalDir.appendingPathComponent("personal_lora.safetensors").path
+            atPath: personalDir.appendingPathComponent("personal_audio_ln.safetensors").path
         )
         if let stateData = try? Data(contentsOf: personalDir.appendingPathComponent("personal_state.json")),
            let stObj = try? JSONSerialization.jsonObject(with: stateData) as? [String: Any] {
@@ -290,6 +289,32 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
         }
         return nil
+    }
+
+    func clearAcousticRAG() async {
+        let cfg = lock.withLock { config }
+        var clearedViaDaemon = false
+        if let url = URL(string: "http://127.0.0.1:\(cfg.port)/rag_clear") {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 3.0
+            if let (_, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse, http.statusCode == 200 {
+                clearedViaDaemon = true
+            }
+        }
+        if !clearedViaDaemon {
+            let personalDir = Self.personalLoraDirectory
+            let fm = FileManager.default
+            let targets = [
+                personalDir.appendingPathComponent("acoustic_rag/meta.json"),
+                personalDir.appendingPathComponent("acoustic_rag/vectors.npy"),
+                personalDir.appendingPathComponent("qwen_tt_personal.npz"),
+            ]
+            for fileURL in targets {
+                try? fm.removeItem(at: fileURL)
+            }
+        }
     }
 
     // MARK: - Daemon Lifecycle
@@ -466,6 +491,14 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
             let msg = String(data: data, encoding: .utf8) ?? "HTTP error"
             throw NSError(domain: "Idiolect.MLX", code: -5, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let started = obj["started"] as? Bool, !started {
+            let alreadyTraining = (obj["already_training"] as? Bool) ?? false
+            if !alreadyTraining {
+                let msg = (obj["message"] as? String) ?? "학습을 시작할 수 없습니다."
+                throw NSError(domain: "Idiolect.MLX", code: -6, userInfo: [NSLocalizedDescriptionKey: msg])
+            }
         }
     }
 

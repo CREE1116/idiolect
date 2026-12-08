@@ -79,20 +79,7 @@ final class PostEditWatcher {
                   !baselineValue.isEmpty,
                   let initialRange = resolvedRange else {
                 let rawLen = resolvedBaseline?.count ?? -1
-                postEditLogger.info("PostEditWatcher AX baseline unavailable (bundle=\(anchor.bundleId ?? "nil", privacy: .public), rawLen=\(rawLen)); falling back to timed implicit positive")
-                if injectedTrimmed.count >= 4, let onAcceptedUnedited {
-                    var accepted = false
-                    let fireOnce: () -> Void = { [weak self] in
-                        guard !accepted else { return }
-                        accepted = true
-                        self?.pendingCommitClosure = nil
-                        onAcceptedUnedited(injectedTrimmed, anchor)
-                    }
-                    self.pendingCommitClosure = fireOnce
-                    try? await Task.sleep(for: .seconds(8))
-                    guard !Task.isCancelled else { return }
-                    fireOnce()
-                }
+                postEditLogger.info("PostEditWatcher AX baseline unavailable (bundle=\(anchor.bundleId ?? "nil", privacy: .public), rawLen=\(rawLen)); skipping unverified implicit positive")
                 return
             }
 
@@ -234,6 +221,49 @@ final class PostEditWatcher {
             let trimmedRange = nsBase.range(of: trimmed, options: .backwards)
             if trimmedRange.location != NSNotFound {
                 return trimmedRange
+            }
+        }
+        // Fallback for Electron/Chromium rich editors that convert spaces to NBSP (\u{00A0}) or insert ZWSP (\u{200B}).
+        if let normRange = Self.findNormalizedRange(in: baselineValue, needle: trimmed) {
+            return normRange
+        }
+        return nil
+    }
+
+    private static func findNormalizedRange(in haystack: String, needle: String) -> NSRange? {
+        let normNeedle = needle
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "\u{200B}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normNeedle.isEmpty else { return nil }
+
+        // Build UTF-16 index map from normalized haystack back to original NSString offsets
+        var normChars: [Character] = []
+        var utf16Starts: [Int] = []
+        var utf16Ends: [Int] = []
+        var offset = 0
+        for ch in haystack {
+            let len = ch.utf16.count
+            if ch == "\u{200B}" || ch == "\u{FEFF}" {
+                offset += len
+                continue
+            }
+            let mapped: Character = (ch == "\u{00A0}" || ch == "\n" || ch == "\r" || ch == "\t") ? " " : ch
+            normChars.append(mapped)
+            utf16Starts.append(offset)
+            utf16Ends.append(offset + len)
+            offset += len
+        }
+        let normHay = String(normChars)
+        let needleChars = Array(normNeedle)
+        guard needleChars.count <= normChars.count else { return nil }
+        if let found = normHay.range(of: normNeedle, options: .backwards) {
+            let startIdx = normHay.distance(from: normHay.startIndex, to: found.lowerBound)
+            let endIdx = normHay.distance(from: normHay.startIndex, to: found.upperBound) - 1
+            if startIdx >= 0, endIdx >= startIdx, endIdx < utf16Ends.count {
+                let loc = utf16Starts[startIdx]
+                let endLoc = utf16Ends[endIdx]
+                return NSRange(location: loc, length: max(0, endLoc - loc))
             }
         }
         return nil

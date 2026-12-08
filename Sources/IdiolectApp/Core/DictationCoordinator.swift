@@ -167,9 +167,14 @@ final class DictationCoordinator {
         acousticRagCount: 0
     )
     var isWarmingUpMLX: Bool = false
+    var isStartingPersonalTraining: Bool = false
     var mlxLastError: String? = nil
     var recentlyCompletedPersonalTraining: Bool = false
     var requestedStudioTab: StudioTab? = nil
+
+    var isPersonalTrainingActive: Bool {
+        isStartingPersonalTraining || mlxRuntimeStatus.isTrainingPersonal
+    }
 
     private var personalTrainingPollTask: Task<Void, Never>?
     private var personalTrainingCompletionTask: Task<Void, Never>?
@@ -948,11 +953,14 @@ final class DictationCoordinator {
                         priorityTerms: []
                     )
 
+                // Step 1: Deterministic Rust Core Polish (<1ms) — apply only on the default (Apple) engine;
+                // Idiolect-ASR (Qwen MLX) handles spoken cleanup, punctuation, and tone end-to-end.
+                let useRustPolish = polishEnabled && !(speechEngine is IdiolectMLXSpeechEngine)
                 let polishResp = try self.bridge.polish(
                     rawText: trimmedRecognized,
                     bundleId: anchor.bundleId,
                     appName: anchor.appName,
-                    polishEnabled: polishEnabled,
+                    polishEnabled: useRustPolish,
                     recordUtterance: self.snapshot.historyOptIn,
                     engineUsed: speechEngine.engineId
                 )
@@ -1245,6 +1253,11 @@ final class DictationCoordinator {
         return await idiolectMLXSpeech.fetchAcousticRAGMap()
     }
 
+    func clearAcousticRAG() async {
+        await idiolectMLXSpeech.clearAcousticRAG()
+        await refreshMLXStatus()
+    }
+
     func clearHistory() {
         try? bridge.clearUtterances()
         refreshSnapshot()
@@ -1259,6 +1272,9 @@ final class DictationCoordinator {
             recentlyCompletedPersonalTraining = false
             personalTrainingCompletionTask?.cancel()
             ensurePersonalTrainingPolling()
+            if case .idle = phase {
+                hudController?.show()
+            }
         } else if wasTraining {
             personalTrainingPollTask?.cancel()
             personalTrainingPollTask = nil
@@ -1296,10 +1312,18 @@ final class DictationCoordinator {
 
     private func markPersonalTrainingCompleted() {
         recentlyCompletedPersonalTraining = true
+        if case .idle = phase {
+            hudController?.show()
+        }
         personalTrainingCompletionTask?.cancel()
         personalTrainingCompletionTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .milliseconds(2200))
             guard let self, !Task.isCancelled else { return }
+            if case .idle = self.phase, !self.isPersonalTrainingActive {
+                self.hudController?.hide()
+            }
+            try? await Task.sleep(for: .milliseconds(3800))
+            guard !Task.isCancelled else { return }
             self.recentlyCompletedPersonalTraining = false
         }
     }
@@ -1322,13 +1346,24 @@ final class DictationCoordinator {
     }
 
     func triggerPersonalLoRATraining() async {
+        guard !isPersonalTrainingActive else { return }
+        isStartingPersonalTraining = true
+        recentlyCompletedPersonalTraining = false
+        personalTrainingCompletionTask?.cancel()
         mlxLastError = nil
+        if case .idle = phase {
+            hudController?.show()
+        }
+        defer { isStartingPersonalTraining = false }
         do {
             try await idiolectMLXSpeech.triggerPersonalTraining()
             await refreshMLXStatus()
             ensurePersonalTrainingPolling()
         } catch {
             mlxLastError = error.localizedDescription
+            if case .idle = phase {
+                hudController?.hide()
+            }
         }
     }
 

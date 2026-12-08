@@ -88,7 +88,7 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     var recommendedHFRepo: String {
-        "mlx-community/cohere-transcribe-2.0-nano-8bit"
+        "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
     }
 
     var calibrationPrompts: [String] {

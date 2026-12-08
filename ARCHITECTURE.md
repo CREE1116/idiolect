@@ -1,110 +1,108 @@
 # Idiolect (개인어) — 아키텍처 명세서
 
-**Idiolect**는 macOS용 초경량 Push-to-Talk(PTT) 로컬 우선 개인화 음성 입력기입니다.
-대기 상태 리소스 점유와 외부 모델 의존성을 극단적으로 낮추면서도, **한영·다국어 혼용 어휘**, **말 쉼·호흡 끊김**, **군말·자가 정정**, **오염 방지 사후 학습**, **교체 가능한 STT/정제 엔진**을 하나의 파이프라인으로 통합합니다.
+**Idiolect**는 macOS Apple Silicon용 100% 로컬 우선 Push-to-Talk(PTT) 개인화 음성 입력기입니다.  
+네이티브 Swift 6 셸, 외부 크레이트 0개의 Rust 코어(`crates/idiolect-core`), OS 독립 순수 NumPy 개인화 코어(`packages/idiolect`), 그리고 로컬 MLX 추론 데몬(`scripts/idiolect_asr_daemon.py`)의 4계층으로 구성됩니다.
 
 ---
 
-## 1. 시스템 레이어 아키텍처
+## 1. 전체 시스템 레이어 아키텍처
 
 ```text
-+-------------------------------------------------------------------------+
-|  Swift 6 macOS Native Shell (Sources/IdiolectApp)                       |
-|  - HotkeyManager (CGEventTap PTT + 140ms 단축키 가드 + Esc 취소)        |
-|  - AudioCaptureService (AVAudioEngine 16kHz PCM + 250ms 프리롤 링버퍼)  |
-|  - OriginTargetAnchor (발화 시작 PID / BundleID / AXUIElement / CFRange)|
-|  - TextInjector (1순위 AX 직접 주입 -> 2순위 다중 UTI 백업/복원 붙여넣기)|
-|  - PostEditWatcher (입력 직후 +2.5s/+6s/+12s 비차단 수정 감지)          |
-|  - FloatingHUDPanel (다크 글래스 캡슐 NSPanel, .nonactivatingPanel)      |
-|  - IdiolectStudioView (테스트베드, 개인 사전, 학습 인박스, 프로필, 엔진)|
-+------------------------------------+------------------------------------+
-                                     | C ABI (CIdiolectCore / idiolect_core.h)
-                                     v
-+-------------------------------------------------------------------------+
-|  Rust Core Engine (crates/idiolect-core, zero external crates)          |
-|  - phonetic.rs   : 한글 자모 분해, 음운 근접 가중 편집거리, 영한 음차 스켈레톤|
-|  - codeswitch.rs : 조사(은/는/이/가/을/를/으로/로 등) 분리·재결합 한영 변환 |
-|  - polish.rs     : 추임새/군말 제거, 문맥형 "뭐" 판별, 자가 정정 파서,   |
-|                    침묵 환각 차단, LLM 과도 재작성 차단 가드레일        |
-|  - cadence.rs    : 16kHz PCM RMS 분석, 긴 무음 압축, 말 속도/호흡 EWMA   |
-|  - learning.rs   : 사후 수정 diff 분석 & 오염 방지 분류기               |
-|  - profiles.rs   : 번들 ID 기반 앱 카테고리(Code/Terminal/Messenger/...) |
-|  - storage.rs    : macOS 내장 libsqlite3 (0600, 발화 기록 Opt-in 기본Off)|
-+-------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+
+|  1. Swift 6 macOS Native Shell (Sources/IdiolectApp)                        |
+|  - HotkeyManager       : CGEventTap PTT + 140ms 단축키 가드 + Esc 취소       |
+|  - AudioCaptureService : CoreAudio HAL 내장 마이크 수음 (Bluetooth A2DP 보호)|
+|                          + 250ms 프리롤 링버퍼 + 실시간 스피커 AEC 루프백     |
+|  - OriginTargetAnchor  : 발화 시작 PID / BundleID / AXUIElement / CFRange   |
+|                          (Electron/Chromium 3-Tier AX 텍스트 추출)           |
+|  - TextInjector        : 1순위 AX 직접 주입 -> 2순위 다중 UTI 클립보드 복원   |
+|  - PostEditWatcher     : 입력 후 20s 120ms 폴링 + NBSP/ZWSP 정규화 범위 추적 |
+|  - FloatingHUDPanel    : 미니멀 블랙 노치 HUD NSPanel (.nonactivatingPanel)  |
+|  - IdiolectStudioView  : 홈, 내 단어, 목소리 적응(실시간 진행률), 엔진 설정   |
++----------------------------+------------------------------+-----------------+
+                             | C ABI (idiolect_core.h)      | Loopback HTTP
+                             v (127.0.0.1:18432)            v
++-----------------------------------------+  +--------------------------------+
+| 2. Rust Core (crates/idiolect-core)     |  | 3. Local MLX Daemon            |
+| (zero external crates, 26 unit tests)   |  | (scripts/idiolect_asr_daemon)  |
+| - denoise.rs    : 무음 자동 바이패스 +   |  | - ThreadPoolExecutor(1) MLX    |
+|                   80Hz HPF + Wiener     |  |   스레드 고정 + lock-free /health|
+| - aec.rs        : 스피커 에코 제거       |  | - Idiolect-ASR 0.6B Global v0.6|
+| - cadence.rs    : 긴 무음 압축 + EWMA   |  |   (8-bit MLX, KO/EN/JA/ZH)     |
+| - phonetic.rs   : 자모 분해 + 영한 음차  |  | - Audio RAG V4 (packages/      |
+| - codeswitch.rs : 조사 보존형 사전 치환  |  |   idiolect 순수 NumPy, <1ms)   |
+| - polish.rs     : 기본(Apple) 엔진 전용  |  |   · Qwen Two-Tower (0.71MB)    |
+|                   최소 정제 (MLX 바이패스)|  |   · 1-Shot Accent EMA          |
+| - learning.rs   : 사후 수정 diff +      |  |   · Clean Salient Acoustic RAG |
+|                   Anti-Poisoning 분류기 |  |   · Confirmed-Only Phonetic NMS|
+| - storage.rs    : 내장 libsqlite3 (0600)|  |   · Online Wide+FM Reranker    |
++-----------------------------------------+  | - 18-Layer Audio-Tower LN-Only |
+                                             |   발음 적응 (132KB, ~8초,       |
+                                             |   LLM 디코더 100% 동결)        |
+                                             +--------------------------------+
 ```
 
 ---
 
-## 2. 핵심 입력 제어 및 단축키 비간섭 상태머신
+## 2. 엔진별 처리 파이프라인 (2-Mode)
 
-`HotkeyManager`는 `CGEvent.tapCreate(..., .listenOnly)`를 통해 `flagsChanged`와 `keyDown`을 감시합니다.
+### A. Idiolect-ASR 0.6B Global v0.6 (MLX, 권장)
+1. **녹음 중 (Live Draft)**: `AppleOnDeviceSpeechEngine`이 추가 메모리 부담 없이 노치 HUD 실시간 자막과 1차 음소 라우팅 힌트(`liveDraft`)를 제공합니다.
+2. **키를 뗀 직후 (Final Pass, ~150ms)**:
+   - Rust DSP(`denoise` → `aec` → `cadence` 긴 무음 압축)를 통과한 16kHz PCM을 로컬 MLX 데몬(`/transcribe`)으로 전송합니다.
+   - 데몬이 `audio_tower` 특징 벡터에서 **Audio RAG V4** (`Qwen Two-Tower` + `Clean Acoustic RAG` + `Confirmed-Only Phonetic NMS` + `Online Wide+FM Reranker`)로 최대 8개의 핵심 용어(`vocab=`)를 `<1ms` 안에 선별합니다.
+   - `Idiolect-ASR v0.6` (`mode=clean | style=casual | vocab=... | ctx=직전문장`)이 1-Pass로 최종 문장을 생성합니다.
+   - **Rust 텍스트 리파인(`polish.rs`)은 바이패스**하고(`polishEnabled: false`), 모델 출력과 명시적 개인 사전 치환만 적용해 커서에 주입합니다.
 
-```text
-  [Idle]
-    │  단독 PTT 키 Down (기본: 오른쪽 Option keyCode 61)
-    ▼
-  [Armed] ──(140ms 이내 다른 키/수식키 동시 입력)──▶ [Idle] (단축키 조합: HUD 미표시, 입력 간섭 0%)
-    │
-    │  단독 유지 또는 140ms 경과 (그 사이 250ms 프리롤 오디오와 OriginTargetAnchor 보존)
-    ▼
-  [Recording] ──(Esc 키 입력 / 취소 클릭)──▶ [Cancelled] ──▶ [Idle] (스트림·버퍼 즉시 폐기)
-    │
-    │  PTT 키 Up
-    ▼
-  [Finalizing] ──▶ 1회 정제(타임아웃 레이스) ──▶ 원위치 텍스트 주입 ──▶ [Idle] + PostEditWatcher
-```
-
-- **오디오 프리롤**: PTT 키를 누른 즉시 `250ms` 링버퍼의 직전 오디오를 포함해 캡처를 시작하므로, 말 첫 음절(`어`, `리액트` 등)이 잘리지 않습니다. 단축키 조합(`⌥ + ←`, `⌥ + ⌫` 등)으로 판명되면 `Armed` 단계에서 조용히 중단하고 어떤 텍스트도 입력하지 않습니다.
+### B. Apple 온디바이스 기본 엔진 (`0 MB`)
+- 별도 모델 다운로드 없이 `SFSpeechRecognizer` + `ContinuousPauseStitcher`로 받아쓰기를 수행하고, Rust `polish.rs`(순수 망설임 소리·사용자 등록 필러 제거, 개인 사전 치환, 앱별 기본 구두점)를 적용합니다.
 
 ---
 
-## 3. 입력 대상 보장 & 클립보드/문서 상태 무손실 복원
+## 3. Audio RAG V4 & 18층 Audio-Tower LayerNorm 발음 적응
 
-1. **시작 앵커 고정 (`OriginTargetAnchor`)**:
-   - PTT 키가 눌리는 순간 `NSWorkspace.shared.frontmostApplication`의 `PID`, `bundleIdentifier`, 포커스된 `AXUIElement`, `kAXSelectedTextRangeAttribute`(`CFRange`)를 고정합니다.
-   - 발화 중 사용자가 다른 앱을 잠시 클릭하더라도, 입력 시점에 원래 `PID`의 앱을 재활성화해 시작 위치에 텍스트가 들어가도록 보장합니다.
-2. **이중 주입 전략 (`TextInjector`)**:
-   - **1순위 (클립보드 무접촉 AX 직접 주입)**: 앵커 `AXUIElement`가 `kAXSelectedTextAttribute` 쓰기를 지원하면 클립보드를 전혀 건드리지 않고 커서/선택 영역에 직접 삽입합니다.
-   - **2순위 (다중 UTI 트랜잭션 붙여넣기)**: Electron/터미널/웹뷰 등 AX 직접 쓰기가 제한된 앱에서는 `NSPasteboard.general`의 모든 `NSPasteboardItem`과 각 아이템의 모든 UTI 타입 바이트(`Data`)를 완전 백업한 뒤, `org.nspasteboard.TransientType` 및 `org.nspasteboard.AutoGeneratedType` 마커와 함께 텍스트를 기록하고 `Cmd+V`를 전송합니다. `120ms` 후 `changeCount` 변조가 없으면 백업한 모든 클립보드 아이템을 원본 그대로 복원합니다.
+### Audio RAG V4 (`packages/idiolect`, 순수 NumPy)
+1. **Qwen `audio_tower` Two-Tower (`qwen_two_tower_v0.1.npz`, `0.71 MB`)**:
+   - Qwen `audio_tower` 1024차원 프레임 윈도우와 텍스트 자모/문자 임베딩을 InfoNCE로 정렬한 초경량 2-Tower 모델입니다.
+   - 샤프 피크 가드(`top >= 0.62`, `top - median >= 0.14`, 최대 2개)로 오삽입을 막으면서 전체 사전에서 `<0.5ms` 만에 용어를 검색합니다.
+2. **1-Shot Accent Prototype EMA**:
+   - 사용자가 특정 용어를 확정하거나 교정하면, 해당 발화의 `audio_tower` 최고 유사 윈도우 벡터를 EMA(`0.55 * v_old + 0.45 * best_q`)로 블렌딩해 다음 발화부터 본인 발음에 즉시 맞춰집니다.
+3. **Clean Salient-Only Acoustic RAG**:
+   - 일반 한국어 동사/부사(`보자`, `할게`, `같아요`)의 메모리 오염을 차단하고 핵심 고유명사·전문용어만 저장해 평균 주입 후보 수를 `8.02 → 2.64`개로 압축합니다.
+4. **Confirmed-Only Phonetic NMS + Online Wide+FM Reranker**:
+   - 발음 유사도 `>= 0.78`로 충돌하는 후보(`Supabase` vs `Superbase`, `Lancet` vs `Lance`)가 함께 잡힐 때, 사용자 확정/교정 이력이 더 강한 쪽만 남기고 방해 후보를 제거합니다.
+   - `OnlineFMReranker`가 `(app × term, prev × term, lang × term)` 교차 특징으로 최종 우선순위를 정렬합니다.
 
----
-
-## 4. 한영 혼용 · 말 쉼 · 군말 · 자가 정정 파이프라인
-
-1. **말 쉼 / 호흡 적응 (`cadence.rs` + `AppleSpeechEngine`)**:
-   - 실시간 스트리밍(`AppleSpeechEngine`) 중 사용자가 말을 잠시 멈춰 온디바이스 인식 세션이 자동 종료되더라도, PTT 키가 눌려 있는 동안 확정된 세그먼트를 `committedSegments`에 누적하고 즉시 새 인식 스트림을 재개(`ContinuousPauseStitcher`)합니다.
-   - 배치 STT(예: `CompactLocalSpeechEngine`) 사용 시에는 `idiolect_analyze_pcm`이 `360ms` 이상의 긴 내부 침묵을 `180ms` 자연 호흡 패딩으로 압축(`trim_long_silences`)해 지연과 무음 환각을 줄이고, 사용자의 평균 호흡 길이를 EWMA로 학습합니다.
-2. **군말 제거 및 문맥 인지형 `"뭐"` 분리 (`polish.rs`)**:
-   - `어...`, `음...`, `그 뭐냐`, `뭐랄까` 등 단독 추임새·습관어와 `제가 제가` 같은 더듬기를 제거합니다.
-   - `"뭐"`는 절 시작부 간투사(`"어 뭐 내일 보자"`)에서는 제거하되, 서술어/의문 맥락(`"내일 점심에 뭐 먹지"`, `"이게 뭐야"`)에서는 보존합니다.
-3. **자가 정정(Self-Repair) 해석 (`polish.rs`)**:
-   - `아니`, `아니지`, `아 맞다`, `그게 아니라`, `말고` 표지를 중심으로 앞뒤 구문의 조사/단위/숫자 대칭(`두 시 아니 세 시에`, `슬랙으로 말고 메일로`)을 판별해 정정 후 내용만 남깁니다.
-4. **조사 보존형 한영·다국어 치환 (`codeswitch.rs`)**:
-   - 어절 끝 한국어 조사(`은/는/이/가/을/를/으로/로/에서/까지/...`)를 먼저 분리한 뒤 어간(및 2어절 합성어)을 개인 사전·앱 문맥 선호에 따라 영문/한글로 치환하고 조사를 그대로 재결합합니다.
+### 18층 Audio-Tower LayerNorm-Only 발음 적응 (`personal_audio_ln.safetensors`, `132 KB`)
+- 기존 28층 LLM 디코더 LoRA 방식이 소수 문장에 과적합되어 한영 혼용(`mix`)과 전문용어 능력을 해치던 문제를 해결하기 위해, **28층 LLM 디코더는 100% 동결**하고 **`audio_tower` 전체 18개 레이어의 LayerNorm(`66,304` 파라미터 = `132 KB`)**만 학습합니다.
+- 학습 시 매번 원본 LayerNorm 가중치에서 시작해 누적 드리프트를 방지하며, **Audio-Feature L2 Anchor (`anchor_w=2.0`, `lr=1.5e-4`, `3 epochs`, `~8초`)**로 다른 화자 및 일반 문장 회귀를 원천 차단합니다.
+- 원본 PCM 오디오는 디스크에 절대 저장하지 않으며, 전단 Conv 출력(`h0`)과 기준 음향 특징(`af`)만 `0600` 권한으로 저장합니다.
 
 ---
 
-## 5. 오염 방지(Anti-Poisoning) 개인화 학습 수식
+## 4. 입력 제어, 원위치 주입 & 사후 수정 감지
 
-입력 완료 후 `PostEditWatcher`가 `+2.5s / +6s / +12s` 시점에 사후 수정 여부를 확인하거나, 사용자가 메뉴바 **직전 입력 빠른 교정**으로 수정 내용을 입력하면 `learning.rs`가 최소 변경 스팬 `(before, after)`를 추출해 다음과 같이 판정합니다.
-
-1. **초성·중성·종성 자모 및 영-한 음차 유사도**:
-   $$\text{sim}(a, b) = \max\Big(\text{JamoSim}(a, b),\; \text{JamoSim}(\text{Jamo}(a), \text{LatinToJamo}(b))\Big)$$
-   - 예사/거센/된소리(`ㄱ/ㅋ/ㄲ`, `ㄷ/ㅌ/ㄸ`, `ㅂ/ㅍ/ㅃ`) 및 모음 혼동(`ㅐ/ㅔ`)에는 낮은 치환 페널티(`0.25~0.30`)를 부여합니다.
-   - 한국어 합성어(`화요일` ↔ `목요일`)처럼 공통 접미사(`요일`) 때문에 유사도가 과대평가되는 경우, 서로 다른 어근 부분(`화` vs `목`) 유사도가 `0.45` 미만이면 유사도를 어근 기준으로 하향 보정합니다.
-2. **분류 기준**:
-   - **차단 (`RejectedThoughtChange`)**: 3어절 초과 재작성, 문장 절반 초과 수정(유사도 `< 0.72`), 또는 `sim < 0.48` (예: `"파스타"` → `"삼겹살"`, `"화요일"` → `"목요일"`). 사전에 절대 자동 추가하지 않고 로그에만 기록합니다.
-   - **자동 반영 (`AutoApplied`)**: `sim >= 0.72` (예: `"수파베이스"` → `"Supabase"`, `"리엑트"` → `"React"`) 또는 동일 수정 `2회+` 누적(`sim >= 0.48`). 즉시 개인 사전에 반영하되 학습 인박스에서 1클릭 `Undo`가 가능합니다.
-   - **학습 후보 (`PendingCandidate`)**: `0.48 <= sim < 0.72`. 작업 중 팝업 없이 인박스에 조용히 적재해 사용자가 원할 때 승인/거부할 수 있습니다.
+1. **단축키 비간섭 상태머신 (`HotkeyManager`)**:
+   - `CGEvent.tapCreate(..., .listenOnly)` + `140ms` 조합키 가드 + `250ms` 오디오 프리롤 링버퍼로 단축키(`⌥+←`, `⌥+⌫` 등) 간섭 0%와 첫 음절 보존을 동시에 달성합니다.
+2. **원위치 주입 (`OriginTargetAnchor` + `TextInjector`)**:
+   - PTT 시작 시점의 `PID`, `bundleId`, `AXUIElement`, `CFRange`를 고정합니다.
+   - 1순위는 클립보드 무접촉 AX 직접 주입, 2순위는 모든 `NSPasteboardItem`/UTI 바이트를 백업·복원하는 트랜잭션 붙여넣기입니다.
+3. **사후 수정 감지 (`PostEditWatcher`) & Anti-Poisoning (`learning.rs`)**:
+   - 입력 후 20초간 `120ms` 주기로 포커스된 필드를 관찰합니다. Electron/Chromium 리치 에디터(Lexical/ProseMirror 등) 대응을 위해 3-Tier AX 텍스트 수집(`kAXValue` → `kAXStringForRange` → 재귀 `AXStaticText`)과 NBSP/ZWSP 정규화 범위 탐색을 사용합니다.
+   - AX baseline 확보에 실패한 경우에는 오답을 정답(`positive`)으로 오염시키지 않고 안전하게 스킵합니다.
+   - 수정이 감지되면 `learning.rs`가 자모·영한 음차 유사도로 오타 교정(`AutoApplied`)과 의도 변경(`RejectedThoughtChange`, 예: `"화요일"` → `"목요일"`)을 분리합니다.
 
 ---
 
-## 6. 초경량 교체형 엔진 계약
+## 5. 정식 벤치마크 하네스 (`bench/`)
 
-- **`SpeechEngine` (`EngineProtocols.swift`)**:
-  - `AppleOnDeviceSpeechEngine` (**기본, 추가 0MB**): macOS 온디바이스 `SFSpeechRecognizer` + 개인 사전 `contextualStrings` 바이어싱 + 연속 호흡 스티처.
-  - `CompactLocalSpeechEngine` (선택형 초소형 28MB~158MB 프리셋: `Moonshine-Tiny`, `Whisper-Tiny-Q5_1`, `Whisper-Base-Q5_1`, `SenseVoice-Small-INT8` CLI 연동) & `OpenAICompatibleSpeechEngine`: `capabilities.supportsStreaming == false`일 때 HUD가 자동으로 실시간 오디오 파형+수집 모드로 전환되어 앱 멈춤 없이 동작합니다.
-- **`RefinementEngine` (`EngineProtocols.swift`)**:
-  - `IdiolectCorePolishEngine` (**기본, 0MB, <1ms**): Rust 코어 결정론적 정제.
-  - `OffRefinementEngine`: 정제 생략(원문/명시 어휘 치환만).
-  - `LlamaCppMicroEngine`: `/opt/homebrew/opt/llama.cpp/bin/llama-server`를 `--ctx-size 512 --sleep-idle-seconds 90`으로 온디맨드 실행(유휴 90초 후 자동 메모리 해제)하거나 `/v1/chat/completions` 연동. 설정 타임아웃(기본 `400ms`) 초과, 오류, 또는 `validate_llm_polish` 과도 재작성 차단 시 지체 없이 Rust 기본 정제 결과를 반환합니다.
+모든 하네스·발음 적응 개선은 [`bench/run.py`](bench/run.py)와 [`bench/compare.py`](bench/compare.py)로 **본인 녹음(`real_self_v1.jsonl`)**과 **공개 데이터(`public_v0.jsonl`)** 양쪽에서 통계적 회귀 여부를 검증한 뒤 앱에 통합합니다.
+
+| 벤치마크 (`QwenV06Routed` → `QwenAudioRAGV4`) | `real_self_v1` (개인화) | `public_v0` (일반화, n=260) |
+| :--- | :---: | :---: |
+| `clean.mer` | `0.2929 → 0.0909` (**-69.0%**) | `0.2523 → 0.1926` (**-23.7%**) |
+| `mix.latin_term_recall` | `0.6774 → 0.8065` (**+12.9%p**) | `0.8000 → 0.8400` (**+4.0%p**) |
+| `term.b_wer` / `term.u_wer` | `0.3226 → 0.1935` / `0.1776 → 0.1660` | `0.1957 → 0.1739` / `0.3095 → 0.1429` |
+| `learn.recall_post` | `0.7500 → 0.8750` (**+12.5%p**) | — |
+| `injection.used_when_retrieved` | `0.7778 → 0.9259` (**+14.8%p**) | `0.8261` |
+| `pron_k30` (유성 22문장 CER) | `0.0627 → 0.0396` (**-36.8%**) | — |

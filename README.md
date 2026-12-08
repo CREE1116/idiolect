@@ -1,12 +1,12 @@
 <div align="center">
   <img src="assets/AppIcon.svg" width="84" height="84" alt="Idiolect" />
   <h1>Idiolect</h1>
-  <p><b>A 100% local macOS Push-to-Talk voice input app that adapts to how you actually speak.</b></p>
-  <p>Zero cloud uploads · Apple Silicon 1-Pass MLX 0.6B Global (<code>v0.5</code> · KO/EN/JA/ZH) · Zero-dependency Rust Core</p>
+  <p><b>Fast Local Transcription Engine & Personalized Audio RAG — shipped as a macOS App and a Python Core Library.</b></p>
+  <p>100% Local · Apple Silicon 1-Pass MLX 0.6B Global (<code>v0.6</code> · KO/EN/JA/ZH) · <code>idiolect</code> Audio RAG Library · Zero-dependency Rust Core</p>
 
   <p>
     <a href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20.dmg-141413?style=flat-square" alt="Download DMG" /></a>
-    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20Global%20v0.5-15803D?style=flat-square" alt="Hugging Face Model" /></a>
+    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20Global%20v0.6-15803D?style=flat-square" alt="Hugging Face Model" /></a>
     <a href="https://cree1116.github.io/idiolect/"><img src="https://img.shields.io/badge/Website%20%26%20Docs-Live-5C5B55?style=flat-square" alt="Website" /></a>
     <a href="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml"><img src="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/License-MIT-5C5B55?style=flat-square" alt="MIT License" />
@@ -14,10 +14,10 @@
 
   <p>
     <b>English</b> · <a href="README.ko.md">한국어</a> &nbsp;|&nbsp;
-    <a href="https://cree1116.github.io/idiolect/"><b>Website</b></a> ·
-    <a href="https://cree1116.github.io/idiolect/docs/"><b>Docs</b></a> ·
+    <a href="ARCHITECTURE.md"><b>Architecture</b></a> ·
+    <a href="bench/README.md"><b>Benchmark</b></a> ·
     <a href="#install"><b>Install</b></a> ·
-    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit"><b>MLX Model Card</b></a>
+    <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"><b>MLX Model Card</b></a>
   </p>
 </div>
 
@@ -33,10 +33,10 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 
 | What you say | What Idiolect types | How it works |
 | :--- | :--- | :--- |
-| `"uh... let's deploy five twelve megabytes to Supabase"` | `Let's deploy 512MB to Supabase.` | Filler removal + dictionary biasing + number/unit ITN |
-| `"at two—no, three PM, send via email instead of Slack"` | `At 3 PM, send via email.` | Mid-sentence self-repair resolution |
+| `"uh... let's deploy five twelve megabytes to Supabase"` | `Let's deploy 512MB to Supabase.` | 1-Pass filler cleanup + Audio RAG biasing + number/unit ITN |
 | `"어... 수파베이스로 오백십이 메가바이트 배포할게요"` | `Supabase로 512MB 배포할게요.` | Bilingual Ko-En code-switching + particle preservation |
-| *(You fix a typo right after dictation)* | Automatically fixed in that app next time | Silent post-edit learning + phonetic anti-poisoning |
+| *(You fix `"Superbase"` → `"Supabase"` right after dictation)* | Automatically picks `Supabase` next time | 1-Shot Accent EMA + Confirmed-Only Phonetic NMS |
+| *(You fix a misheard pronunciation)* | Adapts to your voice without hurting other languages | 18-Layer Audio-Tower LayerNorm-Only + L2 Anchor (`132 KB`) |
 
 ---
 
@@ -46,15 +46,17 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
   <img src="assets/readme/studio-preview.png" alt="Idiolect Studio Home & Recent Dictations" width="100%" />
 </p>
 
-- **Home**: Interactive dog companion (click to pet · reacts to live mic & LoRA training) + scrollable **Recent Dictations** with one-click copy and inline correction learning.
+- **Home**: Interactive dog companion (click to pet · reacts to live mic & local adaptation) + scrollable **Recent Dictations** with one-click copy and inline correction learning.
 - **My Words**: One unified per-app & global word list—no cluttered tabs or technical jargon. Frequently used terms and post-edit corrections accumulate automatically and promote to Global when repeated across apps.
-- **Auto-Update Check**: Quietly checks GitHub Releases on launch and shows What's New release notes after updating.
+- **Voice Adaptation**: Live training progress (`step/total · loss`) and an interactive **Voice Memory Explorer** radial radar for inspecting your Acoustic RAG neighbors.
 
 ---
 
-## Dedicated On-Device Model · `Idiolect-ASR 0.6B Global (v0.6)`
+## On-Device Model & Personalization Harness (`v0.6` + `Audio RAG V4`)
 
-[`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **23,822 real & synthetic samples** (LoRA `r=24`, frozen `audio_tower`, waveform augmentation) across **Korean, English, Japanese, and Chinese** — switch languages in the app with zero re-downloads.
+[`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **23,822 real & synthetic samples** across **Korean, English, Japanese, and Chinese** — switch languages in the app with zero re-downloads.
+
+### 1. Model Held-Out Benchmark
 
 | Held-Out Benchmark | Stock `Qwen3-ASR 0.6B` | **`Idiolect-ASR Global v0.6`** |
 | :--- | :---: | :---: |
@@ -64,17 +66,31 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 | **EN Real (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (`55%` filler) / `0.0541` | **`0.0456` / `0.0398` (-26%)** |
 | **JA / ZH Real (`FLEURS`) & `vocab=`** | JA `0.1091` · ZH `0.0676` | **JA `0.0755` (`100%`) · ZH `0.0473` (`100%`)** |
 
-<p align="center">
-  <img src="assets/readme/ablation-benchmark.svg" alt="Idiolect 3-Stage Ablation Benchmark (Stock vs v0.6 Only vs Full Pipeline)" width="100%" />
-</p>
+### 2. End-to-End Personalization Harness Benchmark (`bench/run.py`)
 
-<p align="center">
-  <img src="assets/readme/personalization-loop.svg" alt="Idiolect 4-Layer Silent Personalization Engine" width="100%" />
-</p>
+Measured with the reproducible episode harness in [`bench/`](bench/README.md) comparing the previous routed baseline (`QwenV06Routed`) against the current **`Audio RAG V4`** harness across both personal recordings (`real_self_v1`, `n=265`) and public generalization datasets (`public_v0`, `n=260`):
 
-- **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode**, or enable **`~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX)** for 1-pass refinement with `ctx=` 2-turn continuity, messenger `style=casual`, and repetition-loop guard.
-- **Acoustic RAG (Per-Window Temporal NMS, `<0.5ms`)**: Taps `audio_tower` 0.5s phonetic windows from **both corrected and unedited utterances** (unlimited external memory, `0700`/`0600`). At inference time, retrieves closest phonetic matches per time window with zero hardcoded rules — naturally picking `Docker` in VS Code, `도커` in KakaoTalk, and `ドッカー` in Japanese Slack — with an interactive **Voice Memory Explorer** radial radar in the app.
-- **End-to-End Audio + Decoder Personal LoRA (`r=4`)**: Adapts both `audio_tower.layers[-2:] + proj1/2` (`228 KB`) and the Qwen3 decoder (`4.5 MB`) on confirmed edits (`autoApplied`, rescued via token-LCS & space-insensitive phonetic checks) and implicit positive utterances (2:1 balance), with automatic re-adaptation on base model upgrades.
+| Metric | Previous (`QwenV06Routed`) | **Current (`Audio RAG V4`)** | Delta |
+| :--- | :---: | :---: | :---: |
+| **Personal · Spoken Cleanup (`clean.mer`)** | `0.2929` | **`0.0909`** | **-69.0%** |
+| **Personal · Filler Residual (`filler_left_rate`)** | `0.2500` | **`0.0000`** | **0% left** |
+| **Personal · Code-Switch Recall (`mix.latin_term_recall`)** | `0.6774` | **`0.8065`** | **+12.9%p** |
+| **Personal · Biased Term Error (`term.b_wer`)** | `0.3226` | **`0.1935`** | **-40.0%** |
+| **Personal · Post-Correction Recall (`learn.recall_post`)** | `0.7500` | **`0.8750`** | **+12.5%p** |
+| **Personal · Candidate Utilization (`used_when_retrieved`)** | `0.7778` | **`0.9259`** | **+14.8%p** |
+| **Personal · Distractor Insertion (`distractor_inserted`)** | `0.0067` | **`0.0015`** | **-77.6%** |
+| **Personal · Pronunciation Adaptation (`pron_k30`, voiced)** | `0.0627` (`k=0`) | **`0.0396`** | **-36.8%** |
+| **Public (`public_v0`, n=260) · `clean.mer`** | `0.2523` | **`0.1926`** | **-23.7%** |
+| **Public (`public_v0`, n=260) · `mix.mer` / `term.u_wer`** | `0.3900` / `0.3095` | **`0.2948` / `0.1429`** | **-24.4% / -53.8%** |
+
+### 3. How the Personalization Harness Works
+
+- **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode** (with lightweight Rust post-processing), or enable **`~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX)** where Apple Speech stays as a zero-cost live draft HUD while Qwen produces the final transcript end-to-end (Rust text polish heuristics are bypassed in MLX mode).
+- **Audio RAG V4 (`<1ms`, pure NumPy in [`packages/idiolect`](packages/idiolect/README.md))**:
+  - **Qwen `audio_tower` Two-Tower (`0.71 MB`)** + **1-Shot Accent Prototype EMA**: Matches live audio directly against your full vocabulary and shifts confirmed terms toward your own pronunciation vector.
+  - **Clean Salient-Only Acoustic RAG**: Stores only salient domain/proper terms (blocking generic verb pollution), cutting mean injected candidates from `8.02 → 2.64`.
+  - **Confirmed-Only Phonetic NMS + Online Wide+FM Reranker**: Suppresses phonetically colliding distractors (`Superbase` vs `Supabase`) once you confirm the right spelling, while ranking candidates by `(app, prev_context, lang)`.
+- **Audio-Tower 18-Layer LayerNorm-Only Pronunciation Adaptation (`132 KB`, `~8s`)**: Keeps the 28-layer LLM decoder **100% frozen** (zero code-switch or RAG forgetting) and adapts only the `66K` LayerNorm parameters across all 18 `audio_tower` layers with an **Audio-Feature L2 Anchor** (`anchor_w=2.0`).
 
 ---
 
@@ -87,7 +103,7 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 - **Zero-Config Auto Background Noise Suppression (Rust DSP)**: Bit-exact bypass in quiet rooms (`<-47 dBFS`); automatically engages an 80Hz high-pass filter + adaptive Wiener suppressor when AC/fan/cafe noise is detected.
 - **Bluetooth A2DP Stereo Protection**: Uses pure CoreAudio HAL (`AudioDeviceCreateIOProcIDWithBlock`) on the built-in mic so AirPods / Bluetooth headphones never degrade to mono HFP.
 - **Real-Time Speaker Echo Cancellation (AEC)**: Dictate while YouTube or music plays from your Mac's speakers.
-- **100% Local-First**: Zero external telemetry or audio uploads. All personalization lives on-device in SQLite (`0600`) and restricted Personal LoRA directories (`0700`/`0600`), storing only `audio_tower` feature tensors and user-confirmed correction text while discarding raw PCM audio immediately.
+- **100% Local-First**: Zero external telemetry or audio uploads. All personalization lives on-device in SQLite (`0600`) and restricted adaptation directories (`0700`/`0600`), storing only `audio_tower` feature tensors and confirmed text while discarding raw PCM audio immediately.
 
 ---
 
@@ -116,7 +132,7 @@ brew install --cask idiolect
 git clone https://github.com/CREE1116/idiolect.git
 cd idiolect
 
-cargo test --workspace            # 24 zero-dependency Rust unit tests
+cargo test --workspace            # 26 zero-dependency Rust unit tests
 ./scripts/build_app.sh            # Build dist/Idiolect.app
 ./scripts/build_dmg.sh            # Package dist/Idiolect-macos-arm64.dmg
 open dist/Idiolect.app
@@ -126,6 +142,6 @@ open dist/Idiolect.app
 
 ## Links & License
 
-- [Website](https://cree1116.github.io/idiolect/) · [Documentation](https://cree1116.github.io/idiolect/docs/) · [Hugging Face Model (`Global v0.5`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit)
+- [Architecture](ARCHITECTURE.md) · [Benchmark Harness](bench/README.md) · [Core Library (`packages/idiolect`)](packages/idiolect/README.md) · [Hugging Face Model (`Global v0.6`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit)
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
 - MIT License — see [LICENSE](LICENSE).

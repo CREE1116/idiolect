@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use crate::codeswitch::{
-    apply_code_switching, split_korean_particle, split_leading_trailing_punct, LexiconEntry,
+    apply_code_switching, split_leading_trailing_punct, LexiconEntry,
 };
 use crate::json::{obj, str_arr, JsonValue};
 use crate::profiles::{AppCategory, AppProfile, EndingTone};
@@ -37,18 +37,6 @@ const STANDALONE_FILLERS: &[&str] = &[
     "인제", "에", "에에",
 ];
 
-const HABIT_PHRASES: &[&[&str]] = &[
-    &["그", "뭐냐"],
-    &["그", "뭐지"],
-    &["어", "뭐냐"],
-    &["그러니까", "이제"],
-    &["뭐랄까"],
-    &["있잖아"],
-    &["있잖아요"],
-    &["말하자면"],
-    &["어", "그러니까"],
-];
-
 const HALLUCINATION_PHRASES: &[&str] = &[
     "시청해주셔서 감사합니다",
     "시청해 주셔서 감사합니다",
@@ -57,16 +45,6 @@ const HALLUCINATION_PHRASES: &[&str] = &[
     "mbc 뉴스",
     "이상입니다 감사합니다",
 ];
-
-const REPAIR_MARKERS_TWO: &[(&str, &str)] = &[
-    ("아", "아니"),
-    ("아", "맞다"),
-    ("그게", "아니라"),
-    ("아", "아니지"),
-    ("아니", "그게"),
-];
-
-const REPAIR_MARKERS_ONE: &[&str] = &["아니", "아니지", "아니고", "말고", "정정"];
 
 fn strip_ellipsis_and_punct(token: &str) -> String {
     token
@@ -93,159 +71,6 @@ fn is_standalone_filler(token: &str, custom_fillers: &[String]) -> bool {
     custom_fillers
         .iter()
         .any(|f| f.trim().to_ascii_lowercase() == lower)
-}
-
-fn is_mwo_interrogative_context(next_token: Option<&str>) -> bool {
-    let Some(next) = next_token else {
-        return true; // Trailing "뭐" -> keep to be safe
-    };
-    let (_, core, _) = split_leading_trailing_punct(next);
-    // Interrogative/object uses of "뭐" (e.g. "뭐 먹었어", "뭐 할지", "뭐야", "뭐가", "뭐라고")
-    let prefixes = [
-        "먹", "하", "할", "해", "했", "보", "볼", "봤", "사", "살", "샀", "쓰", "쓸", "썼", "주",
-        "줄", "줘", "있", "없", "야", "예", "이", "인", "일", "라", "가", "를", "은", "도", "만",
-        "든", "지", "땜", "때문",
-    ];
-    prefixes.iter().any(|p| core.starts_with(p))
-}
-
-fn looks_like_repair_pair(left: &[String], right: &[String]) -> bool {
-    if left.is_empty() || right.is_empty() {
-        return false;
-    }
-    let l_last = left.last().map(|s| s.as_str()).unwrap_or("");
-    let r_last = right.last().map(|s| s.as_str()).unwrap_or("");
-    let (_, l_core, _) = split_leading_trailing_punct(l_last);
-    let (_, r_core, _) = split_leading_trailing_punct(r_last);
-
-    let (l_stem, l_part) = split_korean_particle(l_core);
-    let (r_stem, r_part) = split_korean_particle(r_core);
-
-    // Same particle or allomorphic particle pair (으로/로, 은/는, 이/가, 을/를)
-    if !l_part.is_empty() && !r_part.is_empty() {
-        let same_family = l_part == r_part
-            || matches!(
-                (l_part, r_part),
-                ("으로", "로")
-                    | ("로", "으로")
-                    | ("은", "는")
-                    | ("는", "은")
-                    | ("이", "가")
-                    | ("가", "이")
-                    | ("을", "를")
-                    | ("를", "을")
-            );
-        if same_family {
-            return true;
-        }
-    }
-
-    // Shared trailing unit/suffix (e.g. "두 시" / "세 시에", "2시" / "3시에", "대리님" / "과장님께")
-    let unit_suffixes = ["시", "시에", "분", "개", "명", "번", "일", "월", "년", "원", "님", "님께", "님한테"];
-    for u in unit_suffixes {
-        if (l_core.ends_with(u) || l_stem.ends_with(u)) && (r_core.ends_with(u) || r_stem.ends_with(u)) {
-            return true;
-        }
-    }
-
-    // Both start with digits (e.g. "3개 말고 5개로")
-    if l_core.chars().next().is_some_and(|c| c.is_ascii_digit())
-        && r_core.chars().next().is_some_and(|c| c.is_ascii_digit())
-    {
-        return true;
-    }
-
-    // Same Korean number/time unit head (e.g., "두 시" vs "세 시에")
-    let num_words = ["한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "하나", "둘", "셋", "넷"];
-    if left.len() >= 1
-        && right.len() >= 1
-        && num_words.contains(&strip_ellipsis_and_punct(&left[0]).as_str())
-        && num_words.contains(&strip_ellipsis_and_punct(&right[0]).as_str())
-    {
-        return true;
-    }
-
-    // Same first token (e.g., "김 대리님" -> "김 과장님")
-    if left.len() >= 2 && right.len() >= 2 && left[0] == right[0] {
-        return true;
-    }
-
-    false
-}
-
-fn apply_self_repairs(tokens: Vec<String>) -> (Vec<String>, Vec<String>) {
-    let mut toks = tokens;
-    let mut repairs = Vec::new();
-    let mut idx = 0;
-
-    while idx < toks.len() {
-        let mut marker_len = 0;
-        let current_bare = strip_ellipsis_and_punct(&toks[idx]);
-
-        if idx + 1 < toks.len() {
-            let next_bare = strip_ellipsis_and_punct(&toks[idx + 1]);
-            if REPAIR_MARKERS_TWO
-                .iter()
-                .any(|(a, b)| *a == current_bare && *b == next_bare)
-            {
-                marker_len = 2;
-            }
-        }
-        if marker_len == 0 && REPAIR_MARKERS_ONE.contains(&current_bare.as_str()) && idx > 0 {
-            marker_len = 1;
-        }
-
-        if marker_len == 0 {
-            idx += 1;
-            continue;
-        }
-
-        let after_start = idx + marker_len;
-        if after_start >= toks.len() {
-            idx += 1;
-            continue;
-        }
-
-        // Try matching shortest symmetrical span (1..=3 tokens) before & after the marker.
-        let max_left = idx.min(3);
-        let max_right = (toks.len() - after_start).min(3);
-        let mut matched: Option<(usize, usize)> = None;
-
-        'search: for r_len in 1..=max_right {
-            for l_len in 1..=max_left {
-                let left_slice = &toks[idx - l_len..idx];
-                let right_slice = &toks[after_start..after_start + r_len];
-                if looks_like_repair_pair(left_slice, right_slice) {
-                    matched = Some((l_len, r_len));
-                    break 'search;
-                }
-            }
-        }
-
-        // Fallback: if marker is "아 맞다" or "그게 아니라" and left is a short 1-2 token clause before right
-        if matched.is_none() && marker_len == 2 && current_bare == "그게" && idx >= 1 {
-            let l_len = idx.min(2);
-            let r_len = (toks.len() - after_start).min(2);
-            matched = Some((l_len, r_len));
-        }
-
-        if let Some((l_len, r_len)) = matched {
-            let left_text = toks[idx - l_len..idx].join(" ");
-            let right_text = toks[after_start..after_start + r_len].join(" ");
-            repairs.push(format!("{left_text} -> {right_text}"));
-
-            let replace_start = idx - l_len;
-            let mut next_toks = Vec::with_capacity(toks.len() - l_len - marker_len);
-            next_toks.extend_from_slice(&toks[..replace_start]);
-            next_toks.extend_from_slice(&toks[after_start..]);
-            toks = next_toks;
-            idx = replace_start + r_len;
-        } else {
-            idx += 1;
-        }
-    }
-
-    (toks, repairs)
 }
 
 fn strip_hallucinations(text: &str) -> String {
@@ -527,74 +352,23 @@ pub fn deterministic_polish(
 
     let mut removed_fillers = Vec::new();
     let mut after_fillers: Vec<String> = Vec::with_capacity(raw_tokens.len());
-    let mut i = 0;
-    let mut just_removed_filler = true; // true at clause start
 
-    while i < raw_tokens.len() {
-        // 1) Multi-word habit phrases
-        let mut matched_phrase_len = 0;
-        for phrase in HABIT_PHRASES {
-            if i + phrase.len() <= raw_tokens.len() {
-                let is_match = phrase.iter().enumerate().all(|(off, p)| {
-                    strip_ellipsis_and_punct(&raw_tokens[i + off]) == *p
-                });
-                if is_match {
-                    matched_phrase_len = phrase.len();
-                    break;
-                }
-            }
-        }
-        if matched_phrase_len > 0 {
-            let joined = raw_tokens[i..i + matched_phrase_len].join(" ");
-            removed_fillers.push(joined);
-            i += matched_phrase_len;
-            just_removed_filler = true;
-            continue;
-        }
-
-        let tok = &raw_tokens[i];
-        let bare = strip_ellipsis_and_punct(tok);
-
-        // 2) Context-aware "뭐"
-        if bare == "뭐" {
-            let remaining = raw_tokens.len().saturating_sub(i + 1);
-            let next_tok = raw_tokens.get(i + 1).map(|s| s.as_str());
-            if just_removed_filler && remaining >= 2 && !is_mwo_interrogative_context(next_tok) {
-                removed_fillers.push(tok.clone());
-                i += 1;
-                just_removed_filler = true;
-                continue;
-            }
-        }
-
-        // 3) Standalone filler
+    // Minimal, conservative filtering: remove only pure hesitation vocalizations ("어", "음", "흠")
+    // and explicit user-registered custom fillers. Keep repeated words, normal phrases, and
+    // self-repair phrasing intact so the ASR model's own context understanding is never over-deleted.
+    for tok in &raw_tokens {
         if is_standalone_filler(tok, custom_fillers) {
             removed_fillers.push(tok.clone());
-            i += 1;
-            just_removed_filler = true;
             continue;
         }
-
-        // 4) Immediate stutter duplicate (e.g. "제가 제가" -> "제가")
-        if let Some(prev) = after_fillers.last() {
-            if strip_ellipsis_and_punct(prev) == bare && !bare.is_empty() && !bare.chars().all(|c| c.is_ascii_digit()) {
-                removed_fillers.push(tok.clone());
-                i += 1;
-                continue;
-            }
-        }
-
         after_fillers.push(tok.clone());
-        just_removed_filler = tok.ends_with(',') || tok.ends_with('.');
-        i += 1;
     }
 
-    // 5) Self-repair resolution
-    let (after_repairs, applied_repairs) = apply_self_repairs(after_fillers);
+    let applied_repairs: Vec<String> = Vec::new();
 
-    // 6) Code-switching & personal lexicon
+    // Code-switching & personal lexicon
     let (after_switch, applied_terms) = apply_code_switching(
-        &after_repairs,
+        &after_fillers,
         lexicon,
         profile.category,
         profile.prefer_english_tech_terms,
@@ -672,18 +446,21 @@ mod tests {
     }
 
     #[test]
-    fn removes_fillers_and_context_mwo_while_preserving_interrogative_mwo() {
+    fn removes_only_pure_fillers_and_preserves_normal_speech_and_repeats() {
         let profile = code_profile();
         let lex = default_seed_entries();
 
-        let r1 = deterministic_polish("어... 그 뭐냐 뭐 내일 보자", &profile, &lex, &[], true);
+        let r1 = deterministic_polish("어... 음 내일 보자", &profile, &lex, &[], true);
         assert_eq!(r1.cleaned_text, "내일 보자");
 
-        let r2 = deterministic_polish("내일 점심에 뭐 먹지", &profile, &lex, &[], true);
-        assert_eq!(r2.cleaned_text, "내일 점심에 뭐 먹지?");
+        let r2 = deterministic_polish("진짜 진짜 잘 되네", &profile, &lex, &[], true);
+        assert_eq!(r2.cleaned_text, "진짜 진짜 잘 되네");
 
-        let r3 = deterministic_polish("어제 음악 들었어", &profile, &lex, &[], true);
-        assert_eq!(r3.cleaned_text, "어제 음악 들었어");
+        let r3 = deterministic_polish("있잖아 내일 점심에 뭐 먹지", &profile, &lex, &[], true);
+        assert_eq!(r3.cleaned_text, "있잖아 내일 점심에 뭐 먹지?");
+
+        let r4 = deterministic_polish("어제 음악 들었어", &profile, &lex, &[], true);
+        assert_eq!(r4.cleaned_text, "어제 음악 들었어");
     }
 
     #[test]
@@ -715,21 +492,21 @@ mod tests {
     }
 
     #[test]
-    fn resolves_self_repair_time_and_tool_corrections() {
+    fn preserves_non_filler_clauses_and_applies_code_switching() {
         let profile = code_profile();
         let lex = default_seed_entries();
 
         let r1 = deterministic_polish(
-            "어... 그 뭐냐 내일 두 시 아니 세 시에 리액트로 풀리퀘스트 올릴게요",
+            "어... 리액트로 풀리퀘스트 올릴게요",
             &profile,
             &lex,
             &[],
             true,
         );
-        assert_eq!(r1.cleaned_text, "내일 세 시에 React로 PR 올릴게요");
+        assert_eq!(r1.cleaned_text, "React로 PR 올릴게요");
 
         let r2 = deterministic_polish("슬랙으로 말고 메일로 보내줘", &profile, &lex, &[], true);
-        assert_eq!(r2.cleaned_text, "메일로 보내줘");
+        assert_eq!(r2.cleaned_text, "Slack으로 말고 메일로 보내줘");
     }
 
     #[test]

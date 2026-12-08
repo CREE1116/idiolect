@@ -473,7 +473,7 @@ mod tests {
 
         // 1. Default history opt-in must be false (privacy first)
         let resp = core.invoke_json(
-            r#"{"cmd":"polish","raw_text":"어... 그 뭐냐 내일 두 시 아니 세 시에 리액트로 풀리퀘스트 올릴게요","bundle_id":"com.microsoft.VSCode","record_utterance":true}"#,
+            r#"{"cmd":"polish","raw_text":"어... 음 내일 세 시에 리액트로 풀리퀘스트 올릴게요","bundle_id":"com.microsoft.VSCode","record_utterance":true}"#,
         );
         let parsed = JsonValue::parse(&resp).unwrap();
         assert_eq!(parsed.get_bool("ok"), Some(true));

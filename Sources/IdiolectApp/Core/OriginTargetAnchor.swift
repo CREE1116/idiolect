@@ -211,19 +211,22 @@ struct OriginTargetAnchor: @unchecked Sendable {
     }
 
     private static func readTextDirect(from element: AXUIElement) -> String? {
+        var bestText: String?
+
         // Tier 1: Direct kAXValueAttribute
         var valRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valRef) == .success,
            let str = valRef as? String,
            !str.isEmpty {
-            return str
+            bestText = str
         }
 
         // Tier 2: Parameterized kAXStringForRangeParameterizedAttribute (needed for Chromium/Electron rich editors)
         var countRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &countRef) == .success,
            let charCount = (countRef as? NSNumber)?.intValue,
-           charCount > 0 {
+           charCount > 0,
+           (bestText == nil || charCount > bestText!.count) {
             var range = CFRange(location: 0, length: min(charCount, 4000))
             if let axRange = AXValueCreate(.cfRange, &range) {
                 var strRef: CFTypeRef?
@@ -234,23 +237,28 @@ struct OriginTargetAnchor: @unchecked Sendable {
                     &strRef
                 ) == .success,
                    let str = strRef as? String,
-                   !str.isEmpty {
-                    return str
+                   !str.isEmpty,
+                   (bestText == nil || str.count > bestText!.count) {
+                    bestText = str
                 }
             }
         }
 
         // Tier 3: Bounded recursive AXStaticText / editable child collection (Electron/ProseMirror/Lexical depth up to 6)
-        var visited = 0
-        var chunks: [String] = []
-        collectStaticTextChunks(from: element, depth: 0, maxDepth: 6, visited: &visited, maxNodes: 120, into: &chunks)
-        if !chunks.isEmpty {
-            let joined = chunks.joined(separator: "")
-            if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return joined
+        // Always check when bestText is nil or suspiciously short so stale single-node AXValue doesn't hide full editor text.
+        if bestText == nil || bestText!.count < 24 {
+            var visited = 0
+            var chunks: [String] = []
+            collectStaticTextChunks(from: element, depth: 0, maxDepth: 6, visited: &visited, maxNodes: 120, into: &chunks)
+            if !chunks.isEmpty {
+                let joined = chunks.joined(separator: "")
+                if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   (bestText == nil || joined.count > bestText!.count) {
+                    bestText = joined
+                }
             }
         }
-        return nil
+        return bestText
     }
 
     private static func collectStaticTextChunks(
