@@ -112,8 +112,59 @@ def test_zero_extra_encoder_acoustic_rag_temporal_nms_and_latency():
     assert avg_ms < 5.0
 
 
+def test_audio_rag_pipeline_and_coadaptation():
+    from idiolect import AudioRAGPipeline
+
+    rng = np.random.default_rng(42)
+    dim = 1024
+    v_supa = rng.standard_normal(dim).astype(np.float32)
+    af = np.tile(v_supa, (10, 1)) + rng.standard_normal((10, dim)).astype(np.float32) * 0.02
+
+    with tempfile.TemporaryDirectory() as tmp:
+        rag = AudioRAGPipeline(storage_dir=tmp)
+        vocab_pool = ["Supabase", "Superbase", "Docker"]
+
+        # Learn a user correction: Superbase -> Supabase
+        rag.learn(
+            af,
+            corrected_text="Supabase로 배포할게요",
+            vocab_pool=vocab_pool,
+            app_bundle="com.microsoft.VSCode",
+            language="Korean",
+            is_correction=True,
+        )
+
+        hints, _ = rag.retrieve(
+            af,
+            vocab_pool=vocab_pool,
+            app_bundle="com.microsoft.VSCode",
+            language="Korean",
+            max_terms=8,
+        )
+        assert "Supabase" in hints, hints
+        # Confirmed-Only Phonetic NMS must suppress unconfirmed colliding distractor "Superbase"
+        assert "Superbase" not in hints, hints
+
+        # Joint co-adaptation replay must run cleanly and preserve learned ranking
+        stats = rag.refine_from_history(
+            [
+                {
+                    "af_new": af,
+                    "text": "Supabase로 Docker 배포할게요",
+                    "app": "com.microsoft.VSCode",
+                    "language": "Korean",
+                    "is_correction": True,
+                }
+            ],
+            epochs=2,
+        )
+        assert stats["refined_terms"] >= 1
+        assert stats["fm_updates"] >= 1
+
+
 if __name__ == "__main__":
     test_multilingual_phoneme_equivalence()
     test_zero_shot_multilingual_candidate_ranking()
     test_zero_extra_encoder_acoustic_rag_temporal_nms_and_latency()
+    test_audio_rag_pipeline_and_coadaptation()
     print("ALL IDIOLECT CORE TESTS PASSED!")

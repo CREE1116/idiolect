@@ -1,4 +1,4 @@
-# `idiolect` — Personalized Audio RAG & Voice Reranking Library
+# `idiolect-core` — Personalized Audio RAG & Voice Reranking Library
 
 OS-independent, pure-NumPy personalization layer for **any local or streaming ASR engine** (Qwen3-ASR, Whisper, Parakeet, etc.).  
 Turns any speech-to-text model into a self-adapting voice recognizer in `<1ms` per utterance — with **zero extra neural encoders** and **zero cloud calls**.
@@ -7,17 +7,21 @@ Turns any speech-to-text model into a self-adapting voice recognizer in `<1ms` p
 
 | Module | What it does | Cost |
 | :--- | :--- | :---: |
-| `AudioRAGPipeline` | End-to-end 3-stage Retrieval → Ranking → Phonetic NMS pipeline | `<1.0ms` |
+| `AudioRAGPipeline` | End-to-end 3-stage Retrieval → Ranking → Confirmed-Only Phonetic NMS + Joint Co-Adaptation (`refine_from_history`) | `<1.0ms` |
 | `AudioTextTwoTower` | Matches frame-level ASR encoder features `[T, D]` against your entire vocabulary + **1-Shot Accent EMA** | `0.71 MB` · `<0.5ms` |
 | `OnlineFMReranker` | Wide+FM online reranker using `(app × term, prev × term, lang × term)` crosses | `<0.2ms` |
 | `AcousticRAG` | Clean salient-only acoustic memory & 2D voice knowledge graph builder | `<0.3ms` |
 | `PersonalPhonemeLexicon` & `phoneme` | Korean Jamo decomposition + cross-script English-to-Hangul weighted phonetic similarity + Confirmed-Only Phonetic NMS | `<0.1ms` |
 
-## Quick Start
+## Installation
 
 ```bash
-pip install -e packages/idiolect
+pip install idiolect-core
 ```
+
+*(From source monorepo: `pip install -e packages/idiolect`)*
+
+## Quick Start
 
 ```python
 import numpy as np
@@ -50,11 +54,19 @@ rag.learn(
 # Next utterance: Confirmed-Only Phonetic NMS automatically suppresses "Superbase" in favor of "Supabase".
 ```
 
+### Joint Co-Adaptation (with Speaker Encoder Adaptation)
+
+When you adapt your ASR's acoustic encoder (e.g. 18-Layer Audio-Tower LayerNorm-Only), call `refine_from_history()` with the recomputed features `af_new` so the recommender and acoustic prototypes stay aligned with zero representation drift:
+
+```python
+rag.refine_from_history(recomputed_samples, epochs=2)
+```
+
 ## Proven Benchmark Gains (`bench/run.py`)
 
-Measured on top of `Idiolect-ASR 0.6B Global v0.6`:
-- **Personal recordings (`real_self_v1`, n=265)**: `mix.latin_term_recall` `0.677 → 0.807` (`+12.9%p`), `term.b_wer` `0.323 → 0.194` (`-40.0%`), `distractor_inserted` `-77.6%`, mean injected candidates `8.02 → 2.64`.
-- **Public generalization (`public_v0`, n=260)**: `mix.mer` `-24.4%`, `term.u_wer` `-53.8%`.
+Measured on top of `Idiolect-ASR 0.6B Global v0.6` (`0.96 GB`):
+- **Personal recordings (`real_self_v1`, n=265)**: `mix.latin_term_recall` `67.7% → 83.9%` (`13×` vs Whisper-v3-Turbo), `term.b_wer` `0.3226 → 0.1613` (`-50%`), `learn.recall_post` `87.5%`, `retrieval.recall` `90.3%`.
+- **Public generalization (`public_v0`, n=260)**: `mix.latin_term_recall` `80.0% → 84.0%`, `term.b_wer` `0.1739`, `term.u_wer` `0.3095 → 0.1740`.
 
 ## License
 
