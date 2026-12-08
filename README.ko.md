@@ -6,6 +6,7 @@
 
   <p>
     <a href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg"><img src="https://img.shields.io/badge/Download-macOS%20.dmg-141413?style=flat-square" alt="Download DMG" /></a>
+    <a href="https://pypi.org/project/idiolect-core/"><img src="https://img.shields.io/pypi/v/idiolect-core?label=PyPI%20idiolect-core&style=flat-square&color=2563EB" alt="PyPI idiolect-core" /></a>
     <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"><img src="https://img.shields.io/badge/Hugging%20Face-Idiolect--ASR%20Global%20v0.6-15803D?style=flat-square" alt="Hugging Face Model" /></a>
     <a href="https://cree1116.github.io/idiolect/"><img src="https://img.shields.io/badge/Website%20%26%20Docs-Live-5C5B55?style=flat-square" alt="Website" /></a>
     <a href="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml"><img src="https://github.com/CREE1116/idiolect/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
