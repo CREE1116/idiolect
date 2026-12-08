@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.1",
+            date: "2026-12-09",
+            headline: "메뉴바 미니멀 학습 프로그레스바 · 노치 HUD 정리 · 아키텍처 문서 및 idiolect-core 패키징",
+            highlights: [
+                "노치 HUD에서 목소리 학습 캡슐을 제거해 받아쓰기 전용으로 깔끔하게 유지합니다",
+                "메뉴바 강아지 아이콘 옆 숫자(3/12) 텍스트를 없애고, 아이콘 바로 아래에 얇은 2.5pt 진행 바가 차오르도록 개선했습니다",
+                "논문 스타일 아키텍처 구조도(Figure 1, 한/영 SVG) 추가 및 Audio RAG V5 순수 NumPy 라이브러리(idiolect-core v0.2.0) PyPI 패키징",
+                "슬림화된 Rust 정제 코어(polish.rs)에 맞춰 Swift 통합 셀프 테스트(--self-test) 정합성 수정"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.0",
             date: "2026-12-09",
             headline: "Audio RAG V5 라이브러리 분리 · 18층 Audio-Tower LN 발음 적응 · 발음 지식 그래프(Voice Wiki)",

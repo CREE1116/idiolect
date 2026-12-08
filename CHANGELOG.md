@@ -2,6 +2,21 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.1] - 2026-12-09
+
+### Improved
+- **Minimal Menu Bar Training Progress & Clean Notch HUD**:
+  - Removed the training progress/completion capsule from the Dynamic Notch HUD so the notch stays dedicated exclusively to dictation.
+  - Replaced the `step/total` text next to the menu bar puppy icon with a crisp `18×2.5pt` template progress bar drawn cleanly underneath the puppy inside the same `21×21pt` icon frame.
+- **Documentation & Packaging**:
+  - Added publication-grade *Attention Is All You Need* (Figure 1) style architecture SVG diagrams (`assets/readme/architecture-figure.svg` & `architecture-figure-ko.svg`) and updated `ARCHITECTURE.md`, `README.md`, `README.ko.md`, and `site/docs/index.html` to v0.5 specs.
+  - Packaged `packages/idiolect` as `idiolect-core` (`v0.2.0`) with GitHub Actions PyPI Trusted Publisher workflow (`.github/workflows/pypi.yml`).
+
+### Fixed
+- **CI Integration Self-Test**: Aligned Swift `--self-test` polish assertions in `IdiolectApp.swift` with the slimmed `polish.rs` behavior.
+
+---
+
 ## [0.5.0] - 2026-12-09
 
 ### Added
