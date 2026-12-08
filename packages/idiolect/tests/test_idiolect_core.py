@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+
+from idiolect import (
+    AcousticRAG,
+    EngineContext,
+    PhoneticEngine,
+    to_phonemes,
+    weighted_phoneme_similarity,
+)
+
+
+def test_multilingual_phoneme_equivalence():
+    # Docker / 도커 / ドッカー should all collapse into a tight phonetic neighborhood
+    p_en = to_phonemes("Docker")
+    p_ko = to_phonemes("도커")
+    p_ja = to_phonemes("ドッカー")
+    assert weighted_phoneme_similarity(p_en, p_ko) >= 0.80, (p_en, p_ko)
+    assert weighted_phoneme_similarity(p_en, p_ja) >= 0.80, (p_en, p_ja)
+    assert weighted_phoneme_similarity(p_ko, p_ja) >= 0.85, (p_ko, p_ja)
+
+    # Split Korean loanwords vs English tech terms
+    assert weighted_phoneme_similarity(to_phonemes("포스트 그레스 큐 엘"), to_phonemes("PostgreSQL")) >= 0.72
+    assert weighted_phoneme_similarity(to_phonemes("수파베이스"), to_phonemes("Supabase")) >= 0.75
+    assert weighted_phoneme_similarity(to_phonemes("쿠버네티스"), to_phonemes("Kubernetes")) >= 0.75
+    assert weighted_phoneme_similarity(to_phonemes("패스트 에이피아이"), to_phonemes("FastAPI")) >= 0.75
+    assert weighted_phoneme_similarity(to_phonemes("클라우드플레어"), to_phonemes("Cloudflare")) >= 0.72
+
+    # Unrelated words stay low
+    assert weighted_phoneme_similarity(to_phonemes("화요일"), to_phonemes("목요일")) < 0.65
+    assert weighted_phoneme_similarity(to_phonemes("점심 메뉴"), to_phonemes("Kubernetes")) < 0.40
+
+
+def test_zero_shot_multilingual_candidate_ranking():
+    engine = PhoneticEngine()
+    engine.register_term("Docker", lang="en", context=EngineContext(app="vscode"))
+    engine.register_term("도커", lang="ko", context=EngineContext(app="kakaotalk"))
+    engine.register_term("ドッカー", lang="ja", context=EngineContext(app="slack"))
+    engine.register_term("PostgreSQL", lang="en", context=EngineContext(app="vscode"))
+    engine.register_term("Kubernetes", lang="en", context=EngineContext(app="vscode"))
+
+    # Same sound "도커" -> returns all 3 script variants, ranked by app context!
+    ide_spans = engine.suggest(phonemes="도커", context=EngineContext(app="vscode", lang="en"))
+    assert ide_spans and ide_spans[0].candidates[0].text == "Docker"
+    assert {"Docker", "도커", "ドッカー"}.issubset({c.text for c in ide_spans[0].candidates})
+
+    chat_spans = engine.suggest(phonemes="도커", context=EngineContext(app="kakaotalk", lang="ko"))
+    assert chat_spans and chat_spans[0].candidates[0].text == "도커"
+
+    ja_spans = engine.suggest(phonemes="도커", context=EngineContext(app="slack", lang="ja"))
+    assert ja_spans and ja_spans[0].candidates[0].text == "ドッカー"
+
+    # Space-split ASR draft rescue
+    draft_spans = engine.suggest(draft_text="오늘 포스트 그레스 큐 엘 인덱스 확인", context=EngineContext(app="vscode"))
+    top_terms = [s.candidates[0].text for s in draft_spans]
+    assert "PostgreSQL" in top_terms, top_terms
+
+
+def test_zero_extra_encoder_acoustic_rag_temporal_nms_and_latency():
+    rng = np.random.default_rng(7)
+    dim = 1024  # e.g. Qwen3-ASR audio_tower dim (also auto-adapts to Whisper 512/768/1280)
+
+    v_docker = rng.standard_normal(dim).astype(np.float32)
+    v_react = rng.standard_normal(dim).astype(np.float32)
+    v_noise = rng.standard_normal((12, dim)).astype(np.float32)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        engine = PhoneticEngine(storage_dir=tmp)
+        # Same phonetic vector stored under 3 different apps/scripts
+        h_docker = np.tile(v_docker, (8, 1)) + rng.standard_normal((8, dim)).astype(np.float32) * 0.03
+        h_react = np.tile(v_react, (8, 1)) + rng.standard_normal((8, dim)).astype(np.float32) * 0.03
+
+        engine.observe("Docker", audio_features=h_docker, context=EngineContext(app="vscode", lang="en"), terms=["Docker"])
+        engine.observe("도커", audio_features=h_docker, context=EngineContext(app="kakaotalk", lang="ko"), terms=["도커"])
+        engine.observe("ドッカー", audio_features=h_docker, context=EngineContext(app="slack", lang="ja"), terms=["ドッカー"])
+        engine.observe("React", audio_features=h_react, context=EngineContext(app="vscode", lang="en"), terms=["React"])
+
+        # Multi-term utterance: [React ... noise ... Docker]
+        h_multi = np.vstack([h_react, v_noise, h_docker])
+        spans_ide = engine.suggest(audio_features=h_multi, context=EngineContext(app="vscode", lang="en"))
+        assert [s.candidates[0].text for s in spans_ide] == ["React", "Docker"]
+        assert spans_ide[0].start_sec < spans_ide[1].start_sec
+
+        # Same audio in KakaoTalk -> 도커 wins for the Docker window!
+        spans_chat = engine.suggest(audio_features=h_docker, context=EngineContext(app="kakaotalk", lang="ko"))
+        assert spans_chat[0].candidates[0].text == "도커"
+
+        # Verify persistence reload
+        engine2 = PhoneticEngine(storage_dir=tmp)
+        spans_reloaded = engine2.suggest(audio_features=h_docker, context=EngineContext(app="slack", lang="ja"))
+        assert spans_reloaded[0].candidates[0].text == "ドッカー"
+
+    # Latency benchmark at N=2,000 stored windows
+    rag = AcousticRAG()
+    rag.vectors = rng.standard_normal((2000, dim)).astype(np.float32)
+    rag.vectors /= np.linalg.norm(rag.vectors, axis=1, keepdims=True)
+    rag.meta = [
+        {"term": f"Term{i}", "app": "vscode", "lang": "en", "count": 1, "is_correction": False, "updated_at": 0.0}
+        for i in range(2000)
+    ]
+    query_h = rng.standard_normal((36, dim)).astype(np.float32)  # ~3s utterance
+    t0 = time.perf_counter()
+    for _ in range(20):
+        rag.retrieve_spans(query_h, context=EngineContext(app="vscode", lang="en"))
+    avg_ms = (time.perf_counter() - t0) * 1000.0 / 20.0
+    print(f"AcousticRAG latency @ N=2,000 windows (dim=1024): {avg_ms:.3f} ms")
+    assert avg_ms < 5.0
+
+
+if __name__ == "__main__":
+    test_multilingual_phoneme_equivalence()
+    test_zero_shot_multilingual_candidate_ranking()
+    test_zero_extra_encoder_acoustic_rag_temporal_nms_and_latency()
+    print("ALL IDIOLECT CORE TESTS PASSED!")

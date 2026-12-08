@@ -62,10 +62,10 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var subtitle: String {
         switch self {
-        case .koreanEnglish: return "Korean + English · Idiolect-ASR Global v0.6 (960 MB)"
-        case .english: return "English filler removal & ITN · Idiolect-ASR Global v0.6 (960 MB)"
-        case .japaneseEnglish: return "Japanese + English · Idiolect-ASR Global v0.6 (960 MB)"
-        case .chineseEnglish: return "Chinese + English · Idiolect-ASR Global v0.6 (960 MB)"
+        case .koreanEnglish: return "Korean + English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
+        case .english: return "English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
+        case .japaneseEnglish: return "Japanese + English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
+        case .chineseEnglish: return "Chinese + English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
         }
     }
 
@@ -88,7 +88,7 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     var recommendedHFRepo: String {
-        "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+        "mlx-community/cohere-transcribe-2.0-nano-8bit"
     }
 
     var calibrationPrompts: [String] {

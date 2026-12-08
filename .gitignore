@@ -21,9 +21,11 @@ dist/
 venv/
 __pycache__/
 *.pyc
+*.egg-info/
+.cache/
 experiments/
-training/idiolect-asr/data/
-training/idiolect-asr/checkpoints/
+training/*/data/
+training/*/checkpoints/
 training/idiolect-asr/export/
 training/idiolect-asr/outputs/
 *.safetensors

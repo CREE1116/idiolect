@@ -75,6 +75,9 @@ mkdir -p "$APP_DIR/Contents/Resources"
 if [ -f "$ROOT_DIR/scripts/idiolect_asr_daemon.py" ]; then
     cp "$ROOT_DIR/scripts/idiolect_asr_daemon.py" "$APP_DIR/Contents/Resources/idiolect_asr_daemon.py"
 fi
+if [ -f "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" ]; then
+    cp "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" "$APP_DIR/Contents/Resources/idiolect_nano_tcpgen.py"
+fi
 if [ -f "$ROOT_DIR/assets/AppIcon.icns" ]; then
     cp "$ROOT_DIR/assets/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi

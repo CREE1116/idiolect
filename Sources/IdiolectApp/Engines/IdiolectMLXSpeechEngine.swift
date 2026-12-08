@@ -14,7 +14,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
         vocabBiasingEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
-        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+        hfRepoId: "mlx-community/cohere-transcribe-2.0-nano-8bit"
     )
 }
 
@@ -70,13 +70,13 @@ struct AcousticRAGMapResponse: Codable, Sendable, Equatable {
 /// Keeps the fused 8-bit MLX model warm in Unified Memory for ~200-350ms 1-pass
 /// transcription + filler removal + punctuation + Ko-En vocab biasing.
 final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
-    let displayName = "Idiolect-ASR 0.6B (MLX 전용)"
+    let displayName = "Cohere Transcribe 2.0 Nano (MLX)"
     let engineId = "idiolect-mlx"
     let capabilities = SpeechEngineCapabilities(
         supportsStreaming: false,
-        supportsWordTimestamps: false,
+        supportsWordTimestamps: true,
         supportsContextualBias: true,
-        memoryFootprintLabel: "~960 MB (8-bit MLX)"
+        memoryFootprintLabel: "~568 MB (8-bit MLX)"
     )
 
     private let lock = NSLock()
@@ -120,6 +120,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         let fm = FileManager.default
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let candidates: [URL] = [
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/cohere-nano-bench/.venv/bin/python"),
             appSupport.appendingPathComponent("Idiolect/runtime/.venv/bin/python"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/qwen3-asr-refine/.venv/bin/python"),
             Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
@@ -142,11 +143,12 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
-    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+    static let huggingFaceRepoID = "mlx-community/cohere-transcribe-2.0-nano-8bit"
 
     static func resolveModelDirectory() -> URL? {
         let fm = FileManager.default
         let candidates: [URL] = [
+            modelsBaseDirectory.appendingPathComponent("cohere-transcribe-2.0-nano-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.6-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.5-8bit"),

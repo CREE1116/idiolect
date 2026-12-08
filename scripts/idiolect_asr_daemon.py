@@ -16,10 +16,12 @@ Design goals:
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -39,6 +41,50 @@ from mlx.utils import tree_flatten, tree_map
 from mlx_audio.stt import load as load_stt
 from mlx_lm.tuner.lora import LoRALinear
 from mlx_lm.tuner.utils import linear_to_lora_layers
+
+try:
+    from idiolect import (
+        EngineContext,
+        MemoryRecommender,
+        PersonalPhonemeLexicon,
+        to_phonemes,
+        weighted_phoneme_similarity,
+    )
+    _HAS_IDIOLECT_CORE = True
+except Exception:
+    _HAS_IDIOLECT_CORE = False
+
+try:
+    _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+    if _SCRIPTS_DIR not in sys.path:
+        sys.path.insert(0, _SCRIPTS_DIR)
+    from idiolect_nano_tcpgen import IdiolectNanoRuntime
+    _HAS_NANO_TCPGEN = True
+except Exception:
+    _HAS_NANO_TCPGEN = False
+
+_COHERE_LANG_MAP = {
+    "Korean": "ko",
+    "English": "en",
+    "Japanese": "ja",
+    "Chinese": "zh",
+}
+
+_KO_PARTICLES = (
+    "에서는", "으로는", "에게는", "한테는", "까지는", "부터는",
+    "에서", "으로", "에게", "한테", "까지", "부터", "처럼", "보다", "이랑", "하고", "에도", "에는",
+    "은", "는", "이", "가", "을", "를", "의", "에", "로", "도", "만", "랑", "과", "와",
+)
+_KO_HESITATION_FILLERS = frozenset({"어", "음", "으음"})
+
+
+def _split_ko_particle(word: str) -> tuple[str, str, str]:
+    m = re.match(r"^(.*?)([.,?!…]*)$", word)
+    body, punct = (m.group(1), m.group(2)) if m else (word, "")
+    for p in _KO_PARTICLES:
+        if len(body) > len(p) + 1 and body.endswith(p):
+            return body[: -len(p)], p, punct
+    return body, "", punct
 
 PERSONAL_LORA_CONFIG = {
     "rank": 4,
@@ -207,6 +253,10 @@ class AcousticRAGMemory:
         wins = extract_audio_windows(af_np)
         if wins.shape[0] == 0:
             return 0
+        # Auto-reset if audio encoder dimension changed (e.g. Qwen3-ASR 1024 <-> Cohere Nano 768)
+        if self.vectors.size > 0 and self.vectors.shape[1] != wins.shape[1]:
+            self.vectors = np.zeros((0, 0), dtype=np.float32)
+            self.meta = []
 
         if wins.shape[0] > 8:
             idxs = np.linspace(0, wins.shape[0] - 1, 8, dtype=int)
@@ -423,10 +473,16 @@ class MLXRuntimeState:
         _chmod_safe(self.personal_dir, 0o700)
         _chmod_safe(self.samples_dir, 0o700)
         self.acoustic_rag = AcousticRAGMemory(self.personal_dir / "acoustic_rag")
+        self.recommender = (
+            MemoryRecommender(storage_dir=self.personal_dir / "recommender")
+            if _HAS_IDIOLECT_CORE
+            else None
+        )
 
         self.idle_sleep_seconds = max(30, idle_sleep_seconds)
         self.auto_train_threshold = max(3, auto_train_threshold)
         self.model = None
+        self.nano_tcpgen = None
         self.lora_attached = False
         self.last_used_at = time.monotonic()
         self.last_latency_ms = 0.0
@@ -481,6 +537,7 @@ class MLXRuntimeState:
 
     def _unload_locked(self) -> None:
         self.model = None
+        self.nano_tcpgen = None
         self.lora_attached = False
         try:
             mx.clear_cache()
@@ -579,6 +636,113 @@ class MLXRuntimeState:
         mx.eval(h16, af)
         return h16, af, int(num_audio_tokens)
 
+    def _is_cohere_model_locked(self) -> bool:
+        m = getattr(self.model, "model", None)
+        return isinstance(m, dict) and "encoder" in m and "decoder" in m
+
+    def _extract_cohere_encoder_locked(self, audio_np: np.ndarray) -> np.ndarray:
+        feats, lengths = self.model._frontend([audio_np.astype(np.float32)])
+        enc_out = self.model.encode(feats, lengths, timestamps=False)
+        enc_h = enc_out[0] if isinstance(enc_out, tuple) else enc_out
+        mx.eval(enc_h)
+        return np.array(enc_h[0].astype(mx.float32))
+
+    def _apply_cohere_word_rag_locked(
+        self,
+        words_meta: list[dict],
+        enc_h: np.ndarray,
+        vocab_list: list[str],
+        app_bundle: str,
+        language: str,
+        frame_hz: float = 12.5,
+    ) -> tuple[str, list[str]]:
+        if not words_meta:
+            return "", []
+
+        # Combine request vocab + persistent phoneme lexicon (if idiolect core available)
+        lex = None
+        if _HAS_IDIOLECT_CORE:
+            lex = PersonalPhonemeLexicon(self.personal_dir / "phoneme_lexicon.json")
+            for v in vocab_list:
+                if v and v.strip():
+                    try:
+                        lex.register_term(v.strip(), context=EngineContext(app=app_bundle))
+                    except Exception:
+                        pass
+
+        ctx = EngineContext(app=app_bundle, lang=_COHERE_LANG_MAP.get(language, "ko")) if _HAS_IDIOLECT_CORE else None
+        tokens = [w.get("text", w.get("word", "")) for w in words_meta]
+        n = len(tokens)
+        out_tokens: list[str] = []
+        matched_terms: list[str] = []
+        i = 0
+
+        while i < n:
+            bare0, _, _ = _split_ko_particle(tokens[i])
+            if bare0 in _KO_HESITATION_FILLERS:
+                i += 1
+                continue
+
+            best = None  # (score, span_len, term, particle, punct)
+            for span_len in range(1, min(4, n - i) + 1):
+                last_stem, last_part, last_punct = _split_ko_particle(tokens[i + span_len - 1])
+                span_text = " ".join(tokens[i : i + span_len - 1] + [last_stem]).strip()
+                if len(span_text) < 2:
+                    continue
+
+                cand_scores: dict[str, float] = {}
+
+                # Signal 1: Word-Aligned Acoustic RAG on exact [start_sec, end_sec] encoder frames!
+                if len(self.acoustic_rag.meta) > 0 and self.acoustic_rag.vectors.size > 0 and self.acoustic_rag.vectors.shape[1] == enc_h.shape[1]:
+                    t0 = float(words_meta[i].get("start", 0.0))
+                    t1 = float(words_meta[i + span_len - 1].get("end", t0 + 0.3))
+                    f0 = max(0, int(round(t0 * frame_hz)))
+                    f1 = min(enc_h.shape[0], max(f0 + 1, int(round(t1 * frame_hz))))
+                    span_frames = enc_h[f0:f1]
+                    rag_hits = self.acoustic_rag.retrieve(
+                        span_frames, app_bundle=app_bundle, language=language, max_terms=2, min_cos=0.78
+                    )
+                    for r_idx, term in enumerate(rag_hits):
+                        cand_scores[term] = max(cand_scores.get(term, 0.0), 0.84 - r_idx * 0.04)
+
+                # Signal 2: Zero-Shot Weighted Phoneme Lexicon (packages/idiolect)
+                if lex is not None and ctx is not None:
+                    q_ph = to_phonemes(span_text)
+                    if len(q_ph) >= 3:
+                        ph_cands = lex.match_phonemes(q_ph, context=ctx, min_sim=0.71, top_k=2)
+                        for c in ph_cands:
+                            prev = cand_scores.get(c.text, 0.0)
+                            cand_scores[c.text] = (prev + 0.20) if prev > 0 else c.score
+
+                if cand_scores:
+                    top_term, top_score = max(cand_scores.items(), key=lambda kv: kv[1])
+                    # Guardrail: prevent overwriting normal Korean verbs/stems with short unrelated fragments
+                    if _HAS_IDIOLECT_CORE:
+                        q_ph_check = to_phonemes(span_text)
+                        t_ph_check = to_phonemes(top_term)
+                        ph_verify = weighted_phoneme_similarity(q_ph_check, t_ph_check)
+                        if ph_verify < 0.58:
+                            continue
+                        # Skip redundant Korean->Korean replacement that drops inflection/length
+                        is_en_or_kata = any(c.isascii() and c.isalpha() for c in top_term) or any("\u30a0" <= c <= "\u30ff" for c in top_term)
+                        if not is_en_or_kata and len(top_term) < 3:
+                            continue
+                    adj = top_score + (0.04 * (span_len - 1))
+                    if best is None or adj > best[0]:
+                        best = (adj, span_len, top_term, last_part, last_punct)
+
+            if best is not None and best[0] >= 0.74:
+                _, span_len, term, part, punct = best
+                out_tokens.append(f"{term}{part}{punct}")
+                if term not in matched_terms:
+                    matched_terms.append(term)
+                i += span_len
+            else:
+                out_tokens.append(tokens[i])
+                i += 1
+
+        return " ".join(out_tokens).strip(), matched_terms
+
     def _is_personal_lora_compatible(self) -> bool:
         if not self.adapter_path.exists():
             return False
@@ -593,6 +757,56 @@ class MLXRuntimeState:
         t0 = time.perf_counter()
         self.model = load_stt(str(self.model_dir))
         self.lora_attached = False
+        if self._is_cohere_model_locked():
+            self.nano_tcpgen = None
+            use_tcpgen = os.environ.get("IDIOLECT_COHERE_TCPGEN", "1") == "1"
+            if use_tcpgen and _HAS_NANO_TCPGEN:
+                ckpt_candidates = [
+                    self.model_dir / "idiolect_nano_tcpgen_v0.5.safetensors",
+                    Path(__file__).resolve().parents[1]
+                    / "training"
+                    / "idiolect-nano"
+                    / "checkpoints"
+                    / "idiolect_nano_tcpgen_v0.5.safetensors",
+                    self.model_dir / "idiolect_nano_tcpgen_v0.4.safetensors",
+                    Path(__file__).resolve().parents[1]
+                    / "training"
+                    / "idiolect-nano"
+                    / "checkpoints"
+                    / "idiolect_nano_tcpgen_v0.4.safetensors",
+                ]
+                for ckpt in ckpt_candidates:
+                    if ckpt.exists():
+                        self.nano_tcpgen = IdiolectNanoRuntime(
+                            self.model,
+                            ckpt,
+                            profile_path=self.personal_dir / "mel_eq_profile.npz",
+                        )
+                        print(
+                            f"[IdiolectMLX] Loaded Cohere Nano + Idiolect-Nano TCPGen {self.nano_tcpgen.version} ({ckpt.name}, eq_updates={self.nano_tcpgen.eq_updates}, rate_ema={self.nano_tcpgen.rate_ema:.2f}) in {time.perf_counter() - t0:.2f}s",
+                            flush=True,
+                        )
+                        break
+            if self.recommender is not None:
+                tt_candidates = [
+                    self.model_dir / "idiolect_two_tower_v0.1.npz",
+                    Path(__file__).resolve().parents[1]
+                    / "training"
+                    / "idiolect-nano"
+                    / "checkpoints"
+                    / "idiolect_two_tower_v0.1.npz",
+                ]
+                for ttp in tt_candidates:
+                    if ttp.exists() and self.recommender.load_two_tower(ttp):
+                        print(f"[IdiolectMLX] Loaded Audio-Text Two-Tower ({ttp.name})", flush=True)
+                        break
+            if self.nano_tcpgen is None:
+                print(
+                    f"[IdiolectMLX] Loaded Stock Cohere Transcribe 2.0 Nano + Harness ({self.model_dir.name}) in {time.perf_counter() - t0:.2f}s",
+                    flush=True,
+                )
+            self.last_used_at = time.monotonic()
+            return
         if self._is_personal_lora_compatible():
             self._attach_personal_lora_locked(load_existing=True)
             print(f"[IdiolectMLX] Loaded {self.model_dir.name} + personal_lora in {time.perf_counter() - t0:.2f}s", flush=True)
@@ -693,6 +907,97 @@ class MLXRuntimeState:
             self.ensure_loaded_locked()
             self.last_used_at = time.monotonic()
 
+            if self._is_cohere_model_locked():
+                cohere_lang = _COHERE_LANG_MAP.get(lang_arg, "ko")
+                if self.nano_tcpgen is not None:
+                    t0 = time.perf_counter()
+                    enc_raw_np, enc_proj_mx = self.nano_tcpgen.encode(padded)
+                    if self.recommender is not None:
+                        scored_cands = self.recommender.recommend(
+                            audio_features=enc_raw_np,
+                            explicit_vocab=vocab_list,
+                            context=EngineContext(app=app_bundle, lang=cohere_lang),
+                            top_k=8,
+                        )
+                    else:
+                        scored_cands = [(v.strip(), 0.72) for v in vocab_list if v and v.strip()][:8]
+                    audio_sec = max(1.0, float(audio.size) / 16000.0)
+                    dyn_max_tokens = max(96, min(320, int(audio_sec * 24) + 48))
+                    raw_text, copied_terms, _ = self.nano_tcpgen.decode(
+                        enc_proj_mx,
+                        lang_code=cohere_lang,
+                        scored_candidates=scored_cands,
+                        max_tokens=dyn_max_tokens,
+                    )
+                    text = collapse_repetition_loop(raw_text)
+                    try:
+                        self.nano_tcpgen.observe_speaking_rate(audio_sec, text, lang_code=cohere_lang)
+                    except Exception:
+                        pass
+                    if self.recommender is not None and copied_terms:
+                        self.recommender.record_observation(
+                            text,
+                            context=EngineContext(app=app_bundle, lang=cohere_lang),
+                            terms=copied_terms,
+                            suggested_terms=[t for t, _ in scored_cands],
+                            is_correction=False,
+                        )
+                    ms = (time.perf_counter() - t0) * 1000.0
+                    self.last_latency_ms = ms
+                    self.last_used_at = time.monotonic()
+                    try:
+                        mx.clear_cache()
+                    except Exception:
+                        pass
+                    return {
+                        "text": text,
+                        "latency_ms": round(ms, 1),
+                        "system_prompt": f"idiolect-nano-tcpgen-{self.nano_tcpgen.version} | lang={cohere_lang} | cands={len(scored_cands)}",
+                        "rag_terms": copied_terms,
+                    }
+
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                    tmp_path = tmp.name
+                try:
+                    sf.write(tmp_path, padded, 16000)
+                    t0 = time.perf_counter()
+                    enc_h = self._extract_cohere_encoder_locked(padded)
+                    out = self.model.generate(
+                        tmp_path,
+                        language=cohere_lang,
+                        transcript_mode="clean",
+                        word_timestamps=True,
+                        verbose=False,
+                    )
+                    raw_text = (out.text if hasattr(out, "text") else str(out)).strip()
+                    words_meta = (
+                        out.segments[0]["words"]
+                        if (hasattr(out, "segments") and out.segments and "words" in out.segments[0])
+                        else []
+                    )
+                    if words_meta:
+                        text, rag_terms = self._apply_cohere_word_rag_locked(
+                            words_meta, enc_h, vocab_list, app_bundle, lang_arg
+                        )
+                    else:
+                        text, rag_terms = raw_text, []
+                    text = collapse_repetition_loop(text or raw_text)
+                    ms = (time.perf_counter() - t0) * 1000.0
+                    self.last_latency_ms = ms
+                    self.last_used_at = time.monotonic()
+                    try:
+                        mx.clear_cache()
+                    except Exception:
+                        pass
+                    return {
+                        "text": text,
+                        "latency_ms": round(ms, 1),
+                        "system_prompt": f"cohere-nano | lang={cohere_lang} | mode=clean",
+                        "rag_terms": rag_terms,
+                    }
+                finally:
+                    Path(tmp_path).unlink(missing_ok=True)
+
             rag_terms: list[str] = []
             try:
                 if len(self.acoustic_rag.meta) > 0:
@@ -785,6 +1090,50 @@ class MLXRuntimeState:
         rag_added = 0
         with self.lock:
             self.ensure_loaded_locked()
+            if self._is_cohere_model_locked():
+                cohere_lang = _COHERE_LANG_MAP.get(lang_arg, "ko")
+                enc_h = (
+                    self.nano_tcpgen.encode(padded)[0]
+                    if self.nano_tcpgen is not None
+                    else self._extract_cohere_encoder_locked(padded)
+                )
+                rag_added = self.acoustic_rag.add_utterance(
+                    enc_h,
+                    text=corrected,
+                    app_bundle=app_bundle,
+                    language=lang_arg,
+                    is_correction=not is_positive,
+                )
+                if self.recommender is not None:
+                    self.recommender.record_observation(
+                        corrected,
+                        audio_features=enc_h,
+                        context=EngineContext(app=app_bundle, lang=cohere_lang),
+                        is_correction=not is_positive,
+                    )
+                if _HAS_IDIOLECT_CORE and not is_positive:
+                    lex = PersonalPhonemeLexicon(self.personal_dir / "phoneme_lexicon.json")
+                    for term in extract_salient_terms(corrected):
+                        # Only persist English/Katakana/multi-char proper nouns into phoneme lexicon (avoid generic 2-char Korean stems)
+                        is_non_ko = any(c.isascii() and c.isalpha() for c in term) or any("\u30a0" <= c <= "\u30ff" for c in term)
+                        if not is_non_ko and len(term) < 3:
+                            continue
+                        try:
+                            lex.register_term(term, context=EngineContext(app=app_bundle))
+                        except Exception:
+                            pass
+                try:
+                    mx.clear_cache()
+                except Exception:
+                    pass
+                return {
+                    "captured": True,
+                    "sample_kind": sample_kind,
+                    "rag_added": rag_added,
+                    "rag_total_entries": len(self.acoustic_rag.meta),
+                    "total_samples": len(self._list_sample_jsons()),
+                    "auto_train_triggered": False,
+                }
             try:
                 h16_mx, audio_features, num_audio_tokens = self._extract_audio_h16_and_features_locked(padded)
                 h16_np = np.array(h16_mx.astype(mx.float16))
@@ -1082,6 +1431,10 @@ class MLXRuntimeState:
 
 
 def make_handler(state: MLXRuntimeState):
+    # MLX CPU/Metal streams are thread-affine; pin all MLX calls to one dedicated worker thread
+    # while keeping /health lock-free and instantaneous on ThreadingHTTPServer threads.
+    mlx_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-worker")
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
@@ -1109,9 +1462,9 @@ def make_handler(state: MLXRuntimeState):
             try:
                 if self.path == "/warmup":
                     payload = json.loads(body.decode("utf-8")) if body else {}
-                    self._send_json(200, state.warmup(payload.get("model_dir")))
+                    self._send_json(200, mlx_executor.submit(state.warmup, payload.get("model_dir")).result())
                 elif self.path == "/sleep":
-                    self._send_json(200, state.sleep())
+                    self._send_json(200, mlx_executor.submit(state.sleep).result())
                 elif self.path == "/transcribe":
                     lang = unquote(self.headers.get("X-Language", "Korean"))
                     mode = unquote(self.headers.get("X-Mode", "clean"))
@@ -1120,18 +1473,17 @@ def make_handler(state: MLXRuntimeState):
                     context = unquote(self.headers.get("X-Context", ""))
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
-                    self._send_json(
-                        200,
-                        state.transcribe_pcm16k(
-                            body,
-                            lang,
-                            mode,
-                            vocab_list,
-                            app_bundle=app_bundle,
-                            style=style,
-                            context=context,
-                        ),
-                    )
+                    res = mlx_executor.submit(
+                        state.transcribe_pcm16k,
+                        body,
+                        lang,
+                        mode,
+                        vocab_list,
+                        app_bundle=app_bundle,
+                        style=style,
+                        context=context,
+                    ).result()
+                    self._send_json(200, res)
                 elif self.path == "/capture_correction":
                     corrected = unquote(self.headers.get("X-Corrected-Text", ""))
                     lang = unquote(self.headers.get("X-Language", "Korean"))
@@ -1142,20 +1494,19 @@ def make_handler(state: MLXRuntimeState):
                     sample_kind = unquote(self.headers.get("X-Sample-Kind", "correction"))
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
-                    self._send_json(
-                        200,
-                        state.capture_correction(
-                            body,
-                            corrected,
-                            lang,
-                            mode,
-                            vocab_list,
-                            app_bundle=app_bundle,
-                            sample_kind=sample_kind,
-                            style=style,
-                            context=context,
-                        ),
-                    )
+                    res = mlx_executor.submit(
+                        state.capture_correction,
+                        body,
+                        corrected,
+                        lang,
+                        mode,
+                        vocab_list,
+                        app_bundle=app_bundle,
+                        sample_kind=sample_kind,
+                        style=style,
+                        context=context,
+                    ).result()
+                    self._send_json(200, res)
                 elif self.path == "/train_personal":
                     self._send_json(200, state.trigger_personal_training())
                 elif self.path == "/download":
