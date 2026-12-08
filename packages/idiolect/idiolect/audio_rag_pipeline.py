@@ -266,7 +266,7 @@ class AudioRAGPipeline:
             if ph:
                 for _, k_ph, k_corr, k_conf in kept:
                     winner_confirmed = (k_corr > corr) or (k_conf > conf and k_conf > 0)
-                    if winner_confirmed and k_ph and weighted_phoneme_similarity(ph, k_ph) >= 0.78:
+                    if winner_confirmed and k_ph and weighted_phoneme_similarity(ph, k_ph) >= 0.70:
                         suppressed = True
                         break
             if not suppressed:

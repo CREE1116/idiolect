@@ -158,6 +158,7 @@ def _english_word_to_upa(word: str) -> str:
         s = s.replace("or", "o")
         s = s.replace("f", "p")
         s = s.replace("v", "b")
+        s = re.sub(r"c([eiy])", r"s\1", s)
         s = s.replace("c", "k")
         s = s.replace("x", "ks")
         s = s.replace("z", "j")

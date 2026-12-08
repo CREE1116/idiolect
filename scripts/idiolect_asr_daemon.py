@@ -1096,6 +1096,15 @@ class MLXRuntimeState:
                         rag_terms = self.acoustic_rag.retrieve(
                             af_np, app_bundle=app_bundle, language=lang_arg, max_terms=3, min_cos=0.82
                         )
+                        if len(rag_terms) < 3 and self.rag_pipeline is not None:
+                            corr_hits = self.acoustic_rag.retrieve(
+                                af_np, app_bundle=app_bundle, language=lang_arg, max_terms=3, min_cos=0.74
+                            )
+                            for h in corr_hits:
+                                if h not in rag_terms and self.rag_pipeline.correct.get(h.lower(), 0) > 0:
+                                    rag_terms.append(h)
+                                    if len(rag_terms) >= 3:
+                                        break
             except Exception:
                 rag_terms, af_np = [], None
 

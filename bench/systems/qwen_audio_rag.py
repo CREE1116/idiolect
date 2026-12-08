@@ -825,4 +825,113 @@ class QwenAudioRAGV4(QwenAudioRAGV3):
             self._train_audio_ln()
 
 
+class QwenAudioRAGV5(QwenAudioRAGV4):
+    """Iteration 5: Precision-tuned Audio RAG harness.
+
+    Improvements over V4:
+      1. Soft-c English phoneme rule (ce/ci/cy -> s) + Confirmed-Only Phonetic NMS threshold 0.70
+         (cleanly suppresses Lancet vs Lance after confirmation).
+      2. Corrected-term priority retrieval: AcousticRAG uses min_cos=0.74 for user-corrected entries
+         while keeping 0.82 for unverified spoken entries.
+      3. Focused top-5 vocab= injection (max_terms=5) to prevent irrelevant background terms from
+         diluting Qwen attention on true acoustic hits.
+    """
+
+    def _phonetic_nms_and_rank(self, audio_hits, draft_hits, app, lang, max_terms=8):
+        limit = max_terms
+        cand_map: dict[str, dict] = {}
+
+        def add(term: str, *, from_audio: bool = False, from_draft: bool = False, rank_idx: int = 0) -> None:
+            t = term.strip()
+            if len(t) < 2:
+                return
+            k = t.lower()
+            canon = self.term_casing.get(k, t)
+            cur = cand_map.get(k)
+            if cur is None:
+                cand_map[k] = {
+                    "term": canon,
+                    "audio": from_audio,
+                    "draft": from_draft,
+                    "d_rank": rank_idx if from_draft else 99,
+                }
+            else:
+                cur["audio"] = cur["audio"] or from_audio
+                cur["draft"] = cur["draft"] or from_draft
+                if from_draft:
+                    cur["d_rank"] = min(cur["d_rank"], rank_idx)
+
+        for i, t in enumerate(draft_hits):
+            add(t, from_draft=True, rank_idx=i)
+        for i, t in enumerate(audio_hits):
+            add(t, from_audio=True, rank_idx=i)
+        if not cand_map:
+            return []
+
+        scored: list[tuple[float, str, str, int, int]] = []
+        for k, info in cand_map.items():
+            term = info["term"]
+            corr = self.term_correct.get(k, 0)
+            conf = self.term_confirm.get(k, 0)
+            tt_sc = self._last_tt_scores.get(term, 0.0)
+            idxs, vals = self.fm.featurize(
+                term=term,
+                audio_sim=(0.90 if info["audio"] else max(0.0, tt_sc)),
+                freq=min(1.0, conf / 5.0),
+                corr=min(1.0, corr / 2.0),
+                explicit=(k in self.term_casing),
+                app=app,
+                lang=lang,
+                prev_terms=self.recent_terms,
+            )
+            p_fm = self.fm.predict_proba(idxs, vals)
+            sc = (
+                (0.55 if info["draft"] else 0.0)
+                + (0.45 if info["audio"] else 0.0)
+                + 0.35 * p_fm
+                + min(0.65, 0.40 * corr + 0.15 * conf)
+                - (0.02 * info["d_rank"] if info["draft"] else 0.0)
+            )
+            ph = to_phonemes(term)
+            scored.append((sc, term, ph, corr, conf))
+
+        scored.sort(key=lambda x: -x[0])
+        kept: list[tuple[str, str, int, int]] = []
+        for _, term, ph, corr, conf in scored:
+            if len(kept) >= limit:
+                break
+            suppressed = False
+            if ph:
+                for _, k_ph, k_corr, k_conf in kept:
+                    winner_confirmed = (k_corr > corr) or (k_conf > conf and k_conf > 0)
+                    if winner_confirmed and k_ph and weighted_phoneme_similarity(ph, k_ph) >= 0.70:
+                        suppressed = True
+                        break
+            if not suppressed:
+                kept.append((term, ph, corr, conf))
+        return [t for t, _, _, _ in kept]
+
+    def transcribe(self, audio: np.ndarray, sr: int, ctx: dict) -> str:
+        # Temporarily lower min_cos only for user-corrected AcousticRAG entries during retrieve
+        orig_retrieve = self.state.acoustic_rag.retrieve
+
+        def _priority_retrieve(af_np, app_bundle="", language="Korean", max_terms=3, min_cos=0.82):
+            hits = orig_retrieve(af_np, app_bundle=app_bundle, language=language, max_terms=max_terms, min_cos=min_cos)
+            if len(hits) < max_terms:
+                corr_hits = orig_retrieve(af_np, app_bundle=app_bundle, language=language, max_terms=max_terms, min_cos=0.74)
+                for h in corr_hits:
+                    if h not in hits and self.term_correct.get(h.lower(), 0) > 0:
+                        hits.append(h)
+                        if len(hits) >= max_terms:
+                            break
+            return hits
+
+        self.state.acoustic_rag.retrieve = _priority_retrieve
+        try:
+            return super().transcribe(audio, sr, ctx)
+        finally:
+            self.state.acoustic_rag.retrieve = orig_retrieve
+
+
+
 
