@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.0",
+            date: "2026-12-09",
+            headline: "Audio RAG V5 라이브러리 분리 · 18층 Audio-Tower LN 발음 적응 · 발음 지식 그래프(Voice Wiki)",
+            highlights: [
+                "개인화 Audio RAG V5 (packages/idiolect 라이브러리 분리): Qwen 전용 Two-Tower(0.71 MB) + 1-Shot Accent EMA + Online Wide+FM 리랭커 + Confirmed-Only Phonetic NMS로 전문용어 오류율 -50%(0.1613), 한영 영문 재현율 83.9%를 달성했습니다",
+                "18층 Audio-Tower LayerNorm-Only + Joint Co-Adaptation (132 KB, ~8초): 28층 LLM 디코더는 100% 동결한 채 발음·음색만 적응시키고, 직후 Two-Tower와 Wide+FM 추천 시스템까지 함께 리파인먼트합니다",
+                "발음 지식 그래프(Idiolect Voice Wiki) & 청소 기능: 2D 발음 그래프(드래그·줌·1-hop 하이라이트)와 오른쪽 위키 카드(교정 백링크·[[이웃 링크]]) 및 원클릭 비우기 버튼을 추가했습니다",
+                "Dynamic Notch 학습 진행 HUD · 메뉴바 강아지 진행 표시 · MLX 모드 Rust 텍스트 리파인 바이패스 · Electron 3-Tier AX 수정 감지 보강"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.4.0",
             date: "2026-12-08",
             headline: "Idiolect-ASR Global v0.6 · 발음 RAG (시간축 NMS) · 오디오+디코더 Personal LoRA",

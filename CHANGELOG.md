@@ -2,6 +2,26 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.0] - 2026-12-09
+
+### Added
+- **Product + Library Architecture (`packages/idiolect` v0.2.0)**: Promoted the 3-stage personalized Audio RAG V5 engine (`AudioRAGPipeline`: Qwen `audio_tower` Two-Tower `0.71 MB` + 1-Shot Accent EMA + Clean Salient-Only Acoustic RAG + Online Wide+FM Reranker + Confirmed-Only Phonetic NMS) into an OS-independent pure-NumPy Python library.
+- **18-Layer Audio-Tower LayerNorm-Only Pronunciation Adaptation + Joint Co-Adaptation (`132 KB`, `~8s`)**: Keeps the 28-layer LLM decoder 100% frozen (zero code-switch/RAG forgetting) while adapting only the `66K` LayerNorm parameters across all 18 `audio_tower` layers with an Audio-Feature L2 Anchor (`anchor_w=2.0`), followed by joint Two-Tower & Wide+FM replay refinement (`<0.3s`).
+- **Idiolect Voice Wiki (Interactive Acoustic Knowledge Graph)**: Replaced the static radial radar with a zoomable/pannable 2D knowledge graph with 1-hop hover highlighting, a right-side LLM-Wiki concept inspector (correction backlinks + clickable `[[neighbor]]` links), and one-click memory clear (`/rag_clear`).
+- **Dynamic Notch Training HUD & Instant Button Lock**: Added live progress capsule in the Dynamic Notch HUD and menu bar dog icon during local adaptation, with immediate button lock and completion banner.
+- **Reproducible Benchmark Harness (`bench/`)**: Added `bench/run.py`, `bench/compare.py`, `QwenAudioRAGV5`, and a `HandyWhisperTurbo` (`Whisper Large-v3-Turbo`) head-to-head baseline (`b_wer 0.1613` vs `0.9355`, `3.5×` faster).
+
+### Improved & Fixed
+- **MLX Mode Rust Polish Bypass**: Bypassed heuristic Rust text polishing (`polish.rs`) on the MLX Qwen engine (retained only for the default Apple On-Device engine) and stripped overly aggressive repeat/self-repair deletion rules from `polish.rs`.
+- **Electron/Chromium Post-Edit Detection**: Upgraded `OriginTargetAnchor` to 3-tier AX text extraction and `PostEditWatcher` to NBSP/ZWSP-normalized range matching; prevented failed AX baselines from polluting training with unverified `positive` samples.
+- **MLX Thread-Affinity Stability**: Pinned MLX calls in `idiolect_asr_daemon.py` to a dedicated single-thread executor while keeping `/health` lock-free.
+
+## [0.4.0] - 2026-12-08
+
+### Added
+- **Idiolect-ASR 0.6B Global v0.6 (`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`)**: Trained on 23,822 real & synthetic samples (`KsponSpeech 0.1536`, 2-turn `ctx=` `100%`, Hard-Negative `91.7%`, messenger `style=casual`).
+- **Acoustic RAG & Voice Memory Explorer**: Per-window 0.5s phonetic vector retrieval (`<0.5ms`) with interactive visualization.
+
 ## [0.3.1] - 2026-12-07
 
 ### Fixed
