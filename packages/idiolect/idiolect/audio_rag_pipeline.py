@@ -365,8 +365,8 @@ class AudioRAGPipeline:
         if not samples:
             return {"refined_terms": 0, "fm_updates": 0}
 
-        # Re-anchor personal Two-Tower accent prototypes cleanly in the updated audio_tower space
-        self.personal_tt.clear()
+        # Refresh personal Two-Tower accent prototypes in the updated audio_tower space
+        # without wiping prototypes already learned from unedited positive utterances.
         term_counts: dict[str, int] = {}
         term_corrs: dict[str, int] = {}
         term_casing: dict[str, str] = dict(self.casing)

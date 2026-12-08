@@ -933,5 +933,38 @@ class QwenAudioRAGV5(QwenAudioRAGV4):
             self.state.acoustic_rag.retrieve = orig_retrieve
 
 
+class QwenAudioRAGLive(QwenAudioRAGV5):
+    """Exact mirror of the live Idiolect.app MLX harness:
+    Audio RAG V5 + 18-Layer Audio-Tower LN + Joint Co-Adaptation (Two-Tower + Wide+FM replay)
+    + Rust polish bypassed in MLX mode (exact dictionary code-switching only).
+    """
+
+    def _train_audio_ln(self) -> None:
+        super()._train_audio_ln()
+        if not self._pron_samples or self.state is None or self.state.model is None or self.two_tower is None:
+            return
+        import mlx.core as mx
+        import mlx.nn as nn
+
+        at = self.state.model.audio_tower
+        for ex in self._pron_samples[-60:]:
+            h = ex["h0"]
+            for layer in at.layers:
+                h = layer(h, mask=None)
+            af_new = at.proj2(nn.gelu(at.proj1(at.ln_post(h[0]))))
+            mx.eval(af_new)
+            af_np = np.array(af_new.astype(mx.float32))
+            txt = ex.get("text", "")
+            for t in self._find_salient_terms_in_text(txt):
+                self._blend_personal_tt(af_np, t)
+
+    def feedback(self, output: str, corrected: str, ctx: dict) -> None:
+        prev_len = len(self._pron_samples)
+        super().feedback(output, corrected, ctx)
+        if len(self._pron_samples) > prev_len:
+            self._pron_samples[-1]["text"] = corrected.strip()
+
+
+
 
 

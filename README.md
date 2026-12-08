@@ -68,20 +68,20 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 
 ### 2. End-to-End Personalization Harness Benchmark (`bench/run.py`)
 
-Measured with the reproducible episode harness in [`bench/`](bench/README.md) comparing the previous routed baseline (`QwenV06Routed`) against the current **`Audio RAG V4`** harness across both personal recordings (`real_self_v1`, `n=265`) and public generalization datasets (`public_v0`, `n=260`):
+Measured with the reproducible episode harness in [`bench/`](bench/README.md) comparing an open-source local Whisper baseline (**Handy-equivalent `Whisper Large-v3-Turbo`**, `1.61 GB`), Idiolect's previous routed baseline (`QwenV06Routed`), and the current **`Audio RAG V5` + Joint Co-Adaptation** (`0.96 GB`) across both personal recordings (`real_self_v1`, `n=265`) and public generalization datasets (`public_v0`, `n=260`):
 
-| Metric | Previous (`QwenV06Routed`) | **Current (`Audio RAG V4`)** | Delta |
+| Metric | Handy (`Whisper-v3-Turbo`, 1.61GB) | Idiolect Prev (`QwenV06Routed`) | **Idiolect Now (`Audio RAG V5`, 0.96GB)** |
 | :--- | :---: | :---: | :---: |
-| **Personal · Spoken Cleanup (`clean.mer`)** | `0.2929` | **`0.0909`** | **-69.0%** |
-| **Personal · Filler Residual (`filler_left_rate`)** | `0.2500` | **`0.0000`** | **0% left** |
-| **Personal · Code-Switch Recall (`mix.latin_term_recall`)** | `0.6774` | **`0.8065`** | **+12.9%p** |
-| **Personal · Biased Term Error (`term.b_wer`)** | `0.3226` | **`0.1935`** | **-40.0%** |
-| **Personal · Post-Correction Recall (`learn.recall_post`)** | `0.7500` | **`0.8750`** | **+12.5%p** |
-| **Personal · Candidate Utilization (`used_when_retrieved`)** | `0.7778` | **`0.9259`** | **+14.8%p** |
-| **Personal · Distractor Insertion (`distractor_inserted`)** | `0.0067` | **`0.0015`** | **-77.6%** |
-| **Personal · Pronunciation Adaptation (`pron_k30`, voiced)** | `0.0627` (`k=0`) | **`0.0396`** | **-36.8%** |
-| **Public (`public_v0`, n=260) · `clean.mer`** | `0.2523` | **`0.1926`** | **-23.7%** |
-| **Public (`public_v0`, n=260) · `mix.mer` / `term.u_wer`** | `0.3900` / `0.3095` | **`0.2948` / `0.1429`** | **-24.4% / -53.8%** |
+| **Personal · Spoken Cleanup (`clean.mer`)** | `0.4141` (`41.7%` filler) | `0.2929` | **`0.0909` (`0%` filler, -78% vs Handy)** |
+| **Personal · Code-Switch Recall (`mix.latin_term_recall`)** | `6.5%` | `67.7%` | **`83.9%` (13× vs Handy)** |
+| **Personal · Biased Term Error (`term.b_wer`)** | `0.9355` | `0.3226` | **`0.1613` (-83% vs Handy, -50% vs Prev)** |
+| **Personal · Post-Correction Recall (`learn.recall_post`)** | `6.3%` *(no learning)* | `75.0%` | **`87.5%`** |
+| **Personal · Retrieval Recall (`retrieval.recall`)** | — | `87.1%` | **`90.3%`** |
+| **Personal · Pronunciation Adaptation (`pron_k30`, voiced)** | `0.0627` *(static)* | `0.0627` | **`0.0396` (-36.8%)** |
+| **Personal · Latency (`p50_ms`)** | `545.4ms` | `133.4ms` | **`158.0ms` (3.5× faster)** |
+| **Public (`public_v0`, n=260) · `mix.latin_term_recall`** | `8.0%` | `80.0%` | **`84.0%` (10.5× vs Handy)** |
+| **Public (`public_v0`, n=260) · `term.b_wer` / `u_wer`** | `0.7174` / `0.4359` | `0.1957` / `0.3095` | **`0.1739` / `0.1740`** |
+| **Public (`public_v0`, n=260) · Latency (`p50_ms`)** | `610.8ms` | `166.2ms` | **`195.2ms` (3.1× faster)** |
 
 ### 3. How the Personalization Harness Works
 
