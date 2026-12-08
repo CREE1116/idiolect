@@ -17,9 +17,9 @@
       <nav class="nav-links">
         <a href="../">홈</a>
         <a href="#getting-started">설치</a>
-        <a href="#stock-vs-finetuned">순정 vs 파인튜닝</a>
-        <a href="#pipeline">기술 파이프라인</a>
-        <a href="#adaptation">지속적 적응</a>
+        <a href="#architecture">아키텍처 (Fig. 1)</a>
+        <a href="#benchmark">벤치마크</a>
+        <a href="#adaptation">공동 적응</a>
         <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub ↗</a>
       </nav>
     </div>
@@ -29,12 +29,13 @@
     <aside class="docs-sidebar">
       <h4>목차</h4>
       <a href="#getting-started">1. 설치 및 권한 설정</a>
-      <a href="#stock-vs-finetuned">2. 순정 ASR vs 파인튜닝</a>
-      <a href="#pipeline">3. End-to-End 파이프라인</a>
-      <a href="#adaptation">4. 지속적 개인화 적응 루프</a>
-      <a href="#hardware">5. 오디오 · 프라이버시 · 업데이트</a>
-      <a href="#training">6. 직접 파인튜닝 & 개발</a>
-      <a href="#changelog">7. 릴리즈 노트 (변경 이력)</a>
+      <a href="#architecture">2. 전체 아키텍처 (Figure 1)</a>
+      <a href="#benchmark">3. 순정 ASR / Handy 비교 벤치마크</a>
+      <a href="#pipeline">4. End-to-End 실시간 파이프라인</a>
+      <a href="#adaptation">5. Audio RAG V5 &amp; 공동 적응</a>
+      <a href="#hardware">6. 오디오 · 프라이버시 · 업데이트</a>
+      <a href="#training">7. 직접 파인튜닝 &amp; 개발</a>
+      <a href="#changelog">8. 릴리즈 노트 (v0.5.0)</a>
     </aside>
 
     <article class="docs-content">
@@ -61,58 +62,72 @@ brew install --cask idiolect</code></pre>
         <li><strong>시스템 오디오 녹음 전용 (선택)</strong>: 내장 스피커로 유튜브·음악을 틀어둔 채 실시간 에코 제거(AEC)를 쓸 때만 필요합니다. 화면 녹화 권한은 필요하지 않습니다.</li>
       </ul>
 
-      <h2 id="stock-vs-finetuned">2. 순정 ASR vs Idiolect-ASR 파인튜닝</h2>
+      <h2 id="architecture">2. 전체 아키텍처 (Figure 1)</h2>
       <p>
-        일반적인 음성 입력기는 <strong>순정 ASR(음성→문자)</strong> 뒤에 <strong>별도 LLM(문자→정제)</strong>을 붙이는 2-Stage 구조를 씁니다.
-        이 방식은 모델 2개를 메모리에 올려야 하고 지연시간이 2배로 늘며, LLM이 원문을 멋대로 의역(환각)하는 문제가 생깁니다.
-      </p>
-      <p>
-        Idiolect는 <code>Qwen3-ASR-0.6B</code>를 한국어·영어·일본어·중국어 4개 언어 받아쓰기에 맞춰 <strong>1-Pass로 파인튜닝</strong>한
-        <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer"><strong>Idiolect-ASR 0.6B Global (v0.6, 8-bit MLX) ↗</strong></a>와
-        <strong>발음 RAG(시간축 NMS) · 2턴 문맥(<code>ctx=</code>) · 오디오+디코더 Personal LoRA</strong> 파이프라인을 결합해,
-        별도 LLM 단계 없이 단일 추론(<code>~150ms</code>)으로 정제된 문장을 직접 출력합니다.
+        Idiolect는 <strong>28층 LLM 디코더를 100% 동결(Frozen)</strong>해 다국어·한영 코드스위칭 능력을 보존하면서,
+        <strong>Audio-Tower 18층 LayerNorm만 적응(66K params = 132 KB)</strong>하고
+        OS 독립 순수 NumPy 라이브러리(<code>packages/idiolect</code>)의 <strong>Audio RAG V5 (&lt;1ms)</strong>를 결합한
+        1-Pass 개인화 음성 인식 아키텍처입니다.
       </p>
 
-      <img class="doc-diagram" src="../assets/readme/ablation-benchmark-ko.svg" alt="Idiolect 3단계 파이프라인 실측 비교 (순정 ASR vs v0.6 단독 vs 전체 파이프라인)" />
+      <img class="doc-diagram" src="../assets/readme/architecture-figure-ko.svg" alt="Idiolect 전체 아키텍처 구조도 (Figure 1)" />
+      <p style="font-size: 0.88rem; color: var(--faint); margin-top: -8px;">
+        원본 벡터 다운로드: <a href="../assets/readme/architecture-figure-ko.svg" target="_blank">한국어 SVG ↗</a> · <a href="../assets/readme/architecture-figure.svg" target="_blank">English SVG ↗</a>
+      </p>
+
+      <h2 id="benchmark">3. 순정 ASR / Handy 정면 벤치마크</h2>
+      <p>
+        일반적인 음성 입력기는 <strong>순정 ASR(음성→문자)</strong> 뒤에 <strong>별도 LLM(문자→정제)</strong>을 붙이는 2-Stage 구조를 쓰거나,
+        고정 가중치 Whisper 모델을 그대로 실행합니다. Idiolect는 <code>Qwen3-ASR-0.6B</code>를 한국어·영어·일본어·중국어 4개 언어 받아쓰기에 맞춰
+        <strong>1-Pass로 파인튜닝</strong>한 <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer"><strong>Idiolect-ASR 0.6B Global (v0.6, 8-bit MLX) ↗</strong></a>와
+        <strong>Audio RAG V5 · 18층 LayerNorm 공동 적응</strong>을 결합해 단일 추론(<code>~158ms</code>)으로 정제된 문장을 출력합니다.
+      </p>
 
       <table>
         <thead>
           <tr>
-            <th>항목</th>
-            <th>순정 ASR (Whisper / Qwen3-ASR 원본)</th>
-            <th>Idiolect-ASR 0.6B Global (v0.6 + 전체 파이프라인)</th>
+            <th>평가 지표 (<code>bench/run.py</code> 실측)</th>
+            <th>Handy (<code>Whisper-v3-Turbo</code>, 1.61GB)</th>
+            <th>Idiolect 기존 (<code>QwenV06Routed</code>)</th>
+            <th><strong>Idiolect V5 + 공동 적응 (0.96GB)</strong></th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>추임새 · 말더듬</strong></td>
-            <td><code>"어... 음... 그니까"</code> 그대로 전사</td>
-            <td><strong>1-Pass에서 즉시 제거</strong> (한·영 추임새 잔존 <code>0~5%</code>)</td>
+            <td><strong>구어체 정리 (<code>clean.mer</code>)</strong></td>
+            <td><code>0.4141</code> (추임새 <code>41.7%</code>)</td>
+            <td><code>0.2929</code></td>
+            <td><strong><code>0.0909</code> (추임새 <code>0%</code>, Handy 대비 -78%)</strong></td>
           </tr>
           <tr>
-            <td><strong>단어장 언어 준수 (<code>vocab=</code>)</strong></td>
-            <td>단어장을 줘도 무시하거나 임의 표기 (영문 적중 <code>30%</code>)</td>
-            <td><strong>양방향 대조 학습</strong>으로 영문(<code>Supabase</code>) <code>80–100%</code> · 한글(<code>수파베이스</code>) <code>90%</code> 준수</td>
+            <td><strong>한영 영문 재현 (<code>mix.latin_term_recall</code>)</strong></td>
+            <td><code>6.5%</code> (공개 <code>8.0%</code>)</td>
+            <td><code>67.7%</code> (공개 <code>80.0%</code>)</td>
+            <td><strong><code>83.9%</code> (공개 <code>84.0%</code>, 10.5–13배)</strong></td>
           </tr>
           <tr>
-            <td><strong>한영 다중 코드스위칭</strong></td>
-            <td>한 문장에 영단어 2개 이상 섞이면 한글 음차·조사 붕괴</td>
-            <td>미학습 다중 스위칭 <strong><code>100%</code> 적중</strong> + 한국어 조사(<code>React로</code>, <code>PR을</code>) 자연 보존</td>
+            <td><strong>전문용어 오류율 (<code>term.b_wer</code>)</strong></td>
+            <td><code>0.9355</code> (공개 <code>0.7174</code>)</td>
+            <td><code>0.3226</code> (공개 <code>0.1957</code>)</td>
+            <td><strong><code>0.1613</code> (공개 <code>0.1739</code>, -83%)</strong></td>
           </tr>
           <tr>
-            <td><strong>숫자 · 날짜 · 단위 (ITN)</strong></td>
-            <td><code>"오백십이 메가바이트"</code>, <code>"세시 반"</code> 한글 전사</td>
-            <td><code>512MB</code>, <code>3시 30분</code>, <code>35%</code> 등 문서용 아라비아 숫자·단위 직접 출력</td>
+            <td><strong>수정 후 재현율 (<code>learn.recall_post</code>)</strong></td>
+            <td><code>6.3%</code> <em>(학습 불가)</em></td>
+            <td><code>75.0%</code></td>
+            <td><strong><code>87.5%</code></strong></td>
           </tr>
           <tr>
-            <td><strong>고속 발화 · 실내 소음</strong></td>
-            <td>1.15배속 + 16dB 소음에서 급격히 붕괴 (<code>err 0.8915</code>)</td>
-            <td>속도 변조·소음·뭉개짐 증강 학습으로 오류 <strong>약 절반 감소</strong> (<code>err 0.4664</code>)</td>
+            <td><strong>발음 적응 (<code>pron_k30</code> 유성 22문장 CER)</strong></td>
+            <td><code>0.0627</code> <em>(고정)</em></td>
+            <td><code>0.0627</code></td>
+            <td><strong><code>0.0396</code> (-36.8%, 타 화자 회귀 0%)</strong></td>
           </tr>
           <tr>
-            <td><strong>화자 발음 적응</strong></td>
-            <td>불가능 (고정 가중치)</td>
-            <td>온디바이스 <strong>Personal LoRA (<code>r=4</code>, ~2.2MB)</strong>로 개인 말투·발음 지속 적응</td>
+            <td><strong>추론 지연 시간 (<code>p50_ms</code>)</strong></td>
+            <td><code>545.4ms</code> (공개 <code>610.8ms</code>)</td>
+            <td><code>133.4ms</code> (공개 <code>166.2ms</code>)</td>
+            <td><strong><code>158.0ms</code> (공개 <code>195.2ms</code>, 3.1–3.5배 빠름)</strong></td>
           </tr>
         </tbody>
       </table>
@@ -121,7 +136,7 @@ brew install --cask idiolect</code></pre>
         <strong>0 MB 기본 모드도 함께 제공합니다.</strong> MLX 모델(<code>~960 MB</code>)을 내려받지 않아도 macOS 내장 Apple 온디바이스 음성 인식 + <code>&lt;1ms</code> Rust 정제 코어만으로 즉시 사용할 수 있습니다.
       </div>
 
-      <h2 id="pipeline">3. End-to-End 기술 파이프라인</h2>
+      <h2 id="pipeline">4. End-to-End 실시간 파이프라인</h2>
       <p>오른쪽 <code>Option</code> 키를 눌렀다 떼는 순간부터 커서에 최종 문장이 입력되기까지 모든 단계가 100% 맥 내부에서 실행됩니다.</p>
 
       <img class="doc-diagram" src="../assets/readme/pipeline-diagram-ko.svg" alt="Idiolect 100% 온디바이스 실시간 음성 파이프라인" />
@@ -146,19 +161,19 @@ brew install --cask idiolect</code></pre>
             <td>스피커 에코 제거(AEC) + <strong>자동 감지 배경 소음 억제</strong> (조용한 방 <code>&lt;-47dBFS</code> 무손실 바이패스, 시끄러울 때만 80Hz HPF + Wiener 자동 활성, <code>&lt;0.3ms</code>)</td>
           </tr>
           <tr>
-            <td><strong>3. 호흡 압축 & 라우팅</strong></td>
-            <td>Rust · <code>cadence.rs</code> + <code>phonetic.rs</code></td>
-            <td>발화 중 긴 침묵 구간 압축 + <strong>Top-5 음운 어휘 라우터</strong>가 이번 발화와 음운적으로 가까운 단어 최대 5개만 선별 (<code>&lt;0.5ms</code>)</td>
+            <td><strong>3. Audio RAG V5 검색</strong></td>
+            <td>NumPy · <code>packages/idiolect</code></td>
+            <td><code>Qwen Two-Tower (0.71 MB)</code> + <code>Clean Acoustic RAG</code> + <code>Confirmed-Only Phonetic NMS (≥0.70)</code> + <code>Online Wide+FM Reranker</code>로 핵심 후보 최대 8개 선별 (<code>&lt;1ms</code>)</td>
           </tr>
           <tr>
             <td><strong>4. 1-Pass 음성 인식</strong></td>
             <td>MLX Daemon · <code>Idiolect-ASR Global v0.6</code></td>
-            <td><code>mode=clean | style=casual | vocab=... | ctx=...</code> 프롬프트로 8-bit MLX + Audio/Decoder Personal LoRA 단일 추론 (<code>~150ms</code>, 반복 루프 안전장치, 5분 미사용 시 자동 메모리 해제)</td>
+            <td><code>18층 Audio-Tower LN-Only (132 KB)</code> + <strong>100% 동결 28층 LLM 디코더</strong>로 <code>mode=clean | style=casual | vocab=… | ctx=…</code> 단일 추론 (<code>~158ms</code>, 5분 미사용 시 자동 메모리 해제)</td>
           </tr>
           <tr>
-            <td><strong>5. 결정론적 정제</strong></td>
-            <td>Rust · <code>polish.rs</code> + <code>codeswitch.rs</code></td>
-            <td>외부 크레이트 0개 Rust 코어가 중간 말 수정·조사 결합·확정 교정 안전망을 최종 검증 (<code>&lt;1ms</code>)</td>
+            <td><strong>5. 결정론적 안전망</strong></td>
+            <td>Rust · <code>codeswitch.rs</code></td>
+            <td>MLX 모드에서는 Rust 텍스트 정제 휴리스틱(<code>polish.rs</code>)을 바이패스하고, 확정 개인 사전 치환만 적용 (기본 Apple 모드에서만 경량 <code>polish.rs</code> 사용)</td>
           </tr>
           <tr>
             <td><strong>6. 커서 안전 입력</strong></td>
@@ -168,37 +183,34 @@ brew install --cask idiolect</code></pre>
         </tbody>
       </table>
 
-      <h2 id="adaptation">4. 지속적 개인화 적응 루프 (쓸수록 내 말귀에 맞춰지는 원리)</h2>
+      <h2 id="adaptation">5. Audio RAG V5 &amp; 18층 LayerNorm 공동 적응</h2>
       <p>
-        Idiolect는 한 번 설정하고 끝나는 받아쓰기가 아니라, 평소처럼 말하고 오타를 고치는 일상 행동 자체가 <strong>세 가지 독립된 적응 루프</strong>로 흘러들어가도록 설계되었습니다.
+        Idiolect는 평소처럼 말하고 오타를 고치는 일상 행동 자체가 <strong>즉시 메모리 갱신(&lt;1ms)</strong>과
+        <strong>백그라운드 공동 적응(~8초)</strong>으로 흘러들어가도록 설계되었습니다.
       </p>
 
-      <img class="doc-diagram" src="../assets/readme/personalization-loop-ko.svg" alt="Idiolect 4-Layer 무음 개인화 적응 엔진" />
-
-      <h3>루프 1 · 어휘 자동 편입 & 공용 승격 (App-Corpus TF-IDF)</h3>
+      <h3>루프 1 · 어휘 자동 편입 &amp; Audio RAG V5 (<code>packages/idiolect</code>)</h3>
       <ul>
-        <li>각 앱(예: Cursor, Slack, Notes)을 하나의 문서(Document), 전체 사용 앱을 코퍼스로 보고 <strong>App-Corpus TF-IDF</strong>를 계산합니다.</li>
-        <li>특정 앱에서 유의미하게 반복되는 고유명사·전문용어는 그 앱의 <strong>내 단어</strong>에 자동 편입되며, 여러 앱에서 공통으로 반복되면 <code>공용</code>으로 자동 승격됩니다.</li>
-        <li>등록된 단어가 수백 개가 되어도 모델 프롬프트에 전부 넣지 않고, 발화 직전 Rust 음운 라우터가 <strong>상위 5개만 골라 <code>vocab=</code>로 주입</strong>해 환각을 막습니다.</li>
+        <li><strong>Qwen Two-Tower (<code>0.71 MB</code>) + 1-Shot 발음 프로토타입 EMA</strong>: 방금 말한 <code>audio_tower</code> 특징 벡터를 전체 사전과 직접 매칭하고, 확정·교정된 용어는 내 실제 발음 벡터로 즉시 EMA 보정합니다.</li>
+        <li><strong>Clean Salient-Only Acoustic RAG</strong>: 일반 동사·부사의 메모리 오염을 차단하고 핵심 고유명사·전문용어만 저장합니다.</li>
+        <li><strong>Confirmed-Only Phonetic NMS (<code>≥0.70</code>) + Online Wide+FM 리랭커</strong>: 발음이 충돌하는 오답 후보(<code>Superbase</code> vs <code>Supabase</code>)를 확정 이력 기준으로 억제하고 <code>(app × term, ctx × term, lang × term)</code> 교차 특징으로 상위 8개(<code>vocab ≤ 8</code>)만 주입합니다.</li>
       </ul>
 
-      <h3>루프 2 · 오타 수정 자동 학습 &amp; 스마트 오염 방지</h3>
+      <h3>루프 2 · Electron/Chromium 3-Tier 사후 수정 감지 &amp; Anti-Poisoning</h3>
       <ul>
-        <li>입력이 끝난 뒤 20초 안에 사용자가 커서 주변 글자를 직접 고치면(예: <code>애별 → 앱별</code>), <code>PostEditWatcher</code>가 120ms 폴링으로 변경분을 조용히 감지하며, 다음 받아쓰기를 바로 시작해도 기존 수정을 유실 없이 커밋(flush)합니다.</li>
-        <li><strong>스마트 오염 방지 (LCS + 공백 무시 발음 구제)</strong>: 한글 자모 분해·한영 음차 유사도에 더해, 토큰 LCS로 다중 수정 문장을 분리하고 ASR 띄어쓰기 쪼개짐(예: <code>포스트 그레스 큐 엘 → PostgreSQL</code>)은 발음 유사도로 구제하면서도 단순 생각 변경(<code>화요일 → 목요일</code>)은 정확히 차단합니다.</li>
-        <li>확인 팝업으로 작업 흐름을 끊지 않고 해당 앱의 <code>내 단어</code>에 무음 반영하며, 확인 전까지 <code>NEW</code> 배지로만 표시합니다.</li>
+        <li>입력 후 20초간 <code>120ms</code> 주기로 포커스 필드를 관찰합니다. Electron/Chromium 리치 에디터(Antigravity, VS Code, Notion 등)를 위해 3-Tier AX 추출(<code>kAXValue</code> → <code>kAXStringForRange</code> → 재귀 <code>AXStaticText</code>)과 NBSP/ZWSP 정규화 범위 탐색을 사용합니다.</li>
+        <li>AX baseline 확보에 실패한 경우에는 오답을 정상 발화(<code>positive</code>)로 오염시키지 않고 안전하게 스킵하며, <code>learning.rs</code>가 오타 교정과 단순 의도 변경(<code>화요일 → 목요일</code>)을 분리합니다.</li>
       </ul>
 
-      <h3>루프 3 · 발음 RAG (시간축 NMS) &amp; 온디바이스 Personal LoRA (r=4)</h3>
+      <h3>루프 3 · 18층 Audio-Tower LayerNorm-Only 발음 적응 &amp; Joint Co-Adaptation</h3>
       <ul>
-        <li><strong>발음 RAG (무제한 외부 음향 기억)</strong>: 수정 발화와 안 고친 정상 발화(Implicit Positive) 모두에서 <code>audio_tower</code>의 0.5초 발음 벡터를 로컬(<code>0700</code>/<code>0600</code>)에 축적합니다. 추론 직전 <code>&lt;0.5ms</code> 코사인 유사도와 시간 구간별 1등(NMS)으로 룰베이스 없이 현재 앱·언어에 맞는 표기(<code>Docker</code> / <code>도커</code> / <code>ドッカー</code>)를 자동 선택해 <code>vocab=</code> 소프트 힌트로 주입합니다.</li>
-        <li><strong>발음 벡터 기억 탐색기</strong>: 홈 화면의 <code>발음 맵</code>에서 검색 가능한 단어 목록과 중앙 포커스 방사형 레이더로 내 발음 공간의 유사 이웃을 연쇄 탐색할 수 있습니다.</li>
-        <li><strong>Personal LoRA (r=4, ~2.2 MB)</strong>: 확정된 교정(<code>autoApplied</code>)과 안 고친 정상 발화를 2:1 균형으로 혼합 학습해 내 발음 습관·말속도·문장 배열 전체에 자연스럽게 적응하며, <code>last_trained_sample_id</code> 기반 추적으로 200개 롤링 캡 이후에도 자동 학습이 유지됩니다.</li>
-        <li><strong>원본 음성을 저장하지 않는 온디바이스 개인화</strong>: 메모리 내 PCM에서 <code>audio_tower</code> 특징 텐서(<code>.npy</code>)와 텍스트(<code>.json</code>)만 로컬 <code>0700</code> 디렉터리·<code>0600</code> 파일로 보관하고 원본 오디오는 디스크에 남기지 않습니다.</li>
-        <li><strong>베이스 모델 교체 시 자동 재적응</strong>: <code>personal_state.json</code>에 <code>base_model</code> 지문을 기록해, 새 버전 모델로 업그레이드되면 구버전 LoRA를 차단하고 저장된 샘플로 백그라운드에서 자동 재적응합니다.</li>
+        <li><strong>28층 LLM 디코더 100% 동결</strong>: 기존 디코더 LoRA가 소수 문장에 과적합되어 한영 혼용·RAG 능력을 해치던 문제를 해결하기 위해, LLM 디코더는 완전히 동결하고 <code>audio_tower</code> 전체 18개 레이어의 <strong>LayerNorm(<code>66,304</code> params = <code>132 KB</code>)</strong>만 학습합니다.</li>
+        <li><strong>Audio-Feature L2 Anchor (<code>L = L_CE + λ·‖af − af₀‖₂²</code>, <code>λ=2.0</code>)</strong>: 매 학습마다 원본 가중치에서 시작해 <code>~8초</code> 안에 본인 발음에만 적응하며(유성 <code>pron_k30</code> CER <strong>-36.8%</strong>), 다른 화자·일반 문장 회귀를 원천 차단합니다.</li>
+        <li><strong>Joint Co-Adaptation (<code>refine_from_history()</code>)</strong>: LayerNorm 학습 직후 새 <code>audio_tower</code>로 누적 샘플의 <code>af'</code>를 재계산해 Two-Tower 프로토타입과 Wide+FM 리랭커를 <code>&lt;0.3초</code> 안에 함께 재정렬합니다.</li>
+        <li><strong>Voice Wiki (음향 지식 그래프)</strong>: 홈 화면의 <code>발음 맵</code>에서 Obsidian 스타일 2D 지식 그래프와 백링크 인스펙터로 내 발음 이웃을 탐색하고, 원클릭으로 메모리를 초기화할 수 있습니다.</li>
       </ul>
 
-      <h2 id="hardware">5. 오디오 · 프라이버시 · 자동 업데이트</h2>
+      <h2 id="hardware">6. 오디오 · 프라이버시 · 자동 업데이트</h2>
       <ul>
         <li><strong>제로-컨피그 자동 소음 억제</strong>: 조용한 방에서는 원음을 건드리지 않고, 실내 소음(에어컨·팬·카페)이 감지될 때만 Rust DSP가 자동으로 개입합니다.</li>
         <li><strong>블루투스 A2DP 스테레오 보호</strong>: <code>AVAudioEngine</code> / <code>AUVoiceIO</code> 대신 순수 CoreAudio HAL을 사용해 에어팟 등 블루투스 이어폰 음질이 모노(HFP)로 저하되지 않습니다.</li>
@@ -206,7 +218,7 @@ brew install --cask idiolect</code></pre>
         <li><strong>GitHub Releases 자동 업데이트 확인</strong>: 앱 실행 시 GitHub Releases API에서 최신 태그를 조용히 확인하며, 새 버전이 있으면 홈 상단 배너와 설정 화면에서 원클릭 <code>.dmg</code> 다운로드를 제공합니다.</li>
       </ul>
 
-      <h2 id="training">6. Idiolect-ASR 직접 파인튜닝 & 개발</h2>
+      <h2 id="training">7. Idiolect-ASR 직접 파인튜닝 &amp; 개발</h2>
       <p><code>training/idiolect-asr/</code>에 데이터셋 구축(양방향 단어장 대조 쌍 · 다중 한영 스위칭 · ITN · 오디오 증강)부터 8-bit MLX 내보내기까지 전체 스크립트가 포함되어 있습니다.</p>
       <pre><code># 1. v0.3 학습 데이터셋 구축 (구조화 모드 제외, ITN + 연음 + 양방향 단어장)
 python training/idiolect-asr/1_build_dataset.py --scale v0.3
@@ -234,7 +246,15 @@ cargo test --workspace
         <strong>키체인 접근 → 인증서 지원 → 인증서 생성</strong>에서 이름 <code>Idiolect Dev</code>, 유형 <strong>코드 서명</strong>으로 자체 인증서를 한 번 만들어 두면 <code>./scripts/build_app.sh</code>가 자동 감지해 이후 재빌드해도 권한이 유지됩니다.
       </div>
 
-      <h2 id="changelog">7. 릴리즈 노트 (변경 이력)</h2>
+      <h2 id="changelog">8. 릴리즈 노트 (변경 이력)</h2>
+
+      <h3>v0.5.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-09)</small></h3>
+      <ul>
+        <li><strong>18층 Audio-Tower LayerNorm-Only 발음 적응 &amp; Joint Co-Adaptation</strong>: 28층 LLM 디코더를 100% 동결하고 <code>audio_tower</code> 18층 LayerNorm(<code>132 KB</code>, <code>~8초</code>)만 L2 Anchor(<code>λ=2.0</code>)와 함께 학습(유성 <code>pron_k30</code> CER <strong>-36.8%</strong>), 직후 <code>refine_from_history()</code>로 추천 시스템까지 자동 재정렬합니다.</li>
+        <li><strong>Audio RAG V5 &amp; 순수 NumPy 라이브러리 승격 (<code>packages/idiolect</code> v0.2.0)</strong>: Qwen Two-Tower(<code>0.71 MB</code>) + 1-Shot Accent EMA + Clean Acoustic RAG + Confirmed-Only Phonetic NMS(<code>≥0.70</code>) + Online Wide+FM Reranker를 통합해 Handy(<code>Whisper-v3-Turbo</code>) 대비 <code>clean.mer -78%</code>, 한영 영문 재현 <code>13배</code>, <code>3.5배</code> 빠른 지연(<code>158ms</code>)을 달성했습니다.</li>
+        <li><strong>Voice Wiki (2D 음향 지식 그래프) &amp; 실시간 학습 HUD</strong>: Obsidian 스타일 인터랙티브 2D 지식 그래프와 백링크 인스펙터, 클릭 즉시 잠금 및 노치 HUD 실시간 학습 진행률을 추가했습니다.</li>
+        <li><strong>Electron/Chromium 3-Tier AX 사후 수정 감지 &amp; Rust 정제 슬림화</strong>: 리치 에디터 수정 감지 정확도를 높이고 MLX 모드에서 Rust 텍스트 정제 휴리스틱을 바이패스합니다.</li>
+      </ul>
 
       <h3>v0.4.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-08)</small></h3>
       <ul>
@@ -279,7 +299,7 @@ cargo test --workspace
   </div>
 
   <footer>
-    Idiolect (개인어) 공식 기술 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit" target="_blank" rel="noreferrer">Hugging Face</a>
+    Idiolect (개인어) 공식 기술 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer">Hugging Face</a>
   </footer>
 </body>
 </html>

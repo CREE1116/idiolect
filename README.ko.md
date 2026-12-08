@@ -83,14 +83,18 @@
 | **공개 데이터 (`public_v0`, n=260) · `term.b_wer` / `u_wer`** | `0.7174` / `0.4359` | `0.1957` / `0.3095` | **`0.1739` / `0.1740`** |
 | **공개 데이터 (`public_v0`, n=260) · 지연 시간 (`p50_ms`)** | `610.8ms` | `166.2ms` | **`195.2ms` (3.1배 빠름)** |
 
-### 3. 개인화 하네스 핵심 구조
+### 3. 아키텍처 & 개인화 하네스 핵심 구조
+
+<p align="center">
+  <img src="assets/readme/architecture-figure-ko.svg" alt="Idiolect 전체 아키텍처 구조도 (Figure 1)" width="100%" />
+</p>
 
 - **2-모드 엔진**: 별도 다운로드 없는 **`0 MB` Apple 온디바이스 기본 모드**(Rust 경량 후처리 사용)와 **`~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX)** 모드를 자유롭게 전환합니다. MLX 모드에서는 Apple 음성이 실시간 자막 초안(HUD)만 담당하고, 최종 전사는 Qwen이 엔드투엔드로 처리하며 **Rust 텍스트 리파인 휴리스틱은 바이패스**합니다.
-- **Audio RAG V4 (`<1ms`, 순수 NumPy [`packages/idiolect`](packages/idiolect/README.md))**:
+- **Audio RAG V5 (`<1ms`, 순수 NumPy [`packages/idiolect`](packages/idiolect/README.md))**:
   - **Qwen 전용 Two-Tower (`0.71 MB`) + 1-Shot 발음 프로토타입 EMA**: 방금 말한 오디오 벡터를 전체 사전과 직접 매칭하고, 교정된 용어는 내 실제 발음 벡터로 즉시 보정합니다.
   - **Clean Salient-Only Acoustic RAG**: 일반 동사/부사 오염을 차단하고 핵심 고유명사·전문용어만 저장해 평균 주입 후보 수를 `8.02 → 2.64`개로 줄였습니다.
-  - **Confirmed-Only Phonetic NMS + Online Wide+FM 리랭커**: 발음이 겹치는 오답 후보(`Superbase` vs `Supabase`)를 확정 이력 기준으로 억제하고, 앱·직전 문맥·언어에 맞게 최적 후보만 주입합니다.
-- **Audio-Tower 18층 LayerNorm-Only 발음 적응 (`132 KB`, `~8초`)**: 28층 LLM 디코더는 **100% 동결**해 영어 혼용·RAG 능력을 완벽히 보존하면서, `audio_tower` 전체 18개 레이어의 `66K` LayerNorm 파라미터만 **Audio-Feature L2 Anchor(`anchor_w=2.0`)**와 함께 학습해 내 발음·음색에 안전하게 적응합니다.
+  - **Confirmed-Only Phonetic NMS (`>= 0.70`) + Online Wide+FM 리랭커**: 발음이 겹치는 오답 후보(`Superbase` vs `Supabase`)를 확정 이력 기준으로 억제하고, 앱·직전 문맥·언어에 맞게 최적 후보(`vocab ≤ 8`)만 주입합니다.
+- **Audio-Tower 18층 LayerNorm-Only 발음 적응 & Joint Co-Adaptation (`132 KB`, `~8초`)**: 28층 LLM 디코더는 **100% 동결**해 영어 혼용·RAG 능력을 완벽히 보존하면서, `audio_tower` 전체 18개 레이어의 `66K` LayerNorm 파라미터만 **Audio-Feature L2 Anchor(`L = L_CE + λ·‖af − af₀‖₂²`, `λ=2.0`)**와 함께 학습하고 직후 `refine_from_history()`로 추천 시스템까지 함께 재정렬합니다.
 
 ---
 

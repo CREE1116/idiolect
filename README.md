@@ -83,14 +83,18 @@ Measured with the reproducible episode harness in [`bench/`](bench/README.md) co
 | **Public (`public_v0`, n=260) · `term.b_wer` / `u_wer`** | `0.7174` / `0.4359` | `0.1957` / `0.3095` | **`0.1739` / `0.1740`** |
 | **Public (`public_v0`, n=260) · Latency (`p50_ms`)** | `610.8ms` | `166.2ms` | **`195.2ms` (3.1× faster)** |
 
-### 3. How the Personalization Harness Works
+### 3. Architecture & Personalization Harness
+
+<p align="center">
+  <img src="assets/readme/architecture-figure.svg" alt="Idiolect Architecture Diagram (Figure 1)" width="100%" />
+</p>
 
 - **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode** (with lightweight Rust post-processing), or enable **`~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX)** where Apple Speech stays as a zero-cost live draft HUD while Qwen produces the final transcript end-to-end (Rust text polish heuristics are bypassed in MLX mode).
-- **Audio RAG V4 (`<1ms`, pure NumPy in [`packages/idiolect`](packages/idiolect/README.md))**:
+- **Audio RAG V5 (`<1ms`, pure NumPy in [`packages/idiolect`](packages/idiolect/README.md))**:
   - **Qwen `audio_tower` Two-Tower (`0.71 MB`)** + **1-Shot Accent Prototype EMA**: Matches live audio directly against your full vocabulary and shifts confirmed terms toward your own pronunciation vector.
   - **Clean Salient-Only Acoustic RAG**: Stores only salient domain/proper terms (blocking generic verb pollution), cutting mean injected candidates from `8.02 → 2.64`.
-  - **Confirmed-Only Phonetic NMS + Online Wide+FM Reranker**: Suppresses phonetically colliding distractors (`Superbase` vs `Supabase`) once you confirm the right spelling, while ranking candidates by `(app, prev_context, lang)`.
-- **Audio-Tower 18-Layer LayerNorm-Only Pronunciation Adaptation (`132 KB`, `~8s`)**: Keeps the 28-layer LLM decoder **100% frozen** (zero code-switch or RAG forgetting) and adapts only the `66K` LayerNorm parameters across all 18 `audio_tower` layers with an **Audio-Feature L2 Anchor** (`anchor_w=2.0`).
+  - **Confirmed-Only Phonetic NMS (`>= 0.70`) + Online Wide+FM Reranker**: Suppresses phonetically colliding distractors (`Superbase` vs `Supabase`) once you confirm the right spelling, while ranking candidates (`vocab ≤ 8`) by `(app, prev_context, lang)`.
+- **Audio-Tower 18-Layer LayerNorm-Only Pronunciation Adaptation & Joint Co-Adaptation (`132 KB`, `~8s`)**: Keeps the 28-layer LLM decoder **100% frozen** (zero code-switch or RAG forgetting), adapts only the `66K` LayerNorm parameters across all 18 `audio_tower` layers with an **Audio-Feature L2 Anchor** (`L = L_CE + λ·‖af − af₀‖₂²`, `λ=2.0`), and immediately runs `refine_from_history()` so the recommender co-adapts with zero representation drift.
 
 ---
 
