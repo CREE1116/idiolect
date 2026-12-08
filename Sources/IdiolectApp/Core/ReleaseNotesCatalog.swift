@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.4.0",
+            date: "2026-12-08",
+            headline: "Idiolect-ASR Global v0.6 · 발음 RAG (시간축 NMS) · 오디오+디코더 Personal LoRA",
+            highlights: [
+                "Idiolect-ASR 0.6B Global v0.6 (8-bit MLX, 960 MB): 23,822건 데이터로 한국어 실제 발화 오차 -44%(0.1536), Hard-Negative 오답 방어 91.7%, 2턴 문맥(ctx=) 100%, 메신저 구어체(style=casual) 및 추론 반복 안전장치를 적용했습니다",
+                "발음 RAG (시간축 NMS, <0.5ms) & 발음 맵(포커스 레이더): 수정 발화와 정상 발화 모두에서 0.5초 발음 벡터를 축적해 앱·언어별 맞춤 표기(Docker vs 도커 vs ドッカー)를 자동 회상합니다",
+                "End-to-End 오디오+디코더 Personal LoRA (r=4): 디코더뿐 아니라 audio_tower 상위 레이어와 프로젝터(228 KB)까지 함께 학습해 내 목소리·발음 습관에 직접 적응합니다",
+                "스마트 오염 방지(토큰 LCS + 공백 무시 발음 구제) & Post-Edit Watcher 고도화(120ms 폴링, 연속 발화 시 즉시 커밋, 8초 정상 발화 자동 학습)"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.3.1",
             date: "2026-12-07",
             headline: "일본어·중국어 MLX 추론/LoRA 완전 연결 및 개인화 안정성 패치",

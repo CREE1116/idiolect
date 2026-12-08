@@ -3,21 +3,51 @@ import SwiftUI
 
 struct SettingsModelsView: View {
     @Bindable var coordinator: DictationCoordinator
+    var onNavigate: (StudioTab) -> Void = { _ in }
+
+    @State private var showExternalAPI = false
+
+    private var isExternalAPIActive: Bool {
+        coordinator.speechEngineKind == .openAICompatible || coordinator.refinementEngineKind == .openAICompatible
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 IdiolectSectionHeader(
-                    coordinator.t("음성 · 모델", "Speech & Models", ja: "音声・モデル", zh: "语音与模型"),
+                    coordinator.t("음성 · 엔진", "Speech & Engine", ja: "音声・エンジン", zh: "语音与引擎"),
                     subtitle: coordinator.t(
-                        "가벼운 기본(Apple 온디바이스)과 전용 파인튜닝(Idiolect-ASR 0.6B Global MLX) 중 선택합니다.",
-                        "Choose between lightweight Apple On-Device and the custom fine-tuned Idiolect-ASR 0.6B Global MLX engine.",
-                        ja: "軽量な Apple オンデバイスと専用ファインチューニング済み Idiolect-ASR 0.6B Global MLX から選択します。",
-                        zh: "可在轻量 Apple 端侧引擎与专属微调的 Idiolect-ASR 0.6B Global MLX 引擎之间切换。"
+                        "주 받아쓰기 언어와 로컬 음성 인식 엔진, 후처리 및 외부 API 연결을 설정합니다.",
+                        "Configure your dictation language, local speech engine, post-processing, and optional external APIs.",
+                        ja: "音声入力の言語、ローカル音声エンジン、後処理、外部 API 接続を設定します。",
+                        zh: "配置主要语音输入语言、本地语音识别引擎、后处理以及可选的外部 API。"
                     )
                 )
 
-                // Card 1: 2-Mode Speech Engine Selector
+                // Card 1: Primary Dictation Language
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language", ja: "音声入力の言語", zh: "主要语音输入语言"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            Text(coordinator.dictationLanguage.subtitle)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(IdiolectTheme.textSecondary)
+                        }
+                        Spacer()
+                        Picker("", selection: $coordinator.dictationLanguage) {
+                            ForEach(DictationLanguage.allCases) { lang in
+                                Text(lang.title).tag(lang)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 220)
+                    }
+                }
+                .obsidianCard(padding: 18)
+
+                // Card 2: 2-Mode Speech Engine Selector
                 VStack(alignment: .leading, spacing: 10) {
                     Text(coordinator.t("음성 엔진 모드", "Speech Engine Mode", ja: "音声エンジンモード", zh: "语音引擎模式"))
                         .font(.system(size: 13.5, weight: .semibold))
@@ -76,7 +106,7 @@ struct SettingsModelsView: View {
                     )
                 }
 
-                // Card 2: Dedicated MLX Runtime & Advanced Options
+                // Card 3: Dedicated MLX Runtime & Decoding Options
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -123,12 +153,14 @@ struct SettingsModelsView: View {
 
                     HStack(spacing: 8) {
                         if coordinator.mlxRuntimeStatus.modelLoaded {
-                            IdiolectGhostButton(title: "절전(메모리 해제)", systemImage: "moon") {
+                            IdiolectGhostButton(title: coordinator.t("절전(메모리 해제)", "Sleep (Free RAM)", ja: "スリープ (メモリ解放)", zh: "休眠(释放内存)"), systemImage: "moon") {
                                 Task { await coordinator.sleepMLXRuntime() }
                             }
                         } else if coordinator.mlxRuntimeStatus.runtimeInstalled && coordinator.mlxRuntimeStatus.modelInstalled {
                             IdiolectPrimaryButton(
-                                title: coordinator.isWarmingUpMLX ? "적재 중..." : "런타임 워밍업",
+                                title: coordinator.isWarmingUpMLX
+                                    ? coordinator.t("적재 중...", "Loading...", ja: "読み込み中...", zh: "加载中...")
+                                    : coordinator.t("런타임 워밍업", "Warm Up Runtime", ja: "ウォームアップ", zh: "预热运行时"),
                                 systemImage: "bolt.fill",
                                 isDisabled: coordinator.isWarmingUpMLX
                             ) {
@@ -136,18 +168,18 @@ struct SettingsModelsView: View {
                             }
                         }
 
-                        IdiolectGhostButton(title: "상태 새로고침", systemImage: "arrow.clockwise") {
+                        IdiolectGhostButton(title: coordinator.t("상태 새로고침", "Refresh", ja: "状態更新", zh: "刷新状态"), systemImage: "arrow.clockwise") {
                             Task { await coordinator.refreshMLXStatus() }
                         }
 
-                        IdiolectGhostButton(title: "모델 폴더 열기", systemImage: "folder") {
+                        IdiolectGhostButton(title: coordinator.t("모델 폴더 열기", "Models Folder", ja: "モデルフォルダ", zh: "打开模型目录"), systemImage: "folder") {
                             coordinator.openModelsFolder()
                         }
 
                         Spacer()
 
                         if coordinator.mlxRuntimeStatus.lastLatencyMs > 0 {
-                            Text("최근 추론 \(Int(coordinator.mlxRuntimeStatus.lastLatencyMs))ms")
+                            Text(coordinator.t("최근 추론", "Last", ja: "直近推論", zh: "最近推理") + " \(Int(coordinator.mlxRuntimeStatus.lastLatencyMs))ms")
                                 .font(.system(size: 11.5, design: .monospaced))
                                 .foregroundStyle(IdiolectTheme.textMuted)
                         }
@@ -155,102 +187,152 @@ struct SettingsModelsView: View {
 
                     Divider().overlay(IdiolectTheme.borderHairline)
 
-                    // Silent Self-Improving Personal LoRA status
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text("내 발음·말투·습관 적응 (Personal LoRA)")
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundStyle(IdiolectTheme.textPrimary)
-                                    IdiolectBadge(
-                                        text: coordinator.mlxRuntimeStatus.isTrainingPersonal
-                                            ? "학습 중"
-                                            : (coordinator.mlxRuntimeStatus.personalLoraActive ? "활성 (r=4)" : "대기"),
-                                        tone: coordinator.mlxRuntimeStatus.personalLoraActive || coordinator.mlxRuntimeStatus.isTrainingPersonal ? .active : .muted
-                                    )
-                                }
-                                let lastAt = coordinator.mlxRuntimeStatus.lastPersonalTrainAt
-                                Text(
-                                    "누적 샘플 \(coordinator.mlxRuntimeStatus.personalSampleCount)건 · 미반영 \(coordinator.mlxRuntimeStatus.personalPendingCount)건"
-                                        + (lastAt.isEmpty ? " (8건 누적 시 자동 적응, 원본 음성 미보관)" : " · 최근 적응 \(lastAt)")
-                                )
-                                .font(.system(size: 11))
-                                .foregroundStyle(IdiolectTheme.textSecondary)
-                            }
-                            Spacer()
-                            if coordinator.mlxRuntimeStatus.personalSampleCount > 0 {
-                                IdiolectGhostButton(
-                                    title: coordinator.mlxRuntimeStatus.isTrainingPersonal ? "학습 중..." : "지금 학습",
-                                    systemImage: "wand.and.stars"
-                                ) {
-                                    Task { await coordinator.triggerPersonalLoRATraining() }
-                                }
-                            }
-                        }
-
-                        if coordinator.mlxRuntimeStatus.isTrainingPersonal {
-                            let step = coordinator.mlxRuntimeStatus.personalTrainStep
-                            let total = max(1, coordinator.mlxRuntimeStatus.personalTrainTotalSteps)
-                            let loss = coordinator.mlxRuntimeStatus.personalTrainLoss
-                            VStack(alignment: .leading, spacing: 4) {
-                                ProgressView(value: Double(min(step, total)), total: Double(total))
-                                    .tint(IdiolectTheme.statusEmerald)
-                                HStack {
-                                    Text("로컬 Personal LoRA 학습 진행 중 (\(step)/\(total) step)")
-                                        .font(.system(size: 10.5, weight: .medium))
-                                        .foregroundStyle(IdiolectTheme.statusEmerald)
-                                    Spacer()
-                                    if loss > 0 {
-                                        Text(String(format: "loss %.3f", loss))
-                                            .font(.system(size: 10.5, design: .monospaced))
-                                            .foregroundStyle(IdiolectTheme.textMuted)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                .obsidianCard()
-
-                // Card 3: Deterministic Rust 1st-Layer Polish
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("1층 후처리 (Rust 내장 · <1ms)")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(IdiolectTheme.textPrimary)
-
-                    Text("단어장 퍼지/연음 치환, 한영 조사 자동 보정, 문장부호 정리를 로컬에서 즉시 적용합니다.")
+                    // Subtle signpost pointing to the dedicated Voice Learning tab
+                    HStack(spacing: 8) {
+                        Image(systemName: "wand.and.stars")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                        Text(coordinator.t(
+                            "발음·말투 적응(Personal LoRA)과 발음 맵은 '목소리 학습' 메뉴에서 관리합니다.",
+                            "Manage Personal LoRA adaptation and Acoustic Memory in Voice Learning.",
+                            ja: "発音・話し方適応 (Personal LoRA) は「声の学習」メニューで管理します。",
+                            zh: "个人发音适应 (Personal LoRA) 与发音图谱已移至「语音适应」菜单。"
+                        ))
                         .font(.system(size: 11.5))
                         .foregroundStyle(IdiolectTheme.textSecondary)
-
-                    HStack(spacing: 8) {
-                        IdiolectGhostButton(
-                            title: coordinator.refinementEngineKind == .corePolish ? "Idiolect Core 활성" : "Idiolect Core 켜기",
-                            systemImage: "sparkles"
-                        ) {
-                            coordinator.refinementEngineKind = .corePolish
-                        }
-
-                        IdiolectGhostButton(
-                            title: coordinator.refinementEngineKind == .off ? "후처리 꺼짐" : "후처리 끄기 (원문)",
-                            systemImage: "minus.circle"
-                        ) {
-                            coordinator.refinementEngineKind = .off
-                        }
-
                         Spacer()
-                        IdiolectBadge(
-                            text: coordinator.refinementEngineKind == .off ? "Off" : "활성 (<1ms)",
-                            tone: coordinator.refinementEngineKind == .off ? .muted : .active
-                        )
+                        IdiolectGhostButton(title: coordinator.t("목소리 학습으로 이동", "Open Voice Learning", ja: "声の学習へ", zh: "前往语音适应"), systemImage: "arrow.right") {
+                            onNavigate(.voiceAdaptation)
+                        }
                     }
                 }
-                .obsidianCard()
+                .obsidianCard(padding: 18)
+
+                // Card 4: Deterministic Rust 1st-Layer Polish
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(isOn: Binding(
+                        get: { coordinator.refinementEngineKind != .off },
+                        set: { enabled in
+                            coordinator.refinementEngineKind = enabled ? .corePolish : .off
+                        }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Text(coordinator.t("1층 후처리 (Rust 내장 · <1ms)", "1st-Layer Post-Processing (Rust · <1ms)", ja: "1層後処理 (Rust内蔵 · <1ms)", zh: "一层后处理 (内置 Rust · <1ms)"))
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                IdiolectBadge(
+                                    text: coordinator.refinementEngineKind == .off
+                                        ? "Off"
+                                        : (coordinator.refinementEngineKind == .openAICompatible ? "External API" : coordinator.t("활성 (<1ms)", "Active (<1ms)", ja: "有効 (<1ms)", zh: "已启用 (<1ms)")),
+                                    tone: coordinator.refinementEngineKind == .off ? .muted : .active
+                                )
+                            }
+                            Text(coordinator.t(
+                                "단어장 퍼지/연음 치환, 한영 조사 자동 보정, 문장부호 정리를 로컬에서 즉시 적용합니다.",
+                                "Instantly applies fuzzy dictionary replacements, particle fixes, and punctuation cleanup locally.",
+                                ja: "単語帳のあいまい置換、助詞補正、句読点整理をローカルで即座に適用します。",
+                                zh: "在本地毫秒级应用词库模糊替换、中英混排校正与标点整理。"
+                            ))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(IdiolectTheme.textSecondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+                .obsidianCard(padding: 18)
+
+                // Card 5: External OpenAI-Compatible APIs (Collapsible Advanced Section)
+                VStack(alignment: .leading, spacing: 12) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            showExternalAPI.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: showExternalAPI ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textMuted)
+                                .frame(width: 12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 8) {
+                                    Text(coordinator.t("고급 · 외부 OpenAI 호환 API", "Advanced · External OpenAI-Compatible API", ja: "詳細 · 外部 OpenAI 互換 API", zh: "高级 · 外部 OpenAI 兼容 API"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(IdiolectTheme.textPrimary)
+                                    if isExternalAPIActive {
+                                        IdiolectBadge(text: coordinator.t("연결됨", "Active", ja: "使用中", zh: "已启用"), tone: .active)
+                                    }
+                                }
+                                Text(coordinator.t(
+                                    "사내/원격 음성 인식 또는 Chat Completions 호환 서버를 직접 연결할 때 사용합니다.",
+                                    "Optional remote STT or Chat Completions endpoint for custom server setups.",
+                                    ja: "社内・リモートの音声認識や Chat Completions 互換サーバーに接続する場合に使用します。",
+                                    zh: "用于连接自建或远程语音识别与 Chat Completions 兼容服务端。"
+                                ))
+                                .font(.system(size: 11))
+                                .foregroundStyle(IdiolectTheme.textMuted)
+                            }
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if showExternalAPI {
+                        Divider().overlay(IdiolectTheme.borderHairline)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("외부 STT (Audio Transcriptions)")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                Spacer()
+                                IdiolectSecondaryButton(
+                                    title: coordinator.speechEngineKind == .openAICompatible ? "사용 중" : "활성화"
+                                ) {
+                                    coordinator.speechEngineKind = .openAICompatible
+                                }
+                            }
+                            IdiolectTextField(placeholder: "STT Endpoint URL", text: $coordinator.openAISTTConfig.baseURL)
+                            HStack(spacing: 8) {
+                                IdiolectTextField(placeholder: "Model", text: $coordinator.openAISTTConfig.model)
+                                IdiolectTextField(placeholder: "API Key", text: $coordinator.openAISTTConfig.apiKey)
+                            }
+                        }
+
+                        Divider().overlay(IdiolectTheme.borderHairline)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("외부 문장 정제 (Chat Completions)")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                Spacer()
+                                IdiolectSecondaryButton(
+                                    title: coordinator.refinementEngineKind == .openAICompatible ? "사용 중" : "활성화"
+                                ) {
+                                    coordinator.refinementEngineKind = .openAICompatible
+                                }
+                            }
+                            IdiolectTextField(placeholder: "Chat Completions URL", text: $coordinator.openAIRefineConfig.baseURL)
+                            HStack(spacing: 8) {
+                                IdiolectTextField(placeholder: "Model", text: $coordinator.openAIRefineConfig.model)
+                                IdiolectTextField(placeholder: "API Key", text: $coordinator.openAIRefineConfig.apiKey)
+                            }
+                        }
+                    }
+                }
+                .obsidianCard(padding: 18)
             }
-            .padding(24)
+            .padding(28)
             .frame(maxWidth: 820, alignment: .leading)
         }
         .background(IdiolectTheme.canvasBg)
+        .onAppear {
+            if isExternalAPIActive {
+                showExternalAPI = true
+            }
+        }
         .task {
             await coordinator.refreshMLXStatus()
         }
@@ -260,15 +342,15 @@ struct SettingsModelsView: View {
     private var runtimeStatusBadge: some View {
         let st = coordinator.mlxRuntimeStatus
         if coordinator.isWarmingUpMLX {
-            IdiolectBadge(text: "모델 적재 중", tone: .active)
+            IdiolectBadge(text: coordinator.t("모델 적재 중", "Loading", ja: "読み込み中", zh: "加载中"), tone: .active)
         } else if st.modelLoaded {
-            IdiolectBadge(text: "상주 준비됨", tone: .active)
+            IdiolectBadge(text: coordinator.t("상주 준비됨", "Warm & Ready", ja: "常駐中", zh: "已常驻就绪"), tone: .active)
         } else if st.daemonRunning {
-            IdiolectBadge(text: "절전 대기", tone: .muted)
+            IdiolectBadge(text: coordinator.t("절전 대기", "Idle Sleep", ja: "スリープ待機", zh: "休眠待命"), tone: .muted)
         } else if st.runtimeInstalled && st.modelInstalled {
-            IdiolectBadge(text: "설치됨 (미실행)", tone: .muted)
+            IdiolectBadge(text: coordinator.t("설치됨 (미실행)", "Installed", ja: "導入済み", zh: "已安装"), tone: .muted)
         } else {
-            IdiolectBadge(text: "모델 미설치", tone: .warning)
+            IdiolectBadge(text: coordinator.t("모델 미설치", "Not Installed", ja: "未導入", zh: "未安装模型"), tone: .warning)
         }
     }
 

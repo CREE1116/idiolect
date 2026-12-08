@@ -246,7 +246,17 @@ struct IdiolectApp: App {
                     .padding()
             }
         } label: {
-            Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
+            if let coordinator, coordinator.mlxRuntimeStatus.isTrainingPersonal {
+                let step = coordinator.mlxRuntimeStatus.personalTrainStep
+                let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
+                HStack(spacing: 4) {
+                    Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
+                    Text(total > 0 ? "\(step)/\(total)" : coordinator.t("학습", "LoRA", ja: "学習", zh: "训练"))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                }
+            } else {
+                Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
+            }
         }
         .menuBarExtraStyle(.window)
     }

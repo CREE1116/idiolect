@@ -51,7 +51,10 @@ final class AppWindowManager: NSObject, NSWindowDelegate {
         syncActivationPolicy()
     }
 
-    func showStudio(coordinator: DictationCoordinator) {
+    func showStudio(coordinator: DictationCoordinator, tab: StudioTab? = nil) {
+        if let tab {
+            coordinator.requestedStudioTab = tab
+        }
         NSApp.setActivationPolicy(.regular)
 
         if let existing = studioController?.window {
@@ -62,6 +65,7 @@ final class AppWindowManager: NSObject, NSWindowDelegate {
 
         let view = IdiolectStudioView(
             coordinator: coordinator,
+            initialTab: tab ?? .overview,
             onOpenOnboarding: { [weak self] in
                 self?.showOnboarding(coordinator: coordinator)
             }

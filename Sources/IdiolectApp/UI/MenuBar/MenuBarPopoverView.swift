@@ -3,6 +3,10 @@ import SwiftUI
 struct MenuBarPopoverView: View {
     @Bindable var coordinator: DictationCoordinator
 
+    private var mlxStatus: IdiolectMLXRuntimeStatus {
+        coordinator.mlxRuntimeStatus
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
@@ -54,16 +58,115 @@ struct MenuBarPopoverView: View {
                 }
             }
 
+            if mlxStatus.isTrainingPersonal {
+                let step = mlxStatus.personalTrainStep
+                let total = max(1, mlxStatus.personalTrainTotalSteps)
+                Button {
+                    AppWindowManager.shared.showStudio(coordinator: coordinator, tab: .voiceAdaptation)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.mini)
+                            Text(coordinator.t("목소리 적응 학습 중", "Adapting your voice", ja: "声の適応学習中", zh: "正在适应你的声音"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.statusEmerald)
+                            Spacer()
+                            Text("\(step)/\(total)")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(IdiolectTheme.textSecondary)
+                        }
+                        ProgressView(value: coordinator.personalTrainingProgress, total: 1.0)
+                            .tint(IdiolectTheme.statusEmerald)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(IdiolectTheme.statusEmerald.opacity(0.09))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(IdiolectTheme.statusEmerald.opacity(0.30), lineWidth: 1)
+                            )
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else if coordinator.recentlyCompletedPersonalTraining {
+                Button {
+                    AppWindowManager.shared.showStudio(coordinator: coordinator, tab: .voiceAdaptation)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                        Text(coordinator.t("내 목소리 적응이 완료되었어요", "Voice adaptation completed", ja: "声の適応が完了しました", zh: "声音适应已完成"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(IdiolectTheme.statusEmerald.opacity(0.10))
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
             Divider().overlay(IdiolectTheme.borderHairline)
 
-            HStack {
-                Text(coordinator.t("엔진", "Engine", ja: "エンジン", zh: "引擎"))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(IdiolectTheme.textMuted)
-                Spacer()
-                Text(coordinator.speechEngineKind.shortBadge)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(IdiolectTheme.textPrimary)
+            VStack(spacing: 8) {
+                Button {
+                    AppWindowManager.shared.showStudio(coordinator: coordinator, tab: .modelSettings)
+                } label: {
+                    HStack {
+                        Text(coordinator.t("음성 엔진", "Engine", ja: "エンジン", zh: "语音引擎"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.textMuted)
+                        Spacer()
+                        Text(coordinator.speechEngineKind.shortBadge)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(IdiolectTheme.textPrimary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textMuted)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    AppWindowManager.shared.showStudio(coordinator: coordinator, tab: .voiceAdaptation)
+                } label: {
+                    HStack {
+                        Text(coordinator.t("목소리 학습", "Voice Learning", ja: "声の学習", zh: "语音适应"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.textMuted)
+                        Spacer()
+                        if mlxStatus.isTrainingPersonal {
+                            Text(coordinator.t("학습 중...", "Training...", ja: "学習中...", zh: "训练中..."))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.statusEmerald)
+                        } else if mlxStatus.personalLoraActive {
+                            Text(coordinator.t("적응됨", "Adapted", ja: "適応済み", zh: "已适应"))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(IdiolectTheme.statusEmerald)
+                        } else {
+                            Text("\(min(mlxStatus.personalPendingCount, DictationCoordinator.personalAutoTrainThreshold))/\(DictationCoordinator.personalAutoTrainThreshold)")
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .foregroundStyle(IdiolectTheme.textSecondary)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textMuted)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             if !coordinator.eventTapActive {
@@ -93,7 +196,10 @@ struct MenuBarPopoverView: View {
             }
         }
         .padding(14)
-        .frame(width: 270)
+        .frame(width: 280)
         .background(IdiolectTheme.canvasBg)
+        .task {
+            await coordinator.refreshMLXStatus()
+        }
     }
 }

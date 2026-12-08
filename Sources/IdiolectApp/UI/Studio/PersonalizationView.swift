@@ -81,12 +81,12 @@ struct PersonalizationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             IdiolectSectionHeader(
-                coordinator.t("내 단어", "My Words", ja: "マイ単語", zh: "我的词库"),
+                coordinator.t("단어 · 문체", "Words & Style", ja: "単語・スタイル", zh: "词库与文风"),
                 subtitle: coordinator.t(
-                    "자주 쓰는 단어와 고친 표현이 앱별로 차곡차곡 쌓이고, 여러 앱에서 반복되면 공용으로 자동 승격됩니다.",
-                    "Frequently used words and corrections are learned per app, and automatically promoted to Global when reused across apps.",
-                    ja: "よく使う単語や修正した表現がアプリごとに蓄積され、複数アプリで使われると自動で共通に昇格します。",
-                    zh: "常用词汇和纠错记录会按应用自动积累，在多个应用中重复使用时会自动提升为全局词库。"
+                    "자주 쓰는 단어와 고친 표현이 앱별로 차곡차곡 쌓이고, 앱별 전용 문체와 습관어를 함께 관리합니다.",
+                    "Manage your personal words, corrections, fillers, and per-app writing tone. Reused terms auto-promote to Global.",
+                    ja: "よく使う単語・修正表現・アプリ別スタイルをまとめて管理します。複数アプリで使われた単語は自動で共通に昇格します。",
+                    zh: "按应用管理个人词库、纠错规则与专属文风，跨应用高频词会自动提升为全局词库。"
                 )
             )
             .padding(.horizontal, 28)

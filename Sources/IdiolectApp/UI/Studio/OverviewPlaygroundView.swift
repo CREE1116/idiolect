@@ -3,6 +3,7 @@ import SwiftUI
 
 struct OverviewPlaygroundView: View {
     @Bindable var coordinator: DictationCoordinator
+    var onNavigate: (StudioTab) -> Void = { _ in }
 
     @State private var editingItemId: UUID?
     @State private var quickEditText = ""
@@ -176,7 +177,38 @@ struct OverviewPlaygroundView: View {
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(IdiolectTheme.textPrimary)
 
-                        if coordinator.mlxRuntimeStatus.personalLoraActive {
+                        if coordinator.mlxRuntimeStatus.isTrainingPersonal {
+                            let step = coordinator.mlxRuntimeStatus.personalTrainStep
+                            let total = max(1, coordinator.mlxRuntimeStatus.personalTrainTotalSteps)
+                            Button {
+                                onNavigate(.voiceAdaptation)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                    Text(coordinator.t("학습 중 \(step)/\(total)", "Training \(step)/\(total)", ja: "学習中 \(step)/\(total)", zh: "训练中 \(step)/\(total)"))
+                                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(IdiolectTheme.statusEmerald)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule()
+                                        .fill(IdiolectTheme.statusEmerald.opacity(0.14))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        } else if coordinator.recentlyCompletedPersonalTraining {
+                            Text(coordinator.t("목소리 적응 완료", "Voice Adapted", ja: "適応完了", zh: "声音适应完成"))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.statusEmerald)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule()
+                                        .fill(IdiolectTheme.statusEmerald.opacity(0.16))
+                                )
+                        } else if coordinator.mlxRuntimeStatus.personalLoraActive {
                             Text(coordinator.t("내 목소리 적응됨", "Voice Adapted", ja: "声に適応済み", zh: "已适应你的声音"))
                                 .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(IdiolectTheme.statusEmerald)
@@ -195,11 +227,44 @@ struct OverviewPlaygroundView: View {
                         .lineLimit(2)
                         .animation(.easeInOut(duration: 0.2), value: companionLine)
 
-                    // Compact single-line personalization summary (no giant stat boxes, no redundant hotkey/engine chips)
+                    if coordinator.mlxRuntimeStatus.isTrainingPersonal {
+                        HStack(spacing: 10) {
+                            ProgressView(value: coordinator.personalTrainingProgress, total: 1.0)
+                                .tint(IdiolectTheme.statusEmerald)
+                            Button {
+                                onNavigate(.voiceAdaptation)
+                            } label: {
+                                Text(coordinator.t("자세히 →", "Details →", ja: "詳細 →", zh: "详情 →"))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(IdiolectTheme.statusEmerald)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.top, 2)
+                    }
+
+                    // Compact single-line personalization summary (clickable shortcuts to dedicated tabs)
                     HStack(spacing: 12) {
-                        compactStat(coordinator.t("어휘", "Vocab", ja: "単語", zh: "词汇"), "\(coordinator.recognitionVocab.count)")
-                        compactStat(coordinator.t("치환", "Rules", ja: "置換", zh: "替换"), "\(coordinator.snapshot.lexicon.count)")
-                        compactStat(coordinator.t("발음 샘플", "Voice Samples", ja: "音声サンプル", zh: "语音样本"), "\(coordinator.mlxRuntimeStatus.personalSampleCount)")
+                        Button {
+                            onNavigate(.personalization)
+                        } label: {
+                            compactStat(coordinator.t("어휘", "Vocab", ja: "単語", zh: "词汇"), "\(coordinator.recognitionVocab.count)")
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            onNavigate(.personalization)
+                        } label: {
+                            compactStat(coordinator.t("치환", "Rules", ja: "置換", zh: "替换"), "\(coordinator.snapshot.lexicon.count)")
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            onNavigate(.voiceAdaptation)
+                        } label: {
+                            compactStat(coordinator.t("발음 샘플", "Voice Samples", ja: "音声サンプル", zh: "语音样本"), "\(coordinator.mlxRuntimeStatus.personalSampleCount)")
+                        }
+                        .buttonStyle(.plain)
                         Button {
                             showRAGMapSheet = true
                         } label: {

@@ -45,7 +45,7 @@ struct SettingsInputView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 IdiolectSectionHeader(
-                    coordinator.t("단축키 · 입력", "Shortcut & Input", ja: "ショートカット・入力", zh: "快捷键与输入"),
+                    coordinator.t("입력 · 단축키", "Input & Keys", ja: "入力・ショートカット", zh: "输入与快捷键"),
                     subtitle: coordinator.t(
                         "전역 호출 키, 반응 속도, 외부 앱 입력 안정성과 시스템 권한을 관리합니다.",
                         "Configure your global Push-to-Talk key, responsiveness, paste reliability, and macOS permissions.",
@@ -274,8 +274,10 @@ struct SettingsInputView: View {
                 }
                 .obsidianCard(padding: 18)
             }
-            .padding(32)
+            .padding(28)
+            .frame(maxWidth: 820, alignment: .leading)
         }
+        .background(IdiolectTheme.canvasBg)
         .onAppear {
             coordinator.refreshPermissions()
         }

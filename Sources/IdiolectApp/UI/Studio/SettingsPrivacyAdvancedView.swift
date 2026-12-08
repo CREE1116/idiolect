@@ -11,35 +11,91 @@ struct SettingsPrivacyAdvancedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 IdiolectSectionHeader(
-                    "기록 · 고급",
-                    subtitle: "로컬 데이터 보관, 내보내기, 그리고 외부 호환 API 연결을 관리합니다."
+                    coordinator.t("일반 · 개인정보", "General & Privacy", ja: "一般・プライバシー", zh: "通用与隐私"),
+                    subtitle: coordinator.t(
+                        "앱 표시 언어, 로컬 데이터 보관·내보내기, 그리고 앱 업데이트를 관리합니다.",
+                        "Manage app display language, local utterance storage, export tools, and app updates.",
+                        ja: "表示言語、ローカルデータの保存・書き出し、アプリのアップデートを管理します。",
+                        zh: "管理界面语言、本地听写记录存储与导出以及应用更新。"
+                    )
                 )
 
-                // Card 1: Local Utterance History (Opt-in)
+                // Card 1: General & App Utilities
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(coordinator.t("일반 · 앱 도구", "General & Utilities", ja: "一般・アプリツール", zh: "通用与应用工具"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(coordinator.t("앱 표시 언어", "App UI Language", ja: "表示言語", zh: "界面语言"))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            Text(coordinator.t("메뉴와 안내 문구의 표시 언어를 선택합니다.", "Choose the interface language for Studio and popovers.", ja: "メニューや案内の表示言語を選択します。", zh: "选择应用界面和提示文案的显示语言。"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(IdiolectTheme.textMuted)
+                        }
+                        Spacer()
+                        Picker("", selection: $coordinator.uiLanguage) {
+                            ForEach(AppUILanguage.allCases) { lang in
+                                Text(lang.displayLabel).tag(lang)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 160)
+                    }
+
+                    Divider().overlay(IdiolectTheme.borderHairline)
+
+                    utilityRow(
+                        title: coordinator.t("초기 설정 가이드", "Initial Setup Guide", ja: "初期設定ガイド", zh: "初始设置向导"),
+                        detail: coordinator.t("권한 안내, 단축키 및 목소리 보정 온보딩 화면을 다시 확인합니다.", "Re-open the permissions, shortcut, and voice calibration onboarding.", ja: "権限案内・ショートカット・声のキャリブレーション画面を再度開きます。", zh: "重新打开权限引导、快捷键与声音校准界面。"),
+                        buttonTitle: coordinator.t("다시 열기", "Open", ja: "開く", zh: "重新打开"),
+                        action: onOpenOnboarding
+                    )
+
+                    utilityRow(
+                        title: coordinator.t("앱 번들 위치", "App Bundle Location", ja: "アプリバンドルの場所", zh: "应用包位置"),
+                        detail: coordinator.t("macOS 손쉬운 사용 목록에 추가할 앱 번들을 Finder에서 바로 엽니다.", "Reveal Idiolect.app in Finder for macOS Accessibility settings.", ja: "macOS アクセシビリティ設定に追加するアプリを Finder で表示します。", zh: "在 Finder 中显示应用包以便添加到 macOS 辅助功能列表。"),
+                        buttonTitle: coordinator.t("Finder에서 보기", "Show in Finder", ja: "Finder で表示", zh: "在 Finder 中显示"),
+                        action: { coordinator.revealAppInFinder() }
+                    )
+                }
+                .obsidianCard(padding: 18)
+
+                // Card 2: Privacy & Local Utterance History (Opt-in)
                 VStack(alignment: .leading, spacing: 12) {
                     Toggle(isOn: Binding(
                         get: { coordinator.snapshot.historyOptIn },
                         set: { coordinator.setHistoryOptIn($0) }
                     )) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("로컬 발화 기록 저장")
+                            Text(coordinator.t("로컬 발화 기록 저장", "Store Local Dictation History", ja: "ローカル発話履歴を保存", zh: "保存本地听写记录"))
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundStyle(IdiolectTheme.textPrimary)
-                            Text("꺼두면 발화 원문은 입력 즉시 폐기됩니다. 켜도 외부로 전송되지 않고 기기 내 0600 SQLite에만 저장됩니다.")
+                            Text(coordinator.t(
+                                "꺼두면 발화 원문은 입력 즉시 폐기됩니다. 켜도 외부로 전송되지 않고 기기 내 0600 SQLite에만 저장됩니다.",
+                                "When off, dictated text is discarded immediately. When on, it stays strictly local in 0600 SQLite.",
+                                ja: "オフにすると発話テキストは入力直後に破棄されます。オンでも端末内 SQLite(0600) のみに保存されます。",
+                                zh: "关闭时听写文本在输入后立即销毁；开启后也仅保存在本地 0600 SQLite 数据库中。"
+                            ))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(IdiolectTheme.textMuted)
                         }
                     }
+                    .toggleStyle(.switch)
+
+                    Divider().overlay(IdiolectTheme.borderHairline)
 
                     HStack(spacing: 10) {
-                        Text("저장된 발화 \(coordinator.snapshot.utterances.count)건")
+                        Text(coordinator.t("저장된 발화 \(coordinator.snapshot.utterances.count)건", "\(coordinator.snapshot.utterances.count) saved utterances", ja: "保存済み発話 \(coordinator.snapshot.utterances.count)件", zh: "已保存 \(coordinator.snapshot.utterances.count) 条记录"))
                             .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(IdiolectTheme.textSecondary)
 
                         Spacer()
 
                         IdiolectSecondaryButton(
-                            title: "JSONL 내보내기",
+                            title: coordinator.t("JSONL 내보내기", "Export JSONL", ja: "JSONL 書き出し", zh: "导出 JSONL"),
                             systemImage: "square.and.arrow.up",
                             isDisabled: coordinator.snapshot.utterances.isEmpty
                         ) {
@@ -48,152 +104,28 @@ struct SettingsPrivacyAdvancedView: View {
                             }
                         }
 
-                        IdiolectGhostButton(title: "기록 비우기") {
+                        IdiolectGhostButton(title: coordinator.t("기록 비우기", "Clear History", ja: "履歴を消去", zh: "清空记录")) {
                             coordinator.clearHistory()
                             exportedPathMessage = nil
                         }
                     }
 
                     if let exportedPathMessage {
-                        Text("바탕화면에 저장됨: \(exportedPathMessage)")
+                        Text(coordinator.t("바탕화면에 저장됨: \(exportedPathMessage)", "Saved to Desktop: \(exportedPathMessage)", ja: "デスクトップに保存: \(exportedPathMessage)", zh: "已保存到桌面: \(exportedPathMessage)"))
                             .font(.system(size: 11))
                             .foregroundStyle(IdiolectTheme.statusEmerald)
                     }
                 }
                 .obsidianCard(padding: 18)
 
-                // Card 2: Personalization Data & App Utilities
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("개인화 데이터 · 앱 도구")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(IdiolectTheme.textPrimary)
-
-                    utilityRow(
-                        title: "학습 이벤트 로그",
-                        detail: "수정 감지 및 오염 차단 이력 \(coordinator.snapshot.learningEvents.count)건 보관 중",
-                        buttonTitle: "학습 로그 비우기",
-                        isDisabled: coordinator.snapshot.learningEvents.isEmpty,
-                        action: { coordinator.clearLearningEvents() }
-                    )
-
-                    utilityRow(
-                        title: "초기 설정 가이드",
-                        detail: "권한 안내 및 단축키 온보딩 화면을 다시 확인합니다.",
-                        buttonTitle: "다시 열기",
-                        action: onOpenOnboarding
-                    )
-
-                    utilityRow(
-                        title: "앱 번들 위치",
-                        detail: "macOS 손쉬운 사용 목록에 추가할 앱 번들을 Finder에서 바로 엽니다.",
-                        buttonTitle: "Finder에서 보기",
-                        action: { coordinator.revealAppInFinder() }
-                    )
-                }
-                .obsidianCard(padding: 18)
-
-                // Card 3: External OpenAI-Compatible APIs
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("외부 OpenAI 호환 API (선택 사항)")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(IdiolectTheme.textPrimary)
-                        Text("사내/원격 음성 인식 또는 Chat Completions 호환 서버를 직접 연결할 때 사용합니다.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(IdiolectTheme.textMuted)
-                    }
-
-                    Divider().overlay(IdiolectTheme.borderHairline)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("외부 STT (Audio Transcriptions)")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(IdiolectTheme.textPrimary)
-                            Spacer()
-                            IdiolectSecondaryButton(
-                                title: coordinator.speechEngineKind == .openAICompatible ? "사용 중" : "활성화"
-                            ) {
-                                coordinator.speechEngineKind = .openAICompatible
-                            }
-                        }
-                        IdiolectTextField(placeholder: "STT Endpoint URL", text: $coordinator.openAISTTConfig.baseURL)
-                        HStack(spacing: 8) {
-                            IdiolectTextField(placeholder: "Model", text: $coordinator.openAISTTConfig.model)
-                            IdiolectTextField(placeholder: "API Key", text: $coordinator.openAISTTConfig.apiKey)
-                        }
-                    }
-
-                    Divider().overlay(IdiolectTheme.borderHairline)
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("외부 문장 정제 (Chat Completions)")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(IdiolectTheme.textPrimary)
-                            Spacer()
-                            IdiolectSecondaryButton(
-                                title: coordinator.refinementEngineKind == .openAICompatible ? "사용 중" : "활성화"
-                            ) {
-                                coordinator.refinementEngineKind = .openAICompatible
-                            }
-                        }
-                        IdiolectTextField(placeholder: "Chat Completions URL", text: $coordinator.openAIRefineConfig.baseURL)
-                        HStack(spacing: 8) {
-                            IdiolectTextField(placeholder: "Model", text: $coordinator.openAIRefineConfig.model)
-                            IdiolectTextField(placeholder: "API Key", text: $coordinator.openAIRefineConfig.apiKey)
-                        }
-                    }
-                }
-                .obsidianCard(padding: 18)
-
-                // Language & Auto-Paired Model
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(coordinator.t("언어 및 모델 매칭", "Language & Model", ja: "言語・モデル設定", zh: "语言与模型匹配"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(IdiolectTheme.textPrimary)
-
-                    HStack {
-                        Text(coordinator.t("앱 표시 언어", "App UI Language", ja: "表示言語", zh: "界面语言"))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(IdiolectTheme.textSecondary)
-                        Spacer()
-                        Picker("", selection: $coordinator.uiLanguage) {
-                            ForEach(AppUILanguage.allCases) { lang in
-                                Text(lang.displayLabel).tag(lang)
-                            }
-                        }
-                        .frame(width: 180)
-                    }
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language", ja: "音声入力の言語", zh: "主要语音输入语言"))
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(IdiolectTheme.textSecondary)
-                            Text(coordinator.dictationLanguage.recommendedHFRepo)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(IdiolectTheme.textMuted)
-                        }
-                        Spacer()
-                        Picker("", selection: $coordinator.dictationLanguage) {
-                            ForEach(DictationLanguage.allCases) { lang in
-                                Text(lang.title).tag(lang)
-                            }
-                        }
-                        .frame(width: 220)
-                    }
-                }
-                .obsidianCard(padding: 18)
-
-                // App Version & GitHub Release Update Check
+                // Card 3: App Version & GitHub Release Update Check
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text("앱 업데이트")
+                        Text(coordinator.t("앱 업데이트", "App Updates", ja: "アップデート", zh: "应用更新"))
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(IdiolectTheme.textPrimary)
                         Spacer()
-                        IdiolectSecondaryButton(title: "변경 이력 보기") {
+                        IdiolectSecondaryButton(title: coordinator.t("변경 이력 보기", "Release Notes", ja: "変更履歴", zh: "更新日志")) {
                             showReleaseNotesSheet = true
                         }
                     }
@@ -201,13 +133,23 @@ struct SettingsPrivacyAdvancedView: View {
                     let updateDetail: String = {
                         switch coordinator.updateState {
                         case .idle:
-                            return "현재 버전 v\(AppUpdateChecker.currentVersion) · GitHub Releases에서 새 버전을 확인합니다."
+                            return coordinator.t(
+                                "현재 버전 v\(AppUpdateChecker.currentVersion) · GitHub Releases에서 새 버전을 확인합니다.",
+                                "Current version v\(AppUpdateChecker.currentVersion) · Check GitHub Releases for updates.",
+                                ja: "現在のバージョン v\(AppUpdateChecker.currentVersion) · GitHub Releases で更新を確認します。",
+                                zh: "当前版本 v\(AppUpdateChecker.currentVersion) · 从 GitHub Releases 检查更新。"
+                            )
                         case .checking:
-                            return "GitHub Releases 확인 중..."
+                            return coordinator.t("GitHub Releases 확인 중...", "Checking GitHub Releases...", ja: "GitHub Releases を確認中...", zh: "正在检查更新...")
                         case .upToDate(let v):
-                            return "현재 최신 버전(v\(v))을 사용 중입니다."
+                            return coordinator.t("현재 최신 버전(v\(v))을 사용 중입니다.", "You are up to date (v\(v)).", ja: "最新バージョン (v\(v)) を使用中です。", zh: "当前已是最新版本 (v\(v))。")
                         case .available(let info):
-                            return "새 버전 v\(info.latestVersion)이 출시되었습니다. (현재 v\(AppUpdateChecker.currentVersion))"
+                            return coordinator.t(
+                                "새 버전 v\(info.latestVersion)이 출시되었습니다. (현재 v\(AppUpdateChecker.currentVersion))",
+                                "New version v\(info.latestVersion) is available (current v\(AppUpdateChecker.currentVersion)).",
+                                ja: "新バージョン v\(info.latestVersion) が利用可能です (現在 v\(AppUpdateChecker.currentVersion))。",
+                                zh: "发现新版本 v\(info.latestVersion)（当前 v\(AppUpdateChecker.currentVersion)）。"
+                            )
                         case .failed(let msg):
                             return msg
                         }
@@ -217,7 +159,7 @@ struct SettingsPrivacyAdvancedView: View {
                         utilityRow(
                             title: "Idiolect v\(AppUpdateChecker.currentVersion)",
                             detail: updateDetail,
-                            buttonTitle: "새 버전 다운로드 (.dmg)"
+                            buttonTitle: coordinator.t("새 버전 다운로드 (.dmg)", "Download (.dmg)", ja: "ダウンロード (.dmg)", zh: "下载新版本 (.dmg)")
                         ) {
                             coordinator.openUpdateDownload()
                         }
@@ -225,7 +167,9 @@ struct SettingsPrivacyAdvancedView: View {
                         utilityRow(
                             title: "Idiolect v\(AppUpdateChecker.currentVersion)",
                             detail: updateDetail,
-                            buttonTitle: coordinator.updateState == .checking ? "확인 중..." : "업데이트 확인",
+                            buttonTitle: coordinator.updateState == .checking
+                                ? coordinator.t("확인 중...", "Checking...", ja: "確認中...", zh: "检查中...")
+                                : coordinator.t("업데이트 확인", "Check for Updates", ja: "更新を確認", zh: "检查更新"),
                             isDisabled: coordinator.updateState == .checking
                         ) {
                             coordinator.checkForUpdates(userInitiated: true)
@@ -234,16 +178,18 @@ struct SettingsPrivacyAdvancedView: View {
                 }
                 .obsidianCard(padding: 18)
             }
-            .padding(32)
+            .padding(28)
+            .frame(maxWidth: 820, alignment: .leading)
         }
+        .background(IdiolectTheme.canvasBg)
         .sheet(isPresented: $showReleaseNotesSheet) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("Idiolect 변경 이력")
+                    Text(coordinator.t("Idiolect 변경 이력", "Idiolect Release Notes", ja: "Idiolect 変更履歴", zh: "Idiolect 更新日志"))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(IdiolectTheme.textPrimary)
                     Spacer()
-                    IdiolectSecondaryButton(title: "닫기") {
+                    IdiolectSecondaryButton(title: coordinator.t("닫기", "Close", ja: "閉じる", zh: "关闭")) {
                         showReleaseNotesSheet = false
                     }
                 }
