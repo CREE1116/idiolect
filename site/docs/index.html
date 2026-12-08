@@ -149,8 +149,8 @@ brew install --cask idiolect</code></pre>
           </tr>
           <tr>
             <td><strong>4. 1-Pass 음성 인식</strong></td>
-            <td>MLX Daemon · <code>Idiolect-ASR v0.3</code></td>
-            <td><code>mode=clean | vocab=Top5</code> 프롬프트로 8-bit MLX + Personal LoRA 단일 추론 (<code>~200–280ms</code>, 5분 미사용 시 자동 메모리 해제)</td>
+            <td>MLX Daemon · <code>Idiolect-ASR Global v0.6</code></td>
+            <td><code>mode=clean | style=casual | vocab=... | ctx=...</code> 프롬프트로 8-bit MLX + Audio/Decoder Personal LoRA 단일 추론 (<code>~150ms</code>, 반복 루프 안전장치, 5분 미사용 시 자동 메모리 해제)</td>
           </tr>
           <tr>
             <td><strong>5. 결정론적 정제</strong></td>
@@ -170,7 +170,7 @@ brew install --cask idiolect</code></pre>
         Idiolect는 한 번 설정하고 끝나는 받아쓰기가 아니라, 평소처럼 말하고 오타를 고치는 일상 행동 자체가 <strong>세 가지 독립된 적응 루프</strong>로 흘러들어가도록 설계되었습니다.
       </p>
 
-      <img class="doc-diagram" src="../assets/readme/personalization-loop.svg" alt="3-Layer Personalization Loop" />
+      <img class="doc-diagram" src="../assets/readme/personalization-loop.svg" alt="Idiolect 4-Layer Silent Personalization Engine" />
 
       <h3>루프 1 · 어휘 자동 편입 & 공용 승격 (App-Corpus TF-IDF)</h3>
       <ul>

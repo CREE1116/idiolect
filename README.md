@@ -52,21 +52,25 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 
 ---
 
-## Dedicated On-Device Model · `Idiolect-ASR 0.6B Global (v0.5)`
+## Dedicated On-Device Model · `Idiolect-ASR 0.6B Global (v0.6)`
 
-[`lCREEl/idiolect-asr-0.6b-global-v0.5-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.5-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **14,197 balanced samples** (10,700 real human speech + 3,497 disfluency/self-repair/ITN/`vocab=` samples) across **Korean, English, Japanese, and Chinese** — switch languages in the app with zero re-downloads.
+[`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **23,822 real & synthetic samples** (LoRA `r=24`, frozen `audio_tower`, waveform augmentation) across **Korean, English, Japanese, and Chinese** — switch languages in the app with zero re-downloads.
 
-| Held-Out Benchmark | Stock `Qwen3-ASR 0.6B` | **`Idiolect-ASR Global v0.5`** |
+| Held-Out Benchmark | Stock `Qwen3-ASR 0.6B` | **`Idiolect-ASR Global v0.6`** |
 | :--- | :---: | :---: |
-| **KO Real (`KsponSpeech` / `Zeroth`)** | `0.2740` / `0.0295` | **`0.1818` (-34%) / `0.0283`** |
-| **KO↔EN `vocab=` & Multi-Switch** | EN `30%` · KO `60%` · Multi `40%` | **EN `90%` · KO `90%` · Multi `100%`** |
-| **EN Real (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (`55%` filler) / `0.0541` | **`0.0414` (`0%` filler) / `0.0493`** |
-| **JA Real (`FLEURS`) & Bidirectional `vocab=`** | `0.1091` · EN `75%` / Kata `75%` | **`0.0723` (-34%) · EN `100%` / Kata `100%`** |
-| **ZH Real (`FLEURS` / `AISHELL`) & `vocab=`** | `0.0676` / `0.0084` · `100%` | **`0.0389` (-42%) / `0.0084` · `100%`** |
+| **KO Real (`KsponSpeech` / `Zeroth` / `FLEURS`)** | `0.2740` / `0.0295` / `0.0381` | **`0.1536` (-44%) / `0.0234` / `0.0400`** |
+| **KO↔EN `vocab=` & Hard-Negative Guard** | EN `30%` · Hard-Neg `83.3%` | **EN `100%` · Multi `100%` · Hard-Neg `91.7%`** |
+| **2-Turn Context Continuity (`ctx=`)** | `0.1254` | **`0.0000` (`5/5`, 100%)** |
+| **EN Real (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (`55%` filler) / `0.0541` | **`0.0456` / `0.0398` (-26%)** |
+| **JA / ZH Real (`FLEURS`) & `vocab=`** | JA `0.1091` · ZH `0.0676` | **JA `0.0755` (`100%`) · ZH `0.0473` (`100%`)** |
 
-- **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode**, or enable **`~960 MB` Idiolect-ASR 0.6B Global (MLX)** for 1-pass refinement.
-- **Acoustic RAG (Per-Window Temporal NMS, `<0.5ms`)**: Taps frozen `audio_tower` 0.5s phonetic windows from **both corrected and unedited utterances** (unlimited external memory, `0700`/`0600`). At inference time, retrieves closest phonetic matches per time window with zero hardcoded rules — naturally picking `Docker` in VS Code, `도커` in KakaoTalk, and `ドッカー` in Japanese Slack — with an interactive **Voice Memory Explorer** radial radar in the app.
-- **On-Device Personal LoRA (`r=4`, `~2.2 MB`)**: Adapts to your voice rhythm and phrasing using both confirmed edits (`autoApplied`, rescued via token-LCS & space-insensitive phonetic checks) and implicit positive utterances (2:1 balance), with automatic re-adaptation on base model upgrades.
+<p align="center">
+  <img src="assets/readme/personalization-loop.svg" alt="Idiolect 4-Layer Silent Personalization Engine" width="100%" />
+</p>
+
+- **2-Mode Engine**: Run immediately with **`0 MB` Apple On-Device mode**, or enable **`~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX)** for 1-pass refinement with `ctx=` 2-turn continuity, messenger `style=casual`, and repetition-loop guard.
+- **Acoustic RAG (Per-Window Temporal NMS, `<0.5ms`)**: Taps `audio_tower` 0.5s phonetic windows from **both corrected and unedited utterances** (unlimited external memory, `0700`/`0600`). At inference time, retrieves closest phonetic matches per time window with zero hardcoded rules — naturally picking `Docker` in VS Code, `도커` in KakaoTalk, and `ドッカー` in Japanese Slack — with an interactive **Voice Memory Explorer** radial radar in the app.
+- **End-to-End Audio + Decoder Personal LoRA (`r=4`)**: Adapts both `audio_tower.layers[-2:] + proj1/2` (`228 KB`) and the Qwen3 decoder (`4.5 MB`) on confirmed edits (`autoApplied`, rescued via token-LCS & space-insensitive phonetic checks) and implicit positive utterances (2:1 balance), with automatic re-adaptation on base model upgrades.
 
 ---
 
