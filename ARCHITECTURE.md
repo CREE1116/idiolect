@@ -35,7 +35,7 @@
 |                   80Hz HPF + Wiener     |  |   스레드 고정 + lock-free /health|
 | - aec.rs        : 스피커 에코 제거       |  | - Idiolect-ASR 0.6B Global v0.6|
 | - cadence.rs    : 긴 무음 압축 + EWMA   |  |   (8-bit MLX, KO/EN/JA/ZH)     |
-| - phonetic.rs   : 자모 분해 + 영한 음차  |  | - Audio RAG V4 (packages/      |
+| - phonetic.rs   : 자모 분해 + 영한 음차  |  | - Audio RAG V5 (packages/      |
 | - codeswitch.rs : 조사 보존형 사전 치환  |  |   idiolect 순수 NumPy, <1ms)   |
 | - polish.rs     : 기본(Apple) 엔진 전용  |  |   · Qwen Two-Tower (0.71MB)    |
 |                   최소 정제 (MLX 바이패스)|  |   · 1-Shot Accent EMA          |
@@ -56,7 +56,7 @@
 1. **녹음 중 (Live Draft)**: `AppleOnDeviceSpeechEngine`이 추가 메모리 부담 없이 노치 HUD 실시간 자막과 1차 음소 라우팅 힌트(`liveDraft`)를 제공합니다.
 2. **키를 뗀 직후 (Final Pass, ~150ms)**:
    - Rust DSP(`denoise` → `aec` → `cadence` 긴 무음 압축)를 통과한 16kHz PCM을 로컬 MLX 데몬(`/transcribe`)으로 전송합니다.
-   - 데몬이 `audio_tower` 특징 벡터에서 **Audio RAG V4** (`Qwen Two-Tower` + `Clean Acoustic RAG` + `Confirmed-Only Phonetic NMS` + `Online Wide+FM Reranker`)로 최대 8개의 핵심 용어(`vocab=`)를 `<1ms` 안에 선별합니다.
+   - 데몬이 `audio_tower` 특징 벡터에서 **Audio RAG V5** (`Qwen Two-Tower` + `Clean Acoustic RAG` + `Confirmed-Only Phonetic NMS` + `Online Wide+FM Reranker`)로 최대 8개의 핵심 용어(`vocab=`)를 `<1ms` 안에 선별합니다.
    - `Idiolect-ASR v0.6` (`mode=clean | style=casual | vocab=... | ctx=직전문장`)이 1-Pass로 최종 문장을 생성합니다.
    - **Rust 텍스트 리파인(`polish.rs`)은 바이패스**하고(`polishEnabled: false`), 모델 출력과 명시적 개인 사전 치환만 적용해 커서에 주입합니다.
 

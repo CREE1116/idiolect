@@ -52,7 +52,7 @@
 
 ---
 
-## 전용 온디바이스 모델 & 개인화 하네스 (`v0.6` + `Audio RAG V4`)
+## 전용 온디바이스 모델 & 개인화 하네스 (`v0.6` + `Audio RAG V5`)
 
 [`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX)은 **총 23,822건의 실제 원어민 육성 및 합성 데이터**로 **한국어·영어·일본어·중국어**를 단일 모델 1개에 통합 파인튜닝한 오픈 모델입니다. 앱에서 언어를 바꿔도 추가 다운로드가 필요 없습니다.
 

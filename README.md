@@ -52,7 +52,7 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 
 ---
 
-## On-Device Model & Personalization Harness (`v0.6` + `Audio RAG V4`)
+## On-Device Model & Personalization Harness (`v0.6` + `Audio RAG V5`)
 
 [`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **23,822 real & synthetic samples** across **Korean, English, Japanese, and Chinese** — switch languages in the app with zero re-downloads.
 
