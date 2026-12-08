@@ -65,7 +65,11 @@
 | **일본어 / 중국어 실제 육성 (`FLEURS`) & `vocab=`** | JA `0.1091` · ZH `0.0676` | **JA `0.0755` (`100%`) · ZH `0.0473` (`100%`)** |
 
 <p align="center">
-  <img src="assets/readme/personalization-loop.svg" alt="Idiolect 4-Layer Silent Personalization Engine" width="100%" />
+  <img src="assets/readme/ablation-benchmark-ko.svg" alt="Idiolect 3단계 파이프라인 실측 비교 (순정 ASR vs v0.6 단독 vs 전체 파이프라인)" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/readme/personalization-loop-ko.svg" alt="Idiolect 4-Layer 무음 개인화 적응 엔진" width="100%" />
 </p>
 
 - **2-모드 선택**: 별도 다운로드 없는 **`0 MB` Apple 온디바이스 기본 모드**와 **`~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX)** 고급 모드(`ctx=` 2턴 문맥·메신저 `style=casual`·반복 루프 안전장치 포함)를 자유롭게 전환할 수 있습니다.
@@ -77,7 +81,7 @@
 ## 오디오 & 프라이버시 설계
 
 <p align="center">
-  <img src="assets/readme/pipeline-diagram.svg" alt="Idiolect End-to-End Local Voice Pipeline" width="100%" />
+  <img src="assets/readme/pipeline-diagram-ko.svg" alt="Idiolect 100% 온디바이스 실시간 음성 파이프라인" width="100%" />
 </p>
 
 - **제로-컨피그 자동 배경 소음 억제 (Rust DSP)**: 조용한 방(`<-47 dBFS`)에서는 **무손실 바이패스**, 에어컨·팬·카페 잡음이 감지되면 **80Hz 하이패스 + 적응형 Wiener 억제**를 자동으로 켭니다.

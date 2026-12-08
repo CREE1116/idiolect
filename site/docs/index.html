@@ -67,17 +67,20 @@ brew install --cask idiolect</code></pre>
         이 방식은 모델 2개를 메모리에 올려야 하고 지연시간이 2배로 늘며, LLM이 원문을 멋대로 의역(환각)하는 문제가 생깁니다.
       </p>
       <p>
-        Idiolect는 <code>Qwen3-ASR-0.6B</code>를 한국어·한영 받아쓰기에 맞춰 <strong>1-Pass로 파인튜닝</strong>한
-        <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-koen-v0.3-8bit" target="_blank" rel="noreferrer"><strong>Idiolect-ASR 0.6B (v0.3, 8-bit MLX) ↗</strong></a>를 사용해,
-        별도 LLM 단계 없이 단일 추론(<code>~200–280ms</code>)으로 정제된 문장을 직접 출력합니다.
+        Idiolect는 <code>Qwen3-ASR-0.6B</code>를 한국어·영어·일본어·중국어 4개 언어 받아쓰기에 맞춰 <strong>1-Pass로 파인튜닝</strong>한
+        <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer"><strong>Idiolect-ASR 0.6B Global (v0.6, 8-bit MLX) ↗</strong></a>와
+        <strong>발음 RAG(시간축 NMS) · 2턴 문맥(<code>ctx=</code>) · 오디오+디코더 Personal LoRA</strong> 파이프라인을 결합해,
+        별도 LLM 단계 없이 단일 추론(<code>~150ms</code>)으로 정제된 문장을 직접 출력합니다.
       </p>
+
+      <img class="doc-diagram" src="../assets/readme/ablation-benchmark-ko.svg" alt="Idiolect 3단계 파이프라인 실측 비교 (순정 ASR vs v0.6 단독 vs 전체 파이프라인)" />
 
       <table>
         <thead>
           <tr>
             <th>항목</th>
             <th>순정 ASR (Whisper / Qwen3-ASR 원본)</th>
-            <th>Idiolect-ASR 0.6B (v0.3 파인튜닝)</th>
+            <th>Idiolect-ASR 0.6B Global (v0.6 + 전체 파이프라인)</th>
           </tr>
         </thead>
         <tbody>
@@ -121,7 +124,7 @@ brew install --cask idiolect</code></pre>
       <h2 id="pipeline">3. End-to-End 기술 파이프라인</h2>
       <p>오른쪽 <code>Option</code> 키를 눌렀다 떼는 순간부터 커서에 최종 문장이 입력되기까지 모든 단계가 100% 맥 내부에서 실행됩니다.</p>
 
-      <img class="doc-diagram" src="../assets/readme/pipeline-diagram.svg" alt="Idiolect End-to-End Local Voice Pipeline" />
+      <img class="doc-diagram" src="../assets/readme/pipeline-diagram-ko.svg" alt="Idiolect 100% 온디바이스 실시간 음성 파이프라인" />
 
       <table>
         <thead>
@@ -170,7 +173,7 @@ brew install --cask idiolect</code></pre>
         Idiolect는 한 번 설정하고 끝나는 받아쓰기가 아니라, 평소처럼 말하고 오타를 고치는 일상 행동 자체가 <strong>세 가지 독립된 적응 루프</strong>로 흘러들어가도록 설계되었습니다.
       </p>
 
-      <img class="doc-diagram" src="../assets/readme/personalization-loop.svg" alt="Idiolect 4-Layer Silent Personalization Engine" />
+      <img class="doc-diagram" src="../assets/readme/personalization-loop-ko.svg" alt="Idiolect 4-Layer 무음 개인화 적응 엔진" />
 
       <h3>루프 1 · 어휘 자동 편입 & 공용 승격 (App-Corpus TF-IDF)</h3>
       <ul>

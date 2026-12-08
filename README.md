@@ -65,6 +65,10 @@ Hold **Right `Option`** and speak naturally in any macOS app. Idiolect strips sp
 | **JA / ZH Real (`FLEURS`) & `vocab=`** | JA `0.1091` · ZH `0.0676` | **JA `0.0755` (`100%`) · ZH `0.0473` (`100%`)** |
 
 <p align="center">
+  <img src="assets/readme/ablation-benchmark.svg" alt="Idiolect 3-Stage Ablation Benchmark (Stock vs v0.6 Only vs Full Pipeline)" width="100%" />
+</p>
+
+<p align="center">
   <img src="assets/readme/personalization-loop.svg" alt="Idiolect 4-Layer Silent Personalization Engine" width="100%" />
 </p>
 
