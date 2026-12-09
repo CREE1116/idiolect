@@ -2,6 +2,13 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.5] - 2026-12-09
+
+### Fixed
+- Missing MLX model/runtime no longer produces silent errors: dictation falls back to Apple on-device and a one-time "Install Now" prompt (with auto-install + progress) appears once idle.
+
+---
+
 ## [0.5.4] - 2026-12-09
 
 ### Fixed

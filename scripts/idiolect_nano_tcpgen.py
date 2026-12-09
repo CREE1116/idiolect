@@ -375,6 +375,10 @@ class IdiolectNanoRuntime:
         scored_candidates: list[tuple[str, float]] | None = None,
         max_tokens: int = 220,
         used_word_decay: float = 0.55,
+        start_gate: float = 0.30,
+        continue_gate: float = 0.30,
+        max_base_rank: int = 50,
+        trace: list | None = None,
     ) -> tuple[str, list[str], float]:
         """
         Decode audio with external RecSys candidates plugged into the TCPGen memory socket.
@@ -395,6 +399,9 @@ class IdiolectNanoRuntime:
 
         mem_kv, ptr_k, mem_ids, priors, cand_idx_per_slot = self.tcpgen.mem_proj(dec.embed_tokens, cand_items)
         trie = PrefixTrie(cand_items) if ptr_k is not None else None
+        first_tok_to_cands: dict[int, list[str]] = {}
+        for (tids, _), text in zip(cand_items, cand_texts):
+            first_tok_to_cands.setdefault(tids[0], []).append(text)
         memory = mx.concatenate([enc_proj, mem_kv.astype(enc_proj.dtype)], axis=1)
         valid = mx.ones((1, memory.shape[1]), dtype=mx.bool_)
 
@@ -440,13 +447,31 @@ class IdiolectNanoRuntime:
                 h_step[0].astype(mx.float32), prev_emb, ptr_k, priors, trie_mask
             )
             alpha = mx.softmax(ptr_logits, axis=-1)[0]
-            # Confidence gate: if pointer is not confident (< 0.30), trust base Cohere Nano 100%
+            # Confidence gate: if pointer is not confident, trust base Cohere Nano 100%
             # to prevent leaky background copy probs from hijacking short utterances or <EOS>.
-            if float((1.0 - alpha[0]).item()) < 0.30:
+            gate = start_gate if nxt_node == 0 else continue_gate
+            if float((1.0 - alpha[0]).item()) < gate:
                 return int(mx.argmax(logits_1d).item()), nxt_node
             p_final = alpha[0] * p_base
             p_final = p_final.at[mem_ids].add(alpha[1:])
-            return int(mx.argmax(p_final).item()), nxt_node
+            tok_out = int(mx.argmax(p_final).item())
+            if nxt_node == 0 and tok_out in first_tok_to_cands:
+                tok_base = int(mx.argmax(logits_1d).item())
+                base_rank = int((p_base > p_base[tok_out]).sum().item())
+                # Acoustic veto: a word copy may only start on a token the base model itself ranks
+                # in its top-K. Pointer confidence alone cannot tell right from wrong candidates
+                # (bench trace: wrong starts sit at base rank 60-4200, right ones mostly <=40).
+                if tok_out != tok_base and base_rank > max_base_rank:
+                    tok_out = tok_base
+            if trace is not None and nxt_node == 0 and tok_out in first_tok_to_cands:
+                tok_base = int(mx.argmax(logits_1d).item())
+                trace.append({
+                    "cands": first_tok_to_cands[tok_out], "copy_mass": float((1.0 - alpha[0]).item()),
+                    "p_base_tok": float(p_base[tok_out].item()), "p_base_max": float(p_base[tok_base].item()),
+                    "base_rank": int((p_base > p_base[tok_out]).sum().item()),
+                    "base_tok": self.tok.decode([tok_base]), "out_tok": self.tok.decode([tok_out]),
+                })
+            return tok_out, nxt_node
 
         tok, cur_trie_node = next_token(h[:, -1:, :], last_tok_id, cur_trie_node)
         gen: list[int] = []

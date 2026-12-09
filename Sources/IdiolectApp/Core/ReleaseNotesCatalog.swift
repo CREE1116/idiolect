@@ -14,6 +14,14 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.5",
+            date: "2026-12-09",
+            headline: "모델이 없을 때 조용히 에러만 나던 문제 수정",
+            highlights: [
+                "전용 모델·런타임이 지워져 있으면 받아쓰기는 Apple 온디바이스 엔진으로 바로 이어서 동작하고, 끝난 뒤 '지금 설치' 안내가 한 번 뜹니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.4",
             date: "2026-12-09",
             headline: "브라우저 전송 후 오감지 수정 · 음성 엔진 언어 표기 정리",
