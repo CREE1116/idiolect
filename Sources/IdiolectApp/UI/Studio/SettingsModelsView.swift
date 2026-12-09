@@ -213,6 +213,37 @@ struct SettingsModelsView: View {
 
                     Divider().overlay(IdiolectTheme.borderHairline)
 
+                    // Runtime health check (what's installed / what's missing) + one-click repair
+                    let st = coordinator.mlxRuntimeStatus
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(coordinator.t("런타임 점검", "Runtime Check", ja: "ランタイム点検", zh: "运行时检查"))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            Spacer()
+                            IdiolectSecondaryButton(
+                                title: coordinator.isInstallingMLX
+                                    ? coordinator.t("진행 중...", "Working...", ja: "実行中...", zh: "进行中...")
+                                    : coordinator.t("점검 및 복구", "Check & Repair", ja: "点検と修復", zh: "检查并修复"),
+                                isDisabled: coordinator.isInstallingMLX
+                            ) {
+                                Task {
+                                    await coordinator.refreshMLXStatus()
+                                    let s = coordinator.mlxRuntimeStatus
+                                    if !(s.pythonFound && s.scriptFound && s.modelInstalled) {
+                                        coordinator.installMLXRuntimeAndModel()
+                                    }
+                                }
+                            }
+                        }
+                        runtimeCheckRow(coordinator.t("Python 런타임 (mlx-audio)", "Python runtime (mlx-audio)", ja: "Python ランタイム", zh: "Python 运行时"), ok: st.pythonFound)
+                        runtimeCheckRow(coordinator.t("추론 데몬 스크립트", "Inference daemon script", ja: "推論デーモン", zh: "推理守护进程脚本"), ok: st.scriptFound)
+                        runtimeCheckRow(coordinator.t("Idiolect-ASR 모델 파일", "Idiolect-ASR model files", ja: "モデルファイル", zh: "模型文件"), ok: st.modelInstalled)
+                        runtimeCheckRow(coordinator.t("데몬 실행 중", "Daemon running", ja: "デーモン実行中", zh: "守护进程运行中"), ok: st.daemonRunning, optional: true)
+                    }
+
+                    Divider().overlay(IdiolectTheme.borderHairline)
+
                     // Subtle signpost pointing to the dedicated Voice Learning tab
                     HStack(spacing: 8) {
                         Image(systemName: "wand.and.stars")
@@ -361,6 +392,21 @@ struct SettingsModelsView: View {
         }
         .task {
             await coordinator.refreshMLXStatus()
+        }
+    }
+
+    private func runtimeCheckRow(_ title: String, ok: Bool, optional: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: ok ? "checkmark.circle.fill" : (optional ? "minus.circle" : "xmark.circle.fill"))
+                .font(.system(size: 12))
+                .foregroundStyle(ok ? IdiolectTheme.statusEmerald : (optional ? IdiolectTheme.textMuted : IdiolectTheme.statusCoral))
+            Text(title)
+                .font(.system(size: 11.5))
+                .foregroundStyle(IdiolectTheme.textSecondary)
+            Spacer()
+            Text(ok ? coordinator.t("정상", "OK", ja: "正常", zh: "正常") : (optional ? coordinator.t("대기", "Idle", ja: "待機", zh: "待机") : coordinator.t("없음", "Missing", ja: "なし", zh: "缺失")))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(IdiolectTheme.textMuted)
         }
     }
 

@@ -2,6 +2,17 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.6] - 2026-12-09
+
+### Fixed
+- Deleted model while the daemon is alive now surfaces as "model missing" (code -2) instead of a generic inference failure; dictation falls back to Apple on-device and the install prompt appears.
+- Install decision is based on the app-managed model folder, so a stray dev/export copy no longer hides the install button or skips the download.
+
+### Added
+- Settings > Speech & Engine: Runtime Check (Python / daemon script / model / daemon) with a one-click "Check & Repair".
+
+---
+
 ## [0.5.5] - 2026-12-09
 
 ### Fixed

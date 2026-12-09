@@ -150,6 +150,8 @@ final class DictationCoordinator {
 
     var mlxRuntimeStatus = IdiolectMLXRuntimeStatus(
         runtimeInstalled: false,
+        pythonFound: false,
+        scriptFound: false,
         modelInstalled: false,
         daemonRunning: false,
         modelLoaded: false,
@@ -700,26 +702,27 @@ final class DictationCoordinator {
         }
     }
 
-    private var didPromptMissingMLXModel = false
+    private var lastMLXMissingPromptAt: Date = .distantPast
 
     private static func isMLXRuntimeMissing() -> Bool {
-        IdiolectMLXSpeechEngine.resolveModelDirectory() == nil
+        !IdiolectMLXSpeechEngine.hasManagedModel && IdiolectMLXSpeechEngine.resolveModelDirectory() == nil
             || IdiolectMLXSpeechEngine.resolvePythonExecutable() == nil
             || IdiolectMLXSpeechEngine.resolveDaemonScript() == nil
     }
 
     /// If the MLX engine is selected but its runtime/model was removed, fall back to Apple on-device
     /// (so dictation still works) and offer a one-click install once the HUD is idle.
-    private func fallbackIfMLXMissing() {
-        guard speechEngineKind == .idiolectMLX, Self.isMLXRuntimeMissing() else { return }
+    /// `force` is used when the engine itself reported "model missing" (e.g. daemon sees the folder gone).
+    private func fallbackIfMLXMissing(force: Bool = false) {
+        guard speechEngineKind == .idiolectMLX, force || Self.isMLXRuntimeMissing() else { return }
         dictationLogger.info("MLX model/runtime missing — falling back to Apple on-device")
         speechEngineKind = .appleOnDevice
         promptInstallMissingMLXModel()
     }
 
     func promptInstallMissingMLXModel() {
-        guard !didPromptMissingMLXModel, !isInstallingMLX else { return }
-        didPromptMissingMLXModel = true
+        guard !isInstallingMLX, Date().timeIntervalSince(lastMLXMissingPromptAt) > 120 else { return }
+        lastMLXMissingPromptAt = Date()
         Task { @MainActor [weak self] in
             for _ in 0..<60 {
                 guard let self else { return }
@@ -1189,10 +1192,16 @@ final class DictationCoordinator {
                     }
                 }
             } catch {
-                self.phase = .error(error.localizedDescription)
-                self.scheduleHudDismiss(after: .seconds(2))
-                // Model/runtime deleted mid-session: revert to Apple and offer reinstall.
-                self.fallbackIfMLXMissing()
+                let ns = error as NSError
+                if ns.domain == "Idiolect.MLX", ns.code == -2 || ns.code == -1 {
+                    self.phase = .error(self.t("모델이 없어 Apple 엔진으로 전환했어요", "Model missing — switched to Apple engine", ja: "モデルがないため Apple エンジンに切替", zh: "缺少模型，已切换到 Apple 引擎"))
+                    self.scheduleHudDismiss(after: .seconds(2))
+                    self.fallbackIfMLXMissing(force: true)
+                } else {
+                    self.phase = .error(error.localizedDescription)
+                    self.scheduleHudDismiss(after: .seconds(2))
+                    self.fallbackIfMLXMissing()
+                }
             }
         }
     }
