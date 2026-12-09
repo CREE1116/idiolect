@@ -2,6 +2,15 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.3] - 2026-12-09
+
+### Added
+- **In-App One-Click Self-Updater (Zero DMG Required)**:
+  - Upgraded `AppUpdateChecker.swift` to download the release `.zip` directly in-app with live progress, verify its SHA256 digest against `SHA256SUMS.txt` (`CryptoKit`), extract via `ditto`, strip `com.apple.quarantine`, atomically swap the running `.app` bundle with automatic backup/rollback, and relaunch automatically.
+  - Updated Home banner (`OverviewPlaygroundView.swift`) and Settings (`SettingsPrivacyAdvancedView.swift`) to show **"지금 업데이트"** + live progress bar (gracefully falling back to `.dmg` download if the app folder is read-only).
+
+---
+
 ## [0.5.2] - 2026-12-09
 
 ### Added

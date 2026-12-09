@@ -189,8 +189,12 @@ final class DictationCoordinator {
     }
 
     var hasAvailableUpdate: Bool {
-        if case .available = updateState { return true }
-        return false
+        switch updateState {
+        case .available, .updating:
+            return true
+        default:
+            return false
+        }
     }
 
     var personalTrainingProgress: Double {
@@ -571,6 +575,7 @@ final class DictationCoordinator {
 
     func checkForUpdates(userInitiated: Bool = false) {
         if case .checking = updateState { return }
+        if case .updating = updateState { return }
         if userInitiated {
             updateState = .checking
         }
@@ -587,10 +592,36 @@ final class DictationCoordinator {
         }
     }
 
+    func installAppUpdate() {
+        guard case .available(let info) = updateState else { return }
+        guard info.zipDownloadURL != nil, AppUpdateChecker.canSelfUpdateCurrentBundle else {
+            openUpdateDownload()
+            return
+        }
+        updateState = .updating(
+            info,
+            progress: 0.04,
+            status: t("v\(info.latestVersion) 업데이트 준비 중...", "Preparing v\(info.latestVersion) update...", ja: "v\(info.latestVersion) の更新を準備中...", zh: "正在准备 v\(info.latestVersion) 更新...")
+        )
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await AppUpdateChecker.performInAppUpdate(info: info) { [weak self] progress, status in
+                    Task { @MainActor [weak self] in
+                        self?.updateState = .updating(info, progress: progress, status: status)
+                    }
+                }
+            } catch {
+                self.updateState = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     func openUpdateDownload() {
-        if case .available(let info) = updateState {
+        switch updateState {
+        case .available(let info), .updating(let info, _, _):
             NSWorkspace.shared.open(info.dmgDownloadURL ?? info.releaseURL)
-        } else {
+        default:
             NSWorkspace.shared.open(AppUpdateChecker.fallbackReleasesPage)
         }
     }

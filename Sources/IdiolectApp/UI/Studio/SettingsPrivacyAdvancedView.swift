@@ -150,18 +150,31 @@ struct SettingsPrivacyAdvancedView: View {
                                 ja: "新バージョン v\(info.latestVersion) が利用可能です (現在 v\(AppUpdateChecker.currentVersion))。",
                                 zh: "发现新版本 v\(info.latestVersion)（当前 v\(AppUpdateChecker.currentVersion)）。"
                             )
+                        case .updating(_, let progress, let status):
+                            return "\(status) (\(Int(round(progress * 100)))%)"
                         case .failed(let msg):
                             return msg
                         }
                     }()
 
-                    if case .available = coordinator.updateState {
+                    if case .updating(_, let progress, _) = coordinator.updateState {
+                        VStack(alignment: .leading, spacing: 8) {
+                            utilityRow(
+                                title: "Idiolect v\(AppUpdateChecker.currentVersion)",
+                                detail: updateDetail,
+                                buttonTitle: coordinator.t("업데이트 중...", "Updating...", ja: "更新中...", zh: "更新中..."),
+                                isDisabled: true
+                            ) {}
+                            ProgressView(value: progress, total: 1.0)
+                                .tint(IdiolectTheme.statusEmerald)
+                        }
+                    } else if case .available = coordinator.updateState {
                         utilityRow(
                             title: "Idiolect v\(AppUpdateChecker.currentVersion)",
                             detail: updateDetail,
-                            buttonTitle: coordinator.t("새 버전 다운로드 (.dmg)", "Download (.dmg)", ja: "ダウンロード (.dmg)", zh: "下载新版本 (.dmg)")
+                            buttonTitle: coordinator.t("지금 업데이트", "Update Now", ja: "今すぐ更新", zh: "立即更新")
                         ) {
-                            coordinator.openUpdateDownload()
+                            coordinator.installAppUpdate()
                         }
                     } else {
                         utilityRow(

@@ -14,6 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.3",
+            date: "2026-12-09",
+            headline: "DMG 없이 앱 안에서 바로 끝내는 원클릭 자동 업데이트",
+            highlights: [
+                "홈 배너와 설정 > 일반·개인정보의 '지금 업데이트' 버튼으로 GitHub Release .zip 다운로드, SHA256 무결성 검증, 압축 해제, quarantine 자동 제거, 원자적 번들 교체 및 자동 재실행까지 앱 안에서 한 번에 완료합니다",
+                "업데이트 교체 중 오류가 발생해도 기존 앱 번들을 자동 롤백하며, ~/Library/Application Support/Idiolect/의 모델·단어장·발음 적응 데이터는 100% 보존됩니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.2",
             date: "2026-12-09",
             headline: "신규 사용자 원클릭 MLX 런타임 · 전용 모델 자동 설치",

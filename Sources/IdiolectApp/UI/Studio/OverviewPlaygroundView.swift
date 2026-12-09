@@ -100,9 +100,26 @@ struct OverviewPlaygroundView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(IdiolectTheme.textPrimary)
                     Spacer()
-                    IdiolectPrimaryButton(title: coordinator.t("다운로드 (.dmg)", "Download (.dmg)", ja: "ダウンロード (.dmg)", zh: "下载 (.dmg)")) {
-                        coordinator.openUpdateDownload()
+                    IdiolectPrimaryButton(title: coordinator.t("지금 업데이트", "Update Now", ja: "今すぐ更新", zh: "立即更新")) {
+                        coordinator.installAppUpdate()
                     }
+                }
+                .obsidianCard(cornerRadius: 10, padding: 12)
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
+            } else if case .updating(_, let progress, let status) = coordinator.updateState {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(status)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textPrimary)
+                        Spacer()
+                        Text("\(Int(round(progress * 100)))%")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(IdiolectTheme.textMuted)
+                    }
+                    ProgressView(value: progress, total: 1.0)
+                        .tint(IdiolectTheme.statusEmerald)
                 }
                 .obsidianCard(cornerRadius: 10, padding: 12)
                 .padding(.horizontal, 28)
