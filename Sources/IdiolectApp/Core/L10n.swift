@@ -62,10 +62,10 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var subtitle: String {
         switch self {
-        case .koreanEnglish: return "Korean + English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
-        case .english: return "English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
-        case .japaneseEnglish: return "Japanese + English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
-        case .chineseEnglish: return "Chinese + English · Cohere Transcribe 2.0 Nano + Acoustic RAG (568 MB)"
+        case .koreanEnglish: return "Korean + English"
+        case .english: return "English"
+        case .japaneseEnglish: return "Japanese + English"
+        case .chineseEnglish: return "Chinese + English"
         }
     }
 

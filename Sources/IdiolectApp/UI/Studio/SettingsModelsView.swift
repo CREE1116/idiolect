@@ -27,14 +27,9 @@ struct SettingsModelsView: View {
                 // Card 1: Primary Dictation Language
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .center, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language", ja: "音声入力の言語", zh: "主要语音输入语言"))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(IdiolectTheme.textPrimary)
-                            Text(coordinator.dictationLanguage.subtitle)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(IdiolectTheme.textSecondary)
-                        }
+                        Text(coordinator.t("주 받아쓰기 언어", "Primary Dictation Language", ja: "音声入力の言語", zh: "主要语音输入语言"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(IdiolectTheme.textPrimary)
                         Spacer()
                         Picker("", selection: $coordinator.dictationLanguage) {
                             ForEach(DictationLanguage.allCases) { lang in
