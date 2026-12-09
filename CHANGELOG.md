@@ -2,6 +2,14 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.4] - 2026-12-09
+
+### Fixed
+- **Browser Post-Edit AX Scraping Bug**: Preserved explicit empty `AXValue` (`""`) / `charCount == 0` in `OriginTargetAnchor.swift` and blocked Tier 3/4 scraping of non-editable page containers (`AXWebArea`, `AXWindow`, `AXScrollArea`) so pressing Enter to submit in browser fields no longer captures page navigation text as an edit.
+- **Stale Model Label Cleanup**: Removed the outdated Cohere subtitle from `SettingsModelsView.swift` and simplified `DictationLanguage.subtitle` in `L10n.swift`.
+
+---
+
 ## [0.5.3] - 2026-12-09
 
 ### Added

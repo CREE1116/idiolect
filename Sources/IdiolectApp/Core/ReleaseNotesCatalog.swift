@@ -14,6 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.4",
+            date: "2026-12-09",
+            headline: "브라우저 전송 후 오감지 수정 · 음성 엔진 언어 표기 정리",
+            highlights: [
+                "브라우저(검색창·Threads 등)에서 입력 후 엔터로 전송했을 때 빈 입력창 대신 웹페이지 전체 텍스트가 수정으로 오감지되던 AX 폴백 버그를 수정했습니다",
+                "음성 · 엔진 설정의 주 받아쓰기 언어 및 온보딩 언어 카드에서 낡은 모델 표기를 제거해 깔끔하게 정리했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.3",
             date: "2026-12-09",
             headline: "DMG 없이 앱 안에서 바로 끝내는 원클릭 자동 업데이트",
