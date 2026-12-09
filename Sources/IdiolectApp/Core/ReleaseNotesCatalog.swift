@@ -14,6 +14,16 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.7",
+            date: "2026-12-09",
+            headline: "런타임·모델 무결성 실제 검증 및 데몬 자동 복구",
+            highlights: [
+                "Python 패키지(mlx-audio 등) 실제 import 검증과 모델 파일(config.json · 가중치 크기 · 토크나이저) 무결성 검증을 적용해 '정상인데 추론 실패'하던 문제를 해결했습니다",
+                "/warmup 실패를 무시하던 버그를 고치고, 이전 데몬이 죽은 모델 경로를 물고 있거나 꼬였을 때 /shutdown으로 깔끔히 재기동하도록 개선했습니다",
+                "'점검 및 복구' 버튼이 실제 패키지·모델·데몬 적재까지 끝까지 검증하고 문제 시 즉시 복구 또는 원인을 표시합니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.6",
             date: "2026-12-09",
             headline: "모델 삭제 감지 · 런타임 점검 · 설치 버튼 복구",

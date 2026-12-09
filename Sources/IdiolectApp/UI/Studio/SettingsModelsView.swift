@@ -137,6 +137,17 @@ struct SettingsModelsView: View {
                         Text(err)
                             .font(.system(size: 11.5))
                             .foregroundStyle(IdiolectTheme.statusCoral)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let okMsg = coordinator.mlxCheckSummary, !okMsg.isEmpty {
+                        Text(okMsg)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if let diag = coordinator.mlxRuntimeStatus.diagnosticDetail, !diag.isEmpty {
+                        Text(diag)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.statusCoral)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Divider().overlay(IdiolectTheme.borderHairline)
@@ -195,7 +206,7 @@ struct SettingsModelsView: View {
                         }
 
                         IdiolectGhostButton(title: coordinator.t("상태 새로고침", "Refresh", ja: "状態更新", zh: "刷新状态"), systemImage: "arrow.clockwise") {
-                            Task { await coordinator.refreshMLXStatus() }
+                            Task { await coordinator.refreshMLXStatus(verifyPython: true) }
                         }
 
                         IdiolectGhostButton(title: coordinator.t("모델 폴더 열기", "Models Folder", ja: "モデルフォルダ", zh: "打开模型目录"), systemImage: "folder") {
@@ -215,6 +226,7 @@ struct SettingsModelsView: View {
 
                     // Runtime health check (what's installed / what's missing) + one-click repair
                     let st = coordinator.mlxRuntimeStatus
+                    let isBusy = coordinator.isInstallingMLX || coordinator.isCheckingMLX || coordinator.isWarmingUpMLX
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(coordinator.t("런타임 점검", "Runtime Check", ja: "ランタイム点検", zh: "运行时检查"))
@@ -222,24 +234,36 @@ struct SettingsModelsView: View {
                                 .foregroundStyle(IdiolectTheme.textPrimary)
                             Spacer()
                             IdiolectSecondaryButton(
-                                title: coordinator.isInstallingMLX
-                                    ? coordinator.t("진행 중...", "Working...", ja: "実行中...", zh: "进行中...")
-                                    : coordinator.t("점검 및 복구", "Check & Repair", ja: "点検と修復", zh: "检查并修复"),
-                                isDisabled: coordinator.isInstallingMLX
+                                title: coordinator.isCheckingMLX
+                                    ? coordinator.t("점검 중...", "Checking...", ja: "点検中...", zh: "检查中...")
+                                    : (coordinator.isInstallingMLX
+                                        ? coordinator.t("복구 중...", "Repairing...", ja: "修復中...", zh: "修复中...")
+                                        : coordinator.t("점검 및 복구", "Check & Repair", ja: "点検と修復", zh: "检查并修复")),
+                                isDisabled: isBusy
                             ) {
                                 Task {
-                                    await coordinator.refreshMLXStatus()
-                                    let s = coordinator.mlxRuntimeStatus
-                                    if !(s.pythonFound && s.scriptFound && s.modelInstalled) {
-                                        coordinator.installMLXRuntimeAndModel()
-                                    }
+                                    await coordinator.checkAndRepairMLXRuntime()
                                 }
                             }
                         }
-                        runtimeCheckRow(coordinator.t("Python 런타임 (mlx-audio)", "Python runtime (mlx-audio)", ja: "Python ランタイム", zh: "Python 运行时"), ok: st.pythonFound)
+                        runtimeCheckRow(
+                            coordinator.t("Python 런타임 (mlx-audio)", "Python runtime (mlx-audio)", ja: "Python ランタイム", zh: "Python 运行时"),
+                            ok: st.pythonFound && st.pythonPackagesOk,
+                            failLabel: st.pythonFound && !st.pythonPackagesOk
+                                ? coordinator.t("패키지 누락", "Packages Missing", ja: "パッケージ不足", zh: "缺少依赖")
+                                : nil
+                        )
                         runtimeCheckRow(coordinator.t("추론 데몬 스크립트", "Inference daemon script", ja: "推論デーモン", zh: "推理守护进程脚本"), ok: st.scriptFound)
                         runtimeCheckRow(coordinator.t("Idiolect-ASR 모델 파일", "Idiolect-ASR model files", ja: "モデルファイル", zh: "模型文件"), ok: st.modelInstalled)
-                        runtimeCheckRow(coordinator.t("데몬 실행 중", "Daemon running", ja: "デーモン実行中", zh: "守护进程运行中"), ok: st.daemonRunning, optional: true)
+                        runtimeCheckRow(
+                            coordinator.t("데몬 · 모델 적재", "Daemon & model loaded", ja: "デーモン・モデル読込", zh: "守护进程与模型加载"),
+                            ok: st.modelLoaded,
+                            optional: true,
+                            okLabel: coordinator.t("적재됨", "Loaded", ja: "読込済", zh: "已加载"),
+                            failLabel: st.daemonRunning
+                                ? coordinator.t("대기", "Idle", ja: "待機", zh: "待机")
+                                : coordinator.t("미실행", "Stopped", ja: "停止中", zh: "未运行")
+                        )
                     }
 
                     Divider().overlay(IdiolectTheme.borderHairline)
@@ -391,11 +415,17 @@ struct SettingsModelsView: View {
             }
         }
         .task {
-            await coordinator.refreshMLXStatus()
+            await coordinator.refreshMLXStatus(verifyPython: true)
         }
     }
 
-    private func runtimeCheckRow(_ title: String, ok: Bool, optional: Bool = false) -> some View {
+    private func runtimeCheckRow(
+        _ title: String,
+        ok: Bool,
+        optional: Bool = false,
+        okLabel: String? = nil,
+        failLabel: String? = nil
+    ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: ok ? "checkmark.circle.fill" : (optional ? "minus.circle" : "xmark.circle.fill"))
                 .font(.system(size: 12))
@@ -404,9 +434,13 @@ struct SettingsModelsView: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(IdiolectTheme.textSecondary)
             Spacer()
-            Text(ok ? coordinator.t("정상", "OK", ja: "正常", zh: "正常") : (optional ? coordinator.t("대기", "Idle", ja: "待機", zh: "待机") : coordinator.t("없음", "Missing", ja: "なし", zh: "缺失")))
+            Text(
+                ok
+                    ? (okLabel ?? coordinator.t("정상", "OK", ja: "正常", zh: "正常"))
+                    : (failLabel ?? (optional ? coordinator.t("대기", "Idle", ja: "待機", zh: "待机") : coordinator.t("없음", "Missing", ja: "なし", zh: "缺失")))
+            )
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(IdiolectTheme.textMuted)
+                .foregroundStyle(ok ? IdiolectTheme.textMuted : (optional ? IdiolectTheme.textMuted : IdiolectTheme.statusCoral))
         }
     }
 

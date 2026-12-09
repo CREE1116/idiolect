@@ -827,11 +827,30 @@ class MLXRuntimeState:
         pstate = self._read_personal_state()
         return pstate.get("base_model") == self.model_dir.name and pstate.get("adapter_kind") == "audio_ln_v1"
 
+    @staticmethod
+    def _model_dir_is_valid(model_dir: Path) -> bool:
+        if not model_dir.is_dir():
+            return False
+        weights = model_dir / "model.safetensors"
+        config = model_dir / "config.json"
+        if not weights.is_file() or not config.is_file():
+            return False
+        try:
+            if weights.stat().st_size < 50 * 1024 * 1024:
+                return False
+        except OSError:
+            return False
+        has_tokenizer = any(
+            (model_dir / name).is_file()
+            for name in ("tokenizer.json", "tokenizer_config.json", "vocab.json")
+        )
+        return has_tokenizer
+
     def ensure_loaded_locked(self) -> None:
         if self.model is not None:
             return
-        if not self.model_dir.exists():
-            raise FileNotFoundError(f"Idiolect-ASR model not found at {self.model_dir}")
+        if not self._model_dir_is_valid(self.model_dir):
+            raise FileNotFoundError(f"Idiolect-ASR model files missing or incomplete at {self.model_dir}")
         t0 = time.perf_counter()
         self.model = load_stt(str(self.model_dir))
         self.lora_attached = False
@@ -952,8 +971,11 @@ class MLXRuntimeState:
         return {
             "ready": True,
             "model_loaded": loaded,
-            "model_exists": self.model_dir.exists(),
+            "model_exists": self._model_dir_is_valid(self.model_dir),
             "model_dir": str(self.model_dir),
+            "python_executable": sys.executable,
+            "script_path": str(Path(__file__).resolve()),
+            "pid": os.getpid(),
             "last_latency_ms": round(self.last_latency_ms, 1),
             "idle_seconds": idle_s,
             "is_downloading": self.is_downloading,
@@ -1369,9 +1391,9 @@ class MLXRuntimeState:
     def clear_acoustic_rag(self) -> dict:
         with self.lock:
             self.acoustic_rag.meta = []
-            self.acoustic_rag.vectors = None
+            self.acoustic_rag.vectors = np.zeros((0, 0), dtype=np.float32)
             for fname in ("meta.json", "vectors.npy"):
-                p = self.acoustic_rag.storage_dir / fname
+                p = self.acoustic_rag.rag_dir / fname
                 try:
                     p.unlink(missing_ok=True)
                 except Exception:
@@ -1630,7 +1652,7 @@ class MLXRuntimeState:
         return {"started": True, "repo_id": repo_id, "dest_dir": dest_dir}
 
 
-def make_handler(state: MLXRuntimeState):
+def make_handler(state: MLXRuntimeState, shutdown_cb=None):
     # MLX CPU/Metal streams are thread-affine; pin all MLX calls to one dedicated worker thread
     # while keeping /health lock-free and instantaneous on ThreadingHTTPServer threads.
     mlx_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlx-worker")
@@ -1663,6 +1685,10 @@ def make_handler(state: MLXRuntimeState):
                 if self.path == "/warmup":
                     payload = json.loads(body.decode("utf-8")) if body else {}
                     self._send_json(200, mlx_executor.submit(state.warmup, payload.get("model_dir")).result())
+                elif self.path == "/shutdown":
+                    self._send_json(200, {"shutting_down": True})
+                    if shutdown_cb is not None:
+                        threading.Thread(target=shutdown_cb, daemon=True).start()
                 elif self.path == "/sleep":
                     self._send_json(200, mlx_executor.submit(state.sleep).result())
                 elif self.path == "/transcribe":
@@ -1745,7 +1771,12 @@ def main():
         idle_sleep_seconds=args.idle_sleep,
         auto_train_threshold=args.auto_train_threshold,
     )
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state))
+    server_holder = {}
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", args.port),
+        make_handler(state, shutdown_cb=lambda: server_holder["server"].shutdown()),
+    )
+    server_holder["server"] = server
     print(f"[IdiolectMLX] Daemon listening on http://127.0.0.1:{args.port} (model={args.model_dir})", flush=True)
     try:
         server.serve_forever()

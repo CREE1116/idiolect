@@ -21,6 +21,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
 struct IdiolectMLXRuntimeStatus: Sendable, Equatable {
     let runtimeInstalled: Bool
     let pythonFound: Bool
+    let pythonPackagesOk: Bool
     let scriptFound: Bool
     let modelInstalled: Bool
     let daemonRunning: Bool
@@ -37,6 +38,7 @@ struct IdiolectMLXRuntimeStatus: Sendable, Equatable {
     let personalTrainLoss: Double
     let lastPersonalTrainAt: String
     let acousticRagCount: Int
+    let diagnosticDetail: String?
 }
 
 struct AcousticRAGNeighbor: Codable, Sendable, Equatable, Hashable {
@@ -92,6 +94,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     private var preparedContext: String = ""
     private var streamCallback: (@Sendable (SpeechTranscriptUpdate) -> Void)?
     private var lastLatencyMs: Double = 0
+    private var cachedPythonVerify: (path: String, ok: Bool, error: String?, checkedAt: Date)? = nil
 
     init(config: IdiolectMLXConfig = .defaultConfig) {
         self.config = config
@@ -128,17 +131,22 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return appSupport.appendingPathComponent("Idiolect/personal_lora", isDirectory: true)
     }
 
-    static func resolvePythonExecutable() -> URL? {
+    static func pythonCandidates() -> [URL] {
         let fm = FileManager.default
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let candidates: [URL] = [
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/cohere-nano-bench/.venv/bin/python"),
+        // Prefer the app-managed isolated venv first so repairs/installs always take effect.
+        return [
             appSupport.appendingPathComponent("Idiolect/runtime/.venv/bin/python"),
+            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/cohere-nano-bench/.venv/bin/python"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/qwen3-asr-refine/.venv/bin/python"),
             Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("experiments/qwen3-asr-refine/.venv/bin/python"),
         ]
-        return candidates.first { fm.isExecutableFile(atPath: $0.path) }
+    }
+
+    static func resolvePythonExecutable() -> URL? {
+        let fm = FileManager.default
+        return pythonCandidates().first { fm.isExecutableFile(atPath: $0.path) }
     }
 
     static func resolveDaemonScript() -> URL? {
@@ -156,9 +164,25 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+    private static let minimumModelWeightsBytes: Int64 = 50 * 1024 * 1024
+
+    static func isValidModelDirectory(_ dir: URL) -> Bool {
+        let fm = FileManager.default
+        let weights = dir.appendingPathComponent("model.safetensors")
+        let config = dir.appendingPathComponent("config.json")
+        guard fm.fileExists(atPath: weights.path), fm.fileExists(atPath: config.path) else {
+            return false
+        }
+        guard let attrs = try? fm.attributesOfItem(atPath: weights.path),
+              let bytes = attrs[.size] as? Int64,
+              bytes >= minimumModelWeightsBytes else {
+            return false
+        }
+        let tokenizerFiles = ["tokenizer.json", "tokenizer_config.json", "vocab.json"]
+        return tokenizerFiles.contains { fm.fileExists(atPath: dir.appendingPathComponent($0).path) }
+    }
 
     static func resolveModelDirectory() -> URL? {
-        let fm = FileManager.default
         let candidates: [URL] = [
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.6-8bit"),
@@ -171,13 +195,11 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.1-8bit"),
             URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-quick-8bit"),
         ]
-        return candidates.first { dir in
-            fm.fileExists(atPath: dir.appendingPathComponent("model.safetensors").path)
-        }
+        return candidates.first { isValidModelDirectory($0) }
     }
 
     static func modelSizeLabel(for dir: URL?) -> String {
-        guard let dir else { return "미설치" }
+        guard let dir, isValidModelDirectory(dir) else { return "미설치" }
         let weights = dir.appendingPathComponent("model.safetensors")
         if let attrs = try? FileManager.default.attributesOfItem(atPath: weights.path),
            let bytes = attrs[.size] as? Int64 {
@@ -187,7 +209,54 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return "설치됨"
     }
 
-    func fetchStatus() async -> IdiolectMLXRuntimeStatus {
+    private func verifyPythonPackages(_ py: URL, force: Bool = false) async -> (ok: Bool, error: String?) {
+        if !force, let cached = lock.withLock({ self.cachedPythonVerify }),
+           cached.path == py.path,
+           Date().timeIntervalSince(cached.checkedAt) < 30 {
+            return (cached.ok, cached.error)
+        }
+
+        let result: (ok: Bool, error: String?) = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let proc = Process()
+                proc.executableURL = py
+                proc.arguments = ["-c", "import mlx.core, mlx_audio, mlx_lm, soundfile, huggingface_hub"]
+                proc.environment = Self.sanitizedProcessEnvironment()
+                let pipe = Pipe()
+                proc.standardOutput = pipe
+                proc.standardError = pipe
+                do {
+                    try proc.run()
+                    let deadline = Date().addingTimeInterval(6.0)
+                    while proc.isRunning && Date() < deadline {
+                        Thread.sleep(forTimeInterval: 0.05)
+                    }
+                    if proc.isRunning {
+                        proc.terminate()
+                        continuation.resume(returning: (false, "Python 패키지 점검 시간 초과"))
+                        return
+                    }
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    if proc.terminationStatus == 0 {
+                        continuation.resume(returning: (true, nil))
+                    } else {
+                        let txt = String(data: data, encoding: .utf8) ?? ""
+                        let lastLine = txt.split(separator: "\n").last.map(String.init) ?? "패키지 로드 실패"
+                        continuation.resume(returning: (false, lastLine))
+                    }
+                } catch {
+                    continuation.resume(returning: (false, error.localizedDescription))
+                }
+            }
+        }
+
+        lock.withLock {
+            self.cachedPythonVerify = (path: py.path, ok: result.ok, error: result.error, checkedAt: Date())
+        }
+        return result
+    }
+
+    func fetchStatus(verifyPython: Bool = false) async -> IdiolectMLXRuntimeStatus {
         let py = Self.resolvePythonExecutable()
         let script = Self.resolveDaemonScript()
         let modelDir = Self.resolveModelDirectory()
@@ -247,6 +316,25 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             personalPendingCount = personalSampleCount
         }
 
+        var pythonPackagesOk = false
+        var diagnosticDetail: String? = nil
+        if let py {
+            let shouldCheck = verifyPython || lock.withLock({ self.cachedPythonVerify?.path != py.path })
+            if shouldCheck {
+                let res = await verifyPythonPackages(py, force: verifyPython)
+                pythonPackagesOk = res.ok
+                if !res.ok {
+                    diagnosticDetail = res.error
+                }
+            } else if let cached = lock.withLock({ self.cachedPythonVerify }) {
+                pythonPackagesOk = cached.ok
+                if !cached.ok {
+                    diagnosticDetail = cached.error
+                }
+            }
+        }
+
+        var daemonModelDir: String? = nil
         if let url = URL(string: "http://127.0.0.1:\(cfg.port)/health") {
             var req = URLRequest(url: url)
             req.timeoutInterval = 0.6
@@ -255,6 +343,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 daemonUp = (obj["ready"] as? Bool) ?? true
                 daemonModelExists = obj["model_exists"] as? Bool
+                daemonModelDir = obj["model_dir"] as? String
                 modelLoaded = (obj["model_loaded"] as? Bool) ?? false
                 if let lat = obj["last_latency_ms"] as? Double, lat > 0 {
                     reportedLatency = lat
@@ -271,15 +360,25 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
         }
 
+        if daemonUp && daemonModelExists == false && diagnosticDetail == nil {
+            if let daemonModelDir, modelDir != nil {
+                diagnosticDetail = "실행 중인 데몬이 삭제된 모델 경로(\(URL(fileURLWithPath: daemonModelDir).lastPathComponent))를 참조 중입니다. 점검 및 복구로 재연결하세요."
+            } else {
+                diagnosticDetail = "모델 파일이 삭제되었거나 손상되었습니다."
+            }
+        }
+
+        let modelValid = (modelDir != nil)
         return IdiolectMLXRuntimeStatus(
-            runtimeInstalled: py != nil && script != nil,
+            runtimeInstalled: py != nil && pythonPackagesOk && script != nil,
             pythonFound: py != nil,
+            pythonPackagesOk: pythonPackagesOk,
             scriptFound: script != nil,
-            modelInstalled: modelDir != nil && (daemonModelExists ?? true),
+            modelInstalled: modelValid,
             daemonRunning: daemonUp,
-            modelLoaded: modelLoaded,
-            modelName: modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-koen-8bit",
-            modelSizeLabel: Self.modelSizeLabel(for: modelDir),
+            modelLoaded: modelLoaded && (daemonModelExists ?? true),
+            modelName: modelValid ? (modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-global-v0.6-8bit") : "idiolect-asr-0.6b-global-v0.6-8bit",
+            modelSizeLabel: modelValid ? Self.modelSizeLabel(for: modelDir) : "미설치",
             lastLatencyMs: reportedLatency,
             personalSampleCount: personalSampleCount,
             personalPendingCount: personalPendingCount,
@@ -289,7 +388,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             personalTrainTotalSteps: personalTrainTotalSteps,
             personalTrainLoss: personalTrainLoss,
             lastPersonalTrainAt: lastPersonalTrainAt,
-            acousticRagCount: acousticRagCount
+            acousticRagCount: acousticRagCount,
+            diagnosticDetail: diagnosticDetail
         )
     }
 
@@ -335,6 +435,36 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
     // MARK: - Daemon Lifecycle
 
+    /// Child-process environment with stale TLS/proxy settings removed. A leftover `SSL_CERT_FILE` (etc.) pointing at a
+    /// deleted temp certificate makes Python's `ssl.create_default_context` raise FileNotFoundError, so downloads fail.
+    static func sanitizedProcessEnvironment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var env = base
+        let fm = FileManager.default
+        let caFileKeys = [
+            "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "PIP_CERT",
+            "GIT_SSL_CAINFO", "AWS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS",
+            "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", "npm_config_cafile",
+        ]
+        var droppedStale = false
+        for key in caFileKeys {
+            if let path = env[key], !path.isEmpty, !fm.fileExists(atPath: path) {
+                env.removeValue(forKey: key)
+                droppedStale = true
+            }
+        }
+        if let dir = env["SSL_CERT_DIR"], !dir.isEmpty, !fm.fileExists(atPath: dir) {
+            env.removeValue(forKey: "SSL_CERT_DIR")
+        }
+        if droppedStale {
+            for key in ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY", "all_proxy"] {
+                if let v = env[key], v.contains("127.0.0.1") || v.contains("localhost") {
+                    env.removeValue(forKey: key)
+                }
+            }
+        }
+        return env
+    }
+
     static func modelMissingError() -> NSError {
         NSError(
             domain: "Idiolect.MLX",
@@ -344,31 +474,75 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     static var hasManagedModel: Bool {
-        FileManager.default.fileExists(
-            atPath: targetModelDirectory.appendingPathComponent("model.safetensors").path
-        )
+        isValidModelDirectory(targetModelDirectory)
     }
 
-    func ensureDaemonAndWarmup() async throws {
+    static var daemonLogURL: URL {
+        runtimeBaseDirectory.appendingPathComponent("daemon.log")
+    }
+
+    private static func readDaemonLogTail() -> String {
+        guard let data = try? Data(contentsOf: daemonLogURL),
+              let text = String(data: data, encoding: .utf8) else { return "" }
+        return text
+            .split(separator: "\n")
+            .suffix(4)
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Gracefully stops any MLX daemon listening on the configured port (including orphaned daemons
+    /// from a previous app launch) as well as our own child Process handle.
+    func stopDaemon() async {
         let cfg = lock.withLock { config }
+        if let url = URL(string: "http://127.0.0.1:\(cfg.port)/shutdown") {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 1.5
+            _ = try? await URLSession.shared.data(for: req)
+        }
+        shutdown()
+        if let healthURL = URL(string: "http://127.0.0.1:\(cfg.port)/health") {
+            for _ in 0..<10 {
+                var req = URLRequest(url: healthURL)
+                req.timeoutInterval = 0.25
+                if (try? await URLSession.shared.data(for: req)) == nil {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    func ensureDaemonAndWarmup(forceRestart: Bool = false) async throws {
+        let cfg = lock.withLock { config }
+        guard let modelDir = Self.resolveModelDirectory() else {
+            throw Self.modelMissingError()
+        }
         let healthURL = URL(string: "http://127.0.0.1:\(cfg.port)/health")!
+
+        if forceRestart {
+            await stopDaemon()
+        }
 
         // Already alive?
         var alreadyAlive = false
-        do {
-            var req = URLRequest(url: healthURL)
-            req.timeoutInterval = 0.5
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            alreadyAlive = (resp as? HTTPURLResponse)?.statusCode == 200
-            if alreadyAlive,
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               (obj["model_exists"] as? Bool) == false {
-                throw Self.modelMissingError()
+        var daemonModelDir: String? = nil
+        var daemonModelExists = true
+        if !forceRestart {
+            do {
+                var req = URLRequest(url: healthURL)
+                req.timeoutInterval = 0.5
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                alreadyAlive = (resp as? HTTPURLResponse)?.statusCode == 200
+                if alreadyAlive,
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    daemonModelDir = obj["model_dir"] as? String
+                    daemonModelExists = (obj["model_exists"] as? Bool) ?? true
+                }
+            } catch {
+                alreadyAlive = false
             }
-        } catch let err as NSError where err.domain == "Idiolect.MLX" && err.code == -2 {
-            throw err
-        } catch {
-            alreadyAlive = false
         }
 
         if !alreadyAlive {
@@ -380,13 +554,10 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                     userInfo: [NSLocalizedDescriptionKey: "MLX 전용 런타임 환경을 찾을 수 없습니다."]
                 )
             }
-            guard let modelDir = Self.resolveModelDirectory() else {
-                throw NSError(
-                    domain: "Idiolect.MLX",
-                    code: -2,
-                    userInfo: [NSLocalizedDescriptionKey: "Idiolect-ASR 0.6B 모델이 설치되지 않았습니다."]
-                )
-            }
+
+            try? FileManager.default.createDirectory(at: Self.runtimeBaseDirectory, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: Self.daemonLogURL.path, contents: nil)
+            let logHandle = try? FileHandle(forWritingTo: Self.daemonLogURL)
 
             let proc = Process()
             proc.executableURL = py
@@ -396,8 +567,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 "--model-dir", modelDir.path,
                 "--idle-sleep", String(cfg.idleSleepSeconds)
             ]
-            proc.standardOutput = FileHandle.nullDevice
-            proc.standardError = FileHandle.nullDevice
+            proc.standardOutput = logHandle ?? FileHandle.nullDevice
+            proc.standardError = logHandle ?? FileHandle.nullDevice
+            proc.environment = Self.sanitizedProcessEnvironment()
             try proc.run()
 
             lock.withLock {
@@ -405,10 +577,20 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
             mlxLogger.info("Launched Idiolect MLX daemon pid=\(proc.processIdentifier) on port \(cfg.port)")
 
-            // Wait up to 8s for HTTP daemon to bind
+            // Wait up to 8s for HTTP daemon to bind, failing fast if the process exits
             var ready = false
             for _ in 0..<40 {
                 try await Task.sleep(for: .milliseconds(200))
+                if !proc.isRunning {
+                    try? logHandle?.close()
+                    let tail = Self.readDaemonLogTail()
+                    let detail = tail.isEmpty ? "MLX 데몬이 예기치 않게 종료되었습니다 (exit \(proc.terminationStatus))." : "MLX 데몬 시작 실패: \(tail)"
+                    throw NSError(
+                        domain: "Idiolect.MLX",
+                        code: -1,
+                        userInfo: [NSLocalizedDescriptionKey: detail]
+                    )
+                }
                 var req = URLRequest(url: healthURL)
                 req.timeoutInterval = 0.4
                 if let (_, resp) = try? await URLSession.shared.data(for: req),
@@ -418,19 +600,46 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 }
             }
             guard ready else {
+                let tail = Self.readDaemonLogTail()
+                let detail = tail.isEmpty ? "MLX 런타임 데몬 시작 시간이 초과되었습니다." : "MLX 데몬 응답 없음: \(tail)"
                 throw NSError(
                     domain: "Idiolect.MLX",
                     code: -3,
-                    userInfo: [NSLocalizedDescriptionKey: "MLX 런타임 데몬 시작 시간이 초과되었습니다."]
+                    userInfo: [NSLocalizedDescriptionKey: detail]
                 )
             }
         }
 
-        // Trigger warm load
+        // Trigger warm load with explicit resolved model_dir and verify HTTP 200
         var warmReq = URLRequest(url: URL(string: "http://127.0.0.1:\(cfg.port)/warmup")!)
         warmReq.httpMethod = "POST"
-        warmReq.timeoutInterval = 20
-        _ = try await URLSession.shared.data(for: warmReq)
+        warmReq.timeoutInterval = 25
+        warmReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        warmReq.httpBody = try? JSONSerialization.data(withJSONObject: ["model_dir": modelDir.path])
+
+        let (warmData, warmResp) = try await URLSession.shared.data(for: warmReq)
+        let statusCode = (warmResp as? HTTPURLResponse)?.statusCode ?? 0
+        if statusCode != 200 {
+            // If an existing/stale daemon failed to load (e.g. old venv or dead path), restart once cleanly.
+            if alreadyAlive && !forceRestart {
+                mlxLogger.warning("Existing MLX daemon warmup failed (HTTP \(statusCode), staleDir=\(daemonModelDir ?? "nil"), exists=\(daemonModelExists)) — restarting daemon")
+                try await ensureDaemonAndWarmup(forceRestart: true)
+                return
+            }
+            var errMsg = String(data: warmData, encoding: .utf8) ?? "HTTP \(statusCode)"
+            if let obj = try? JSONSerialization.jsonObject(with: warmData) as? [String: Any],
+               let parsed = obj["error"] as? String, !parsed.isEmpty {
+                errMsg = parsed
+            }
+            if errMsg.localizedCaseInsensitiveContains("not found") || errMsg.localizedCaseInsensitiveContains("missing") {
+                throw Self.modelMissingError()
+            }
+            throw NSError(
+                domain: "Idiolect.MLX",
+                code: -4,
+                userInfo: [NSLocalizedDescriptionKey: "Idiolect-ASR 모델 적재 실패: \(errMsg)"]
+            )
+        }
     }
 
     func sleepModel() async {
@@ -701,7 +910,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             proc.executableURL = URL(fileURLWithPath: executable)
             proc.arguments = arguments
 
-            var env = ProcessInfo.processInfo.environment
+            var env = Self.sanitizedProcessEnvironment()
             let existingPath = env["PATH"] ?? "/usr/bin:/bin"
             let runtimeBin = Self.runtimeBaseDirectory.appendingPathComponent("bin").path
             env["PATH"] = "\(runtimeBin):/opt/homebrew/bin:/usr/local/bin:\(existingPath)"
@@ -730,7 +939,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 } else {
                     let snippet = outText
                         .split(separator: "\n")
-                        .suffix(6)
+                        .suffix(2)
                         .joined(separator: "\n")
                     continuation.resume(throwing: NSError(
                         domain: "Idiolect.MLXInstall",
@@ -776,6 +985,10 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         try fm.createDirectory(at: Self.runtimeBaseDirectory, withIntermediateDirectories: true)
         try fm.createDirectory(at: Self.modelsBaseDirectory, withIntermediateDirectories: true)
 
+        // Stop any running/stale daemon before repairing runtime or model files.
+        onProgress(0.05, "기존 데몬 정리 중...")
+        await stopDaemon()
+
         // Step 1: Ensure Python MLX runtime
         var pyURL = Self.resolvePythonExecutable()
         var runtimeReady = false
@@ -783,7 +996,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             onProgress(0.08, "런타임 환경 확인 중...")
             if (try? await runInstallerSubprocess(
                 executable: existingPy.path,
-                arguments: ["-c", "import mlx_audio, mlx_lm, idiolect, soundfile, huggingface_hub"]
+                arguments: ["-c", "import mlx.core, mlx_audio, mlx_lm, idiolect, soundfile, huggingface_hub"]
             )) != nil {
                 runtimeReady = true
             }
@@ -896,10 +1109,11 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             throw NSError(
                 domain: "Idiolect.MLXInstall",
                 code: -12,
-                userInfo: [NSLocalizedDescriptionKey: "모델 파일(model.safetensors) 검증에 실패했습니다."]
+                userInfo: [NSLocalizedDescriptionKey: "모델 파일(model.safetensors / config.json) 검증에 실패했습니다."]
             )
         }
 
+        lock.withLock { self.cachedPythonVerify = nil }
         onProgress(0.98, "설치 완료 · 엔진 활성화 중...")
     }
 }

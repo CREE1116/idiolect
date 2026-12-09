@@ -151,6 +151,7 @@ final class DictationCoordinator {
     var mlxRuntimeStatus = IdiolectMLXRuntimeStatus(
         runtimeInstalled: false,
         pythonFound: false,
+        pythonPackagesOk: false,
         scriptFound: false,
         modelInstalled: false,
         daemonRunning: false,
@@ -166,14 +167,17 @@ final class DictationCoordinator {
         personalTrainTotalSteps: 0,
         personalTrainLoss: 0,
         lastPersonalTrainAt: "",
-        acousticRagCount: 0
+        acousticRagCount: 0,
+        diagnosticDetail: nil
     )
     var isWarmingUpMLX: Bool = false
+    var isCheckingMLX: Bool = false
     var isInstallingMLX: Bool = false
     var mlxInstallProgress: Double = 0
     var mlxInstallStatusText: String = ""
     var isStartingPersonalTraining: Bool = false
     var mlxLastError: String? = nil
+    var mlxCheckSummary: String? = nil
     var recentlyCompletedPersonalTraining: Bool = false
     var requestedStudioTab: StudioTab? = nil
 
@@ -1361,9 +1365,9 @@ final class DictationCoordinator {
         refreshSnapshot()
     }
 
-    func refreshMLXStatus() async {
+    func refreshMLXStatus(verifyPython: Bool = false) async {
         let wasTraining = mlxRuntimeStatus.isTrainingPersonal
-        let status = await idiolectMLXSpeech.fetchStatus()
+        let status = await idiolectMLXSpeech.fetchStatus(verifyPython: verifyPython)
         self.mlxRuntimeStatus = status
 
         if status.isTrainingPersonal {
@@ -1418,6 +1422,7 @@ final class DictationCoordinator {
     func warmupMLXRuntime() async {
         isWarmingUpMLX = true
         mlxLastError = nil
+        mlxCheckSummary = nil
         defer { isWarmingUpMLX = false }
         do {
             try await idiolectMLXSpeech.ensureDaemonAndWarmup()
@@ -1425,6 +1430,53 @@ final class DictationCoordinator {
             mlxLastError = error.localizedDescription
         }
         await refreshMLXStatus()
+    }
+
+    /// Deep runtime & model health check + automatic repair.
+    /// Verifies Python packages, daemon script, model integrity, and actually loads the model in the daemon.
+    func checkAndRepairMLXRuntime() async {
+        guard !isCheckingMLX, !isInstallingMLX else { return }
+        isCheckingMLX = true
+        mlxLastError = nil
+        mlxCheckSummary = nil
+        defer { isCheckingMLX = false }
+
+        await refreshMLXStatus(verifyPython: true)
+        let s = mlxRuntimeStatus
+
+        if !(s.pythonFound && s.pythonPackagesOk && s.scriptFound && s.modelInstalled) {
+            installMLXRuntimeAndModel()
+            return
+        }
+
+        // All files & Python packages look present — verify actual daemon startup & model load!
+        do {
+            let needsRestart = !s.daemonRunning || !s.modelLoaded || s.diagnosticDetail != nil
+            try await idiolectMLXSpeech.ensureDaemonAndWarmup(forceRestart: needsRestart && s.daemonRunning && !s.modelLoaded)
+            await refreshMLXStatus(verifyPython: true)
+            if mlxRuntimeStatus.modelLoaded {
+                mlxCheckSummary = t(
+                    "점검 완료 · 런타임과 모델이 정상 적재되었습니다.",
+                    "Check passed — runtime and model loaded cleanly.",
+                    ja: "点検完了 · ランタイムとモデルが正常に読み込まれました。",
+                    zh: "检查通过 · 运行时与模型已正常加载。"
+                )
+            } else {
+                mlxLastError = mlxRuntimeStatus.diagnosticDetail ?? t(
+                    "데몬은 응답했지만 모델이 적재되지 않았습니다.",
+                    "Daemon responded but the model is not loaded.",
+                    ja: "デーモンは応答しましたがモデルが読み込まれていません。",
+                    zh: "守护进程已响应，但模型未加载。"
+                )
+            }
+        } catch {
+            let ns = error as NSError
+            mlxLastError = error.localizedDescription
+            await refreshMLXStatus(verifyPython: true)
+            if ns.domain == "Idiolect.MLX", ns.code == -1 || ns.code == -2 {
+                installMLXRuntimeAndModel()
+            }
+        }
     }
 
     func sleepMLXRuntime() async {
@@ -1443,6 +1495,7 @@ final class DictationCoordinator {
             zh: "正在准备专属 MLX 运行时与模型安装..."
         )
         mlxLastError = nil
+        mlxCheckSummary = nil
 
         mlxInstallTask?.cancel()
         mlxInstallTask = Task { @MainActor [weak self] in
@@ -1459,7 +1512,7 @@ final class DictationCoordinator {
                         self.mlxInstallStatusText = status
                     }
                 }
-                await self.refreshMLXStatus()
+                await self.refreshMLXStatus(verifyPython: true)
                 if self.mlxRuntimeStatus.runtimeInstalled && self.mlxRuntimeStatus.modelInstalled {
                     self.speechEngineKind = .idiolectMLX
                     await self.warmupMLXRuntime()

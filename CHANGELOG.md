@@ -2,6 +2,16 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.7] - 2026-12-09
+
+### Fixed
+- **Real Python Package & Model Integrity Checks**: `resolvePythonExecutable()` now prioritizes the app-managed `.venv` over dev paths and verifies actual imports (`mlx.core`, `mlx_audio`, `mlx_lm`, `soundfile`, `huggingface_hub`), while `isValidModelDirectory()` and the daemon's `/health` check `config.json`, `model.safetensors` (>=50 MB), and tokenizer files instead of mere file/folder existence.
+- **Warmup Error Propagation & Stale Daemon Recovery**: `ensureDaemonAndWarmup()` now checks `/warmup` HTTP status codes, passes the resolved `model_dir` explicitly, logs daemon output to `runtime/daemon.log` with fast crash reporting, and restarts orphaned/stale daemons via `POST /shutdown`.
+- **Actionable "Check & Repair"**: Clicking **Check & Repair** now verifies Python packages, model files, and actual daemon warmup/model load, triggering repair or surfacing exact error diagnostics instead of silently passing.
+- **Acoustic RAG Clear Fix**: Fixed `clear_acoustic_rag()` in `idiolect_asr_daemon.py` (`rag_dir` path and empty numpy array reset).
+
+---
+
 ## [0.5.6] - 2026-12-09
 
 ### Fixed
