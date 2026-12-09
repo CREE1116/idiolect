@@ -14,6 +14,16 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.6",
+            date: "2026-12-09",
+            headline: "모델 삭제 감지 · 런타임 점검 · 설치 버튼 복구",
+            highlights: [
+                "모델 폴더가 지워졌는데 '추론 실패'만 뜨던 문제를 고쳤습니다. 데몬이 모델 없음을 알리면 Apple 엔진으로 전환하고 설치 안내를 띄웁니다",
+                "설정 > 음성·엔진에 런타임 점검(Python·데몬·모델 상태)과 '점검 및 복구' 버튼을 추가했습니다",
+                "개발용 사본이 남아 있어도 설치 버튼이 숨지 않도록 설치 판단을 앱이 관리하는 모델 폴더 기준으로 바꿨습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.5",
             date: "2026-12-09",
             headline: "모델이 없을 때 조용히 에러만 나던 문제 수정",

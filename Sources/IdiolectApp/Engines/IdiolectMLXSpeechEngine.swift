@@ -20,6 +20,8 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
 
 struct IdiolectMLXRuntimeStatus: Sendable, Equatable {
     let runtimeInstalled: Bool
+    let pythonFound: Bool
+    let scriptFound: Bool
     let modelInstalled: Bool
     let daemonRunning: Bool
     let modelLoaded: Bool
@@ -193,6 +195,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         let cachedLatency = lock.withLock { lastLatencyMs }
 
         var daemonUp = false
+        var daemonModelExists: Bool?
         var modelLoaded = false
         var reportedLatency = cachedLatency
         var personalSampleCount = 0
@@ -251,6 +254,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                let http = resp as? HTTPURLResponse, http.statusCode == 200,
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 daemonUp = (obj["ready"] as? Bool) ?? true
+                daemonModelExists = obj["model_exists"] as? Bool
                 modelLoaded = (obj["model_loaded"] as? Bool) ?? false
                 if let lat = obj["last_latency_ms"] as? Double, lat > 0 {
                     reportedLatency = lat
@@ -269,7 +273,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
         return IdiolectMLXRuntimeStatus(
             runtimeInstalled: py != nil && script != nil,
-            modelInstalled: modelDir != nil,
+            pythonFound: py != nil,
+            scriptFound: script != nil,
+            modelInstalled: modelDir != nil && (daemonModelExists ?? true),
             daemonRunning: daemonUp,
             modelLoaded: modelLoaded,
             modelName: modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-koen-8bit",
@@ -329,6 +335,20 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
     // MARK: - Daemon Lifecycle
 
+    static func modelMissingError() -> NSError {
+        NSError(
+            domain: "Idiolect.MLX",
+            code: -2,
+            userInfo: [NSLocalizedDescriptionKey: "Idiolect-ASR 모델이 설치되지 않았습니다."]
+        )
+    }
+
+    static var hasManagedModel: Bool {
+        FileManager.default.fileExists(
+            atPath: targetModelDirectory.appendingPathComponent("model.safetensors").path
+        )
+    }
+
     func ensureDaemonAndWarmup() async throws {
         let cfg = lock.withLock { config }
         let healthURL = URL(string: "http://127.0.0.1:\(cfg.port)/health")!
@@ -338,8 +358,15 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         do {
             var req = URLRequest(url: healthURL)
             req.timeoutInterval = 0.5
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             alreadyAlive = (resp as? HTTPURLResponse)?.statusCode == 200
+            if alreadyAlive,
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               (obj["model_exists"] as? Bool) == false {
+                throw Self.modelMissingError()
+            }
+        } catch let err as NSError where err.domain == "Idiolect.MLX" && err.code == -2 {
+            throw err
         } catch {
             alreadyAlive = false
         }
@@ -593,6 +620,14 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+            // Model deleted while daemon is alive → report as "model missing" instead of a generic inference failure.
+            var healthReq = URLRequest(url: URL(string: "http://127.0.0.1:\(cfg.port)/health")!)
+            healthReq.timeoutInterval = 1
+            if let (hData, _) = try? await URLSession.shared.data(for: healthReq),
+               let obj = try? JSONSerialization.jsonObject(with: hData) as? [String: Any],
+               (obj["model_exists"] as? Bool) == false {
+                throw Self.modelMissingError()
+            }
             let bodyStr = String(data: data, encoding: .utf8) ?? "HTTP error"
             throw NSError(
                 domain: "Idiolect.MLX",
@@ -821,8 +856,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             )
         }
 
-        // Step 2: Download Idiolect-ASR 0.6B Global v0.6 (8-bit, ~960 MB) if missing
-        if Self.resolveModelDirectory() == nil {
+        // Step 2: Download Idiolect-ASR 0.6B Global v0.6 (8-bit, ~960 MB) if the managed copy is missing
+        // (a stray dev/export copy elsewhere must not suppress the download).
+        if !Self.hasManagedModel {
             let targetDir = Self.targetModelDirectory
             try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
             let repoId = lock.withLock { self.config.hfRepoId }
@@ -856,7 +892,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             )
         }
 
-        guard Self.resolveModelDirectory() != nil else {
+        guard Self.hasManagedModel || Self.resolveModelDirectory() != nil else {
             throw NSError(
                 domain: "Idiolect.MLXInstall",
                 code: -12,
