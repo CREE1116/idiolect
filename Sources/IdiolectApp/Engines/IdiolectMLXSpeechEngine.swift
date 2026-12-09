@@ -132,16 +132,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     static func pythonCandidates() -> [URL] {
-        let fm = FileManager.default
-        let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        // Prefer the app-managed isolated venv first so repairs/installs always take effect.
-        return [
-            appSupport.appendingPathComponent("Idiolect/runtime/.venv/bin/python"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/cohere-nano-bench/.venv/bin/python"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/experiments/qwen3-asr-refine/.venv/bin/python"),
-            Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("experiments/qwen3-asr-refine/.venv/bin/python"),
-        ]
+        [runtimeBaseDirectory.appendingPathComponent(".venv/bin/python")]
     }
 
     static func resolvePythonExecutable() -> URL? {
@@ -155,11 +146,12 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         if let res = Bundle.main.resourceURL {
             candidates.append(res.appendingPathComponent("idiolect_asr_daemon.py"))
         }
-        candidates.append(URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/scripts/idiolect_asr_daemon.py"))
-        candidates.append(
-            Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("scripts/idiolect_asr_daemon.py")
-        )
+        if Bundle.main.bundleURL.pathExtension != "app" {
+            candidates.append(
+                URL(fileURLWithPath: fm.currentDirectoryPath)
+                    .appendingPathComponent("scripts/idiolect_asr_daemon.py")
+            )
+        }
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
@@ -185,15 +177,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     static func resolveModelDirectory() -> URL? {
         let candidates: [URL] = [
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.6-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.5-8bit"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.5-global-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-v0.3-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-8bit"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.3-8bit"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.2-8bit"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-v0.1-8bit"),
-            URL(fileURLWithPath: "/Users/leejongmin/code/ldiolect/training/idiolect-asr/export/idiolect-asr-0.6b-koen-quick-8bit"),
         ]
         return candidates.first { isValidModelDirectory($0) }
     }

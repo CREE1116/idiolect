@@ -9,6 +9,7 @@ All notable changes to **Idiolect (개인어)** are documented in this file.
 - **Warmup Error Propagation & Stale Daemon Recovery**: `ensureDaemonAndWarmup()` now checks `/warmup` HTTP status codes, passes the resolved `model_dir` explicitly, logs daemon output to `runtime/daemon.log` with fast crash reporting, and restarts orphaned/stale daemons via `POST /shutdown`.
 - **Actionable "Check & Repair"**: Clicking **Check & Repair** now verifies Python packages, model files, and actual daemon warmup/model load, triggering repair or surfacing exact error diagnostics instead of silently passing.
 - **Acoustic RAG Clear Fix**: Fixed `clear_acoustic_rag()` in `idiolect_asr_daemon.py` (`rag_dir` path and empty numpy array reset).
+- **Removed Hardcoded Dev Path Fallbacks**: `IdiolectMLXSpeechEngine` now resolves Python, daemon script, and models exclusively from `~/Library/Application Support/Idiolect` and the `.app` bundle (zero hardcoded developer repo paths).
 
 ---
 
