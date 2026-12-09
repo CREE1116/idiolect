@@ -193,60 +193,102 @@ struct OriginTargetAnchor: @unchecked Sendable {
         _ = AXUIElementSetAttributeValue(appElem, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
     }
 
+    private static let nonEditablePageRoles: Set<String> = [
+        "AXWebArea", "AXWindow", "AXApplication", "AXScrollArea", "AXSplitGroup", "AXToolbar", "AXMenuBar"
+    ]
+
+    private static let standardSingleLineRoles: Set<String> = [
+        kAXTextFieldRole as String, "AXSearchField", kAXComboBoxRole as String
+    ]
+
+    private static func axRole(of element: AXUIElement) -> String? {
+        var roleRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef) == .success else {
+            return nil
+        }
+        return roleRef as? String
+    }
+
     static func readText(from element: AXUIElement) -> String? {
-        if let direct = readTextDirect(from: element) {
+        let role = axRole(of: element)
+        if let direct = readTextDirect(from: element, role: role) {
             return direct
         }
-        // Tier 4: If focused element is an empty/inline leaf inside a rich-text editor, try its parent container once
+        // Never walk up to parent containers from standard text inputs (e.g. cleared browser search/comment fields)
+        if let role, standardSingleLineRoles.contains(role) || nonEditablePageRoles.contains(role) {
+            return nil
+        }
+        // Tier 4: If focused element is an inline leaf inside a rich-text editor, try its parent container once,
+        // but never scrape whole-page containers (AXWebArea / AXWindow / AXScrollArea).
         var parentRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parentRef) == .success,
            let pRef = parentRef,
            CFGetTypeID(pRef) == AXUIElementGetTypeID() {
             let parentElem = unsafeDowncast(pRef, to: AXUIElement.self)
-            if let parentText = readTextDirect(from: parentElem) {
+            let parentRole = axRole(of: parentElem)
+            if let parentRole, nonEditablePageRoles.contains(parentRole) {
+                return nil
+            }
+            if let parentText = readTextDirect(from: parentElem, role: parentRole) {
                 return parentText
             }
         }
         return nil
     }
 
-    private static func readTextDirect(from element: AXUIElement) -> String? {
+    private static func readTextDirect(from element: AXUIElement, role: String? = nil) -> String? {
+        let resolvedRole = role ?? axRole(of: element)
+        if let resolvedRole, nonEditablePageRoles.contains(resolvedRole) {
+            return nil
+        }
+
         var bestText: String?
+        var sawExplicitEmptyValue = false
 
         // Tier 1: Direct kAXValueAttribute
         var valRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valRef) == .success,
-           let str = valRef as? String,
-           !str.isEmpty {
-            bestText = str
+           let str = valRef as? String {
+            if str.isEmpty {
+                sawExplicitEmptyValue = true
+            } else {
+                bestText = str
+            }
         }
 
         // Tier 2: Parameterized kAXStringForRangeParameterizedAttribute (needed for Chromium/Electron rich editors)
         var countRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &countRef) == .success,
-           let charCount = (countRef as? NSNumber)?.intValue,
-           charCount > 0,
-           (bestText == nil || charCount > bestText!.count) {
-            var range = CFRange(location: 0, length: min(charCount, 4000))
-            if let axRange = AXValueCreate(.cfRange, &range) {
-                var strRef: CFTypeRef?
-                if AXUIElementCopyParameterizedAttributeValue(
-                    element,
-                    kAXStringForRangeParameterizedAttribute as CFString,
-                    axRange,
-                    &strRef
-                ) == .success,
-                   let str = strRef as? String,
-                   !str.isEmpty,
-                   (bestText == nil || str.count > bestText!.count) {
-                    bestText = str
+           let charCount = (countRef as? NSNumber)?.intValue {
+            if charCount == 0 {
+                sawExplicitEmptyValue = true
+            } else if bestText == nil || charCount > bestText!.count {
+                var range = CFRange(location: 0, length: min(charCount, 4000))
+                if let axRange = AXValueCreate(.cfRange, &range) {
+                    var strRef: CFTypeRef?
+                    if AXUIElementCopyParameterizedAttributeValue(
+                        element,
+                        kAXStringForRangeParameterizedAttribute as CFString,
+                        axRange,
+                        &strRef
+                    ) == .success,
+                       let str = strRef as? String,
+                       !str.isEmpty,
+                       (bestText == nil || str.count > bestText!.count) {
+                        bestText = str
+                    }
                 }
             }
         }
 
+        // For standard single-line inputs (search/URL/comment fields), AXValue / AXStringForRange is authoritative.
+        if let resolvedRole, standardSingleLineRoles.contains(resolvedRole) {
+            return bestText ?? (sawExplicitEmptyValue ? "" : nil)
+        }
+
         // Tier 3: Bounded recursive AXStaticText / editable child collection (Electron/ProseMirror/Lexical depth up to 6)
-        // Always check when bestText is nil or suspiciously short so stale single-node AXValue doesn't hide full editor text.
-        if bestText == nil || bestText!.count < 24 {
+        // Skip if the field legitimately reported an empty value (e.g. Enter-to-send cleared).
+        if !sawExplicitEmptyValue && (bestText == nil || bestText!.count < 24) {
             var visited = 0
             var chunks: [String] = []
             collectStaticTextChunks(from: element, depth: 0, maxDepth: 6, visited: &visited, maxNodes: 120, into: &chunks)
@@ -258,7 +300,7 @@ struct OriginTargetAnchor: @unchecked Sendable {
                 }
             }
         }
-        return bestText
+        return bestText ?? (sawExplicitEmptyValue ? "" : nil)
     }
 
     private static func collectStaticTextChunks(
