@@ -700,8 +700,59 @@ final class DictationCoordinator {
         }
     }
 
+    private var didPromptMissingMLXModel = false
+
+    private static func isMLXRuntimeMissing() -> Bool {
+        IdiolectMLXSpeechEngine.resolveModelDirectory() == nil
+            || IdiolectMLXSpeechEngine.resolvePythonExecutable() == nil
+            || IdiolectMLXSpeechEngine.resolveDaemonScript() == nil
+    }
+
+    /// If the MLX engine is selected but its runtime/model was removed, fall back to Apple on-device
+    /// (so dictation still works) and offer a one-click install once the HUD is idle.
+    private func fallbackIfMLXMissing() {
+        guard speechEngineKind == .idiolectMLX, Self.isMLXRuntimeMissing() else { return }
+        dictationLogger.info("MLX model/runtime missing — falling back to Apple on-device")
+        speechEngineKind = .appleOnDevice
+        promptInstallMissingMLXModel()
+    }
+
+    func promptInstallMissingMLXModel() {
+        guard !didPromptMissingMLXModel, !isInstallingMLX else { return }
+        didPromptMissingMLXModel = true
+        Task { @MainActor [weak self] in
+            for _ in 0..<60 {
+                guard let self else { return }
+                if case .idle = self.phase { break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            guard let self else { return }
+            let alert = NSAlert()
+            alert.messageText = self.t(
+                "Idiolect-ASR 모델이 설치되어 있지 않아요",
+                "Idiolect-ASR model is not installed",
+                ja: "Idiolect-ASR モデルがインストールされていません",
+                zh: "尚未安装 Idiolect-ASR 模型"
+            )
+            alert.informativeText = self.t(
+                "전용 엔진을 쓰려면 모델(~960 MB)을 다시 받아야 해요. 그동안은 Apple 온디바이스 엔진으로 받아씁니다.",
+                "Download the model (~960 MB) to use the dedicated engine. Apple on-device is used meanwhile.",
+                ja: "専用エンジンにはモデル (~960 MB) が必要です。それまでは Apple オンデバイスを使用します。",
+                zh: "使用专属引擎需重新下载模型 (~960 MB)。期间将使用 Apple 端侧引擎。"
+            )
+            alert.addButton(withTitle: self.t("지금 설치", "Install Now", ja: "今すぐ導入", zh: "立即安装"))
+            alert.addButton(withTitle: self.t("나중에", "Later", ja: "後で", zh: "稍后"))
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn {
+                self.installMLXRuntimeAndModel()
+                AppWindowManager.shared.showStudio(coordinator: self, tab: .modelSettings)
+            }
+        }
+    }
+
     private func handlePreArm() {
         dictationLogger.info("handlePreArm invoked")
+        fallbackIfMLXMissing()
         dismissHudTask?.cancel()
         startSessionTask?.cancel()
         audioStartTask?.cancel()
@@ -1140,6 +1191,8 @@ final class DictationCoordinator {
             } catch {
                 self.phase = .error(error.localizedDescription)
                 self.scheduleHudDismiss(after: .seconds(2))
+                // Model/runtime deleted mid-session: revert to Apple and offer reinstall.
+                self.fallbackIfMLXMissing()
             }
         }
     }
