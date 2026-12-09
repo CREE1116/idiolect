@@ -14,6 +14,16 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.2",
+            date: "2026-12-09",
+            headline: "신규 사용자 원클릭 MLX 런타임 · 전용 모델 자동 설치",
+            highlights: [
+                "온보딩 3단계(단축키 & 음성 엔진)와 설정 > 음성·엔진 화면에 '전용 모델 설치 (~960 MB)' 원클릭 버튼을 추가했습니다",
+                "터미널 없이 앱 안에서 uv/Python 격리 환경(mlx-audio, mlx-lm, idiolect-core) 생성부터 Hugging Face Idiolect-ASR 0.6B Global v0.6 다운로드(실시간 MB 진행률 표시·취소 지원) 및 자동 워밍업까지 한 번에 완료됩니다",
+                "Qwen Two-Tower(qwen_two_tower_v0.1.npz) 번들 리소스 탐색 경로를 보강해 신규 설치 환경에서도 Audio RAG V5를 바로 사용할 수 있습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.1",
             date: "2026-12-09",
             headline: "메뉴바 미니멀 학습 프로그레스바 · 노치 HUD 정리 · 아키텍처 문서 및 idiolect-core 패키징",

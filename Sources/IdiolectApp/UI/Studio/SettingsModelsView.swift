@@ -121,6 +121,23 @@ struct SettingsModelsView: View {
                         runtimeStatusBadge
                     }
 
+                    if coordinator.isInstallingMLX {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(coordinator.mlxInstallStatusText)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(Int(round(coordinator.mlxInstallProgress * 100)))%")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(IdiolectTheme.textMuted)
+                            }
+                            ProgressView(value: coordinator.mlxInstallProgress, total: 1.0)
+                                .tint(IdiolectTheme.textPrimary)
+                        }
+                    }
+
                     if let err = coordinator.mlxLastError, !err.isEmpty {
                         Text(err)
                             .font(.system(size: 11.5))
@@ -152,7 +169,14 @@ struct SettingsModelsView: View {
                     Divider().overlay(IdiolectTheme.borderHairline)
 
                     HStack(spacing: 8) {
-                        if coordinator.mlxRuntimeStatus.modelLoaded {
+                        if coordinator.isInstallingMLX {
+                            IdiolectGhostButton(
+                                title: coordinator.t("설치 취소", "Cancel Install", ja: "インストール中止", zh: "取消安装"),
+                                systemImage: "xmark"
+                            ) {
+                                coordinator.cancelMLXInstall()
+                            }
+                        } else if coordinator.mlxRuntimeStatus.modelLoaded {
                             IdiolectGhostButton(title: coordinator.t("절전(메모리 해제)", "Sleep (Free RAM)", ja: "スリープ (メモリ解放)", zh: "休眠(释放内存)"), systemImage: "moon") {
                                 Task { await coordinator.sleepMLXRuntime() }
                             }
@@ -165,6 +189,13 @@ struct SettingsModelsView: View {
                                 isDisabled: coordinator.isWarmingUpMLX
                             ) {
                                 Task { await coordinator.warmupMLXRuntime() }
+                            }
+                        } else {
+                            IdiolectPrimaryButton(
+                                title: coordinator.t("전용 모델 설치 (~960 MB)", "Install Model (~960 MB)", ja: "専用モデル導入 (~960 MB)", zh: "安装专属模型 (~960 MB)"),
+                                systemImage: "arrow.down.circle.fill"
+                            ) {
+                                coordinator.installMLXRuntimeAndModel()
                             }
                         }
 

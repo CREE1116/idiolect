@@ -888,6 +888,7 @@ class MLXRuntimeState:
         if self.rag_pipeline is not None:
             qwen_tt_candidates = [
                 self.model_dir / "qwen_two_tower_v0.1.npz",
+                Path(__file__).resolve().parent / "qwen_two_tower_v0.1.npz",
                 Path(__file__).resolve().parents[1] / "training" / "idiolect-asr" / "checkpoints" / "qwen_two_tower_v0.1.npz",
             ]
             for qttp in qwen_tt_candidates:

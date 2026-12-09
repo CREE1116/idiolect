@@ -82,6 +82,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     private let lock = NSLock()
     private var config: IdiolectMLXConfig
     private var process: Process?
+    private var installProcess: Process?
     private var preparedVocab: [String] = []
     private var preparedLocale: String = "ko-KR"
     private var preparedAppBundle: String = ""
@@ -109,6 +110,15 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     static var modelsBaseDirectory: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return appSupport.appendingPathComponent("Idiolect/Models", isDirectory: true)
+    }
+
+    static var runtimeBaseDirectory: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return appSupport.appendingPathComponent("Idiolect/runtime", isDirectory: true)
+    }
+
+    static var targetModelDirectory: URL {
+        modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit", isDirectory: true)
     }
 
     static var personalLoraDirectory: URL {
@@ -606,5 +616,254 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         lock.withLock {
             self.streamCallback = nil
         }
+    }
+
+    // MARK: - One-Click Runtime & Model Installer (Zero Terminal Required)
+
+    func cancelInstall() {
+        let proc: Process? = lock.withLock {
+            let p = self.installProcess
+            self.installProcess = nil
+            return p
+        }
+        if let proc, proc.isRunning {
+            proc.terminate()
+        }
+    }
+
+    private static func resolveUvExecutable() -> URL? {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let candidates: [URL] = [
+            runtimeBaseDirectory.appendingPathComponent("bin/uv"),
+            URL(fileURLWithPath: "/opt/homebrew/bin/uv"),
+            URL(fileURLWithPath: "/usr/local/bin/uv"),
+            home.appendingPathComponent(".local/bin/uv"),
+            home.appendingPathComponent(".cargo/bin/uv"),
+        ]
+        return candidates.first { fm.isExecutableFile(atPath: $0.path) }
+    }
+
+    private static func resolveSystemPython3() -> URL? {
+        let fm = FileManager.default
+        let candidates: [URL] = [
+            URL(fileURLWithPath: "/opt/homebrew/bin/python3"),
+            URL(fileURLWithPath: "/usr/local/bin/python3"),
+            URL(fileURLWithPath: "/Library/Frameworks/Python.framework/Versions/Current/bin/python3"),
+            URL(fileURLWithPath: "/usr/bin/python3"),
+        ]
+        return candidates.first { fm.isExecutableFile(atPath: $0.path) }
+    }
+
+    private func runInstallerSubprocess(
+        executable: String,
+        arguments: [String],
+        extraEnv: [String: String] = [:]
+    ) async throws -> String {
+        try Task.checkCancellation()
+        return try await withCheckedThrowingContinuation { continuation in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: executable)
+            proc.arguments = arguments
+
+            var env = ProcessInfo.processInfo.environment
+            let existingPath = env["PATH"] ?? "/usr/bin:/bin"
+            let runtimeBin = Self.runtimeBaseDirectory.appendingPathComponent("bin").path
+            env["PATH"] = "\(runtimeBin):/opt/homebrew/bin:/usr/local/bin:\(existingPath)"
+            env["HF_HUB_DISABLE_XET"] = "1"
+            for (k, v) in extraEnv { env[k] = v }
+            proc.environment = env
+
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = pipe
+
+            self.lock.withLock { self.installProcess = proc }
+
+            proc.terminationHandler = { [weak self] p in
+                self?.lock.withLock {
+                    if self?.installProcess === p {
+                        self?.installProcess = nil
+                    }
+                }
+                let outData = pipe.fileHandleForReading.readDataToEndOfFile()
+                let outText = String(data: outData, encoding: .utf8) ?? ""
+                if p.terminationStatus == 0 {
+                    continuation.resume(returning: outText)
+                } else if p.terminationReason == .uncaughtSignal {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    let snippet = outText
+                        .split(separator: "\n")
+                        .suffix(6)
+                        .joined(separator: "\n")
+                    continuation.resume(throwing: NSError(
+                        domain: "Idiolect.MLXInstall",
+                        code: Int(p.terminationStatus),
+                        userInfo: [NSLocalizedDescriptionKey: snippet.isEmpty ? "설치 명령 실행 실패 (exit \(p.terminationStatus))" : snippet]
+                    ))
+                }
+            }
+
+            do {
+                try proc.run()
+            } catch {
+                self.lock.withLock { self.installProcess = nil }
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+
+    private static func directoryBytes(_ dir: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            if let vals = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+               vals.isRegularFile == true,
+               let sz = vals.fileSize {
+                total += Int64(sz)
+            }
+        }
+        return total
+    }
+
+    /// Installs the isolated Python MLX runtime (~/.Application Support/Idiolect/runtime/.venv)
+    /// and downloads `Idiolect-ASR 0.6B Global v0.6 (8-bit, ~960 MB)` from Hugging Face.
+    func installRuntimeAndModel(
+        onProgress: @escaping @Sendable (Double, String) -> Void
+    ) async throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: Self.runtimeBaseDirectory, withIntermediateDirectories: true)
+        try fm.createDirectory(at: Self.modelsBaseDirectory, withIntermediateDirectories: true)
+
+        // Step 1: Ensure Python MLX runtime
+        var pyURL = Self.resolvePythonExecutable()
+        var runtimeReady = false
+        if let existingPy = pyURL {
+            onProgress(0.08, "런타임 환경 확인 중...")
+            if (try? await runInstallerSubprocess(
+                executable: existingPy.path,
+                arguments: ["-c", "import mlx_audio, mlx_lm, idiolect, soundfile, huggingface_hub"]
+            )) != nil {
+                runtimeReady = true
+            }
+        }
+
+        if !runtimeReady {
+            let venvDir = Self.runtimeBaseDirectory.appendingPathComponent(".venv", isDirectory: true)
+            let venvPy = venvDir.appendingPathComponent("bin/python")
+            var uvURL = Self.resolveUvExecutable()
+
+            if uvURL == nil {
+                onProgress(0.10, "경량 패키지 관리자(uv) 준비 중...")
+                let runtimeBin = Self.runtimeBaseDirectory.appendingPathComponent("bin", isDirectory: true)
+                try fm.createDirectory(at: runtimeBin, withIntermediateDirectories: true)
+                _ = try? await runInstallerSubprocess(
+                    executable: "/bin/sh",
+                    arguments: ["-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"],
+                    extraEnv: ["UV_UNMANAGED_INSTALL": runtimeBin.path]
+                )
+                uvURL = Self.resolveUvExecutable()
+            }
+
+            let packages = ["mlx-audio", "mlx-lm", "idiolect-core", "soundfile", "huggingface_hub"]
+            if let uv = uvURL {
+                onProgress(0.18, "Python 3.12 격리 환경 생성 중...")
+                if !fm.isExecutableFile(atPath: venvPy.path) {
+                    _ = try await runInstallerSubprocess(
+                        executable: uv.path,
+                        arguments: ["venv", "--python", "3.12", venvDir.path]
+                    )
+                }
+                onProgress(0.28, "MLX · Audio RAG 런타임 패키지 설치 중...")
+                _ = try await runInstallerSubprocess(
+                    executable: uv.path,
+                    arguments: ["pip", "install", "--python", venvPy.path] + packages
+                )
+                pyURL = venvPy
+            } else if let sysPy = Self.resolveSystemPython3() {
+                onProgress(0.18, "Python 격리 환경 생성 중...")
+                if !fm.isExecutableFile(atPath: venvPy.path) {
+                    _ = try await runInstallerSubprocess(
+                        executable: sysPy.path,
+                        arguments: ["-m", "venv", venvDir.path]
+                    )
+                }
+                onProgress(0.28, "MLX · Audio RAG 런타임 패키지 설치 중...")
+                _ = try await runInstallerSubprocess(
+                    executable: venvPy.path,
+                    arguments: ["-m", "pip", "install", "--upgrade", "pip"]
+                )
+                _ = try await runInstallerSubprocess(
+                    executable: venvPy.path,
+                    arguments: ["-m", "pip", "install"] + packages
+                )
+                pyURL = venvPy
+            } else {
+                throw NSError(
+                    domain: "Idiolect.MLXInstall",
+                    code: -10,
+                    userInfo: [NSLocalizedDescriptionKey: "Python 3 또는 uv를 찾을 수 없습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요."]
+                )
+            }
+        }
+
+        guard let pythonExec = pyURL, fm.isExecutableFile(atPath: pythonExec.path) else {
+            throw NSError(
+                domain: "Idiolect.MLXInstall",
+                code: -11,
+                userInfo: [NSLocalizedDescriptionKey: "Python MLX 런타임 준비에 실패했습니다."]
+            )
+        }
+
+        // Step 2: Download Idiolect-ASR 0.6B Global v0.6 (8-bit, ~960 MB) if missing
+        if Self.resolveModelDirectory() == nil {
+            let targetDir = Self.targetModelDirectory
+            try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
+            let repoId = lock.withLock { self.config.hfRepoId }
+            onProgress(0.45, "Idiolect-ASR 0.6B 모델 다운로드 시작 (~960 MB)...")
+
+            let expectedBytes: Double = 960.0 * 1024.0 * 1024.0
+            let monitorTask = Task.detached(priority: .utility) {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled else { break }
+                    let bytes = Self.directoryBytes(targetDir)
+                    let mb = Int(Double(bytes) / (1024.0 * 1024.0))
+                    let frac = min(0.98, Double(bytes) / expectedBytes)
+                    let overall = 0.45 + frac * 0.50
+                    if mb > 0 {
+                        onProgress(overall, "모델 다운로드 중 · \(mb) / 960 MB")
+                    }
+                }
+            }
+            defer { monitorTask.cancel() }
+
+            let downloadScript = """
+            import sys
+            from huggingface_hub import snapshot_download
+            snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])
+            """
+            _ = try await runInstallerSubprocess(
+                executable: pythonExec.path,
+                arguments: ["-c", downloadScript, repoId, targetDir.path],
+                extraEnv: ["HF_HUB_DISABLE_XET": "1"]
+            )
+        }
+
+        guard Self.resolveModelDirectory() != nil else {
+            throw NSError(
+                domain: "Idiolect.MLXInstall",
+                code: -12,
+                userInfo: [NSLocalizedDescriptionKey: "모델 파일(model.safetensors) 검증에 실패했습니다."]
+            )
+        }
+
+        onProgress(0.98, "설치 완료 · 엔진 활성화 중...")
     }
 }

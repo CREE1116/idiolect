@@ -153,7 +153,7 @@ final class DictationCoordinator {
         modelInstalled: false,
         daemonRunning: false,
         modelLoaded: false,
-        modelName: "idiolect-asr-0.6b-koen-8bit",
+        modelName: "idiolect-asr-0.6b-global-v0.6-8bit",
         modelSizeLabel: "확인 중",
         lastLatencyMs: 0,
         personalSampleCount: 0,
@@ -167,10 +167,15 @@ final class DictationCoordinator {
         acousticRagCount: 0
     )
     var isWarmingUpMLX: Bool = false
+    var isInstallingMLX: Bool = false
+    var mlxInstallProgress: Double = 0
+    var mlxInstallStatusText: String = ""
     var isStartingPersonalTraining: Bool = false
     var mlxLastError: String? = nil
     var recentlyCompletedPersonalTraining: Bool = false
     var requestedStudioTab: StudioTab? = nil
+
+    private var mlxInstallTask: Task<Void, Never>?
 
     var isPersonalTrainingActive: Bool {
         isStartingPersonalTraining || mlxRuntimeStatus.isTrainingPersonal
@@ -1332,6 +1337,60 @@ final class DictationCoordinator {
     func sleepMLXRuntime() async {
         await idiolectMLXSpeech.sleepModel()
         await refreshMLXStatus()
+    }
+
+    func installMLXRuntimeAndModel() {
+        guard !isInstallingMLX else { return }
+        isInstallingMLX = true
+        mlxInstallProgress = 0.04
+        mlxInstallStatusText = t(
+            "전용 MLX 런타임 및 모델 설치 준비 중...",
+            "Preparing MLX runtime & model install...",
+            ja: "専用 MLX ランタイムとモデルの準備中...",
+            zh: "正在准备专属 MLX 运行时与模型安装..."
+        )
+        mlxLastError = nil
+
+        mlxInstallTask?.cancel()
+        mlxInstallTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isInstallingMLX = false
+                self.mlxInstallTask = nil
+            }
+            do {
+                try await self.idiolectMLXSpeech.installRuntimeAndModel { [weak self] progress, status in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        self.mlxInstallProgress = progress
+                        self.mlxInstallStatusText = status
+                    }
+                }
+                await self.refreshMLXStatus()
+                if self.mlxRuntimeStatus.runtimeInstalled && self.mlxRuntimeStatus.modelInstalled {
+                    self.speechEngineKind = .idiolectMLX
+                    await self.warmupMLXRuntime()
+                }
+                self.mlxInstallProgress = 1.0
+                self.mlxInstallStatusText = ""
+            } catch is CancellationError {
+                self.mlxInstallStatusText = ""
+                self.mlxInstallProgress = 0
+            } catch {
+                self.mlxLastError = error.localizedDescription
+                self.mlxInstallStatusText = ""
+                self.mlxInstallProgress = 0
+            }
+        }
+    }
+
+    func cancelMLXInstall() {
+        idiolectMLXSpeech.cancelInstall()
+        mlxInstallTask?.cancel()
+        mlxInstallTask = nil
+        isInstallingMLX = false
+        mlxInstallProgress = 0
+        mlxInstallStatusText = ""
     }
 
     func triggerPersonalLoRATraining() async {

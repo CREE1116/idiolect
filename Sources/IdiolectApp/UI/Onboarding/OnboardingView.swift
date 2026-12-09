@@ -346,31 +346,62 @@ struct OnboardingView: View {
                 )
 
                 let st = coordinator.mlxRuntimeStatus
-                engineChoiceCard(
-                    selected: coordinator.speechEngineKind == .idiolectMLX,
-                    title: "고급 · Idiolect-ASR 0.6B (전용 MLX)",
-                    badgeText: "8-bit MLX · \(st.modelSizeLabel) · 1-pass 정제",
-                    detail: "군소리 제거·문장부호·한영 혼용을 단일 모델 1-pass로 처리하는 전용 파인튜닝 엔진입니다.",
-                    action: {
-                        if st.runtimeInstalled && st.modelInstalled {
-                            coordinator.speechEngineKind = .idiolectMLX
-                        }
-                    },
-                    trailing: {
-                        if coordinator.speechEngineKind == .idiolectMLX {
-                            IdiolectBadge(
-                                text: coordinator.isWarmingUpMLX ? "적재 중..." : "선택됨",
-                                tone: .active
-                            )
-                        } else if st.runtimeInstalled && st.modelInstalled {
-                            IdiolectSecondaryButton(title: "선택") {
+                VStack(alignment: .leading, spacing: 10) {
+                    engineChoiceCard(
+                        selected: coordinator.speechEngineKind == .idiolectMLX,
+                        title: "고급 · Idiolect-ASR 0.6B (전용 MLX)",
+                        badgeText: "8-bit MLX · \(st.modelSizeLabel) · 1-pass 정제",
+                        detail: "군소리 제거·문장부호·한영 혼용을 단일 모델 1-pass로 처리하는 전용 파인튜닝 엔진입니다.",
+                        action: {
+                            if st.runtimeInstalled && st.modelInstalled {
                                 coordinator.speechEngineKind = .idiolectMLX
                             }
-                        } else {
-                            IdiolectBadge(text: "설정에서 준비", tone: .muted)
+                        },
+                        trailing: {
+                            if coordinator.speechEngineKind == .idiolectMLX {
+                                IdiolectBadge(
+                                    text: coordinator.isWarmingUpMLX ? "적재 중..." : "선택됨",
+                                    tone: .active
+                                )
+                            } else if coordinator.isInstallingMLX {
+                                IdiolectGhostButton(title: "취소", systemImage: "xmark") {
+                                    coordinator.cancelMLXInstall()
+                                }
+                            } else if st.runtimeInstalled && st.modelInstalled {
+                                IdiolectSecondaryButton(title: "선택") {
+                                    coordinator.speechEngineKind = .idiolectMLX
+                                }
+                            } else {
+                                IdiolectPrimaryButton(title: "설치 (~960 MB)", systemImage: "arrow.down.circle") {
+                                    coordinator.installMLXRuntimeAndModel()
+                                }
+                            }
                         }
+                    )
+
+                    if coordinator.isInstallingMLX {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(coordinator.mlxInstallStatusText)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(IdiolectTheme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(Int(round(coordinator.mlxInstallProgress * 100)))%")
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(IdiolectTheme.textMuted)
+                            }
+                            ProgressView(value: coordinator.mlxInstallProgress, total: 1.0)
+                                .tint(IdiolectTheme.textPrimary)
+                        }
+                        .obsidianCard(padding: 12)
+                    } else if let err = coordinator.mlxLastError, !err.isEmpty {
+                        Text(err)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.statusCoral)
+                            .lineLimit(3)
                     }
-                )
+                }
             }
             .task {
                 await coordinator.refreshMLXStatus()

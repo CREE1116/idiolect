@@ -52,7 +52,7 @@ cat > "$APP_DIR/Contents/Info.plist" << 'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.5.1</string>
+    <string>0.5.2</string>
     <key>CFBundleVersion</key>
     <string>4</string>
     <key>LSMinimumSystemVersion</key>
@@ -74,6 +74,9 @@ PLIST
 mkdir -p "$APP_DIR/Contents/Resources"
 if [ -f "$ROOT_DIR/scripts/idiolect_asr_daemon.py" ]; then
     cp "$ROOT_DIR/scripts/idiolect_asr_daemon.py" "$APP_DIR/Contents/Resources/idiolect_asr_daemon.py"
+fi
+if [ -f "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.1.npz" ]; then
+    cp "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.1.npz" "$APP_DIR/Contents/Resources/qwen_two_tower_v0.1.npz"
 fi
 if [ -f "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" ]; then
     cp "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" "$APP_DIR/Contents/Resources/idiolect_nano_tcpgen.py"

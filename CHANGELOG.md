@@ -2,6 +2,16 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.2] - 2026-12-09
+
+### Added
+- **Zero-Terminal One-Click MLX Runtime & Model Installer**:
+  - Added `installRuntimeAndModel` in `IdiolectMLXSpeechEngine.swift` (bootstraps `uv`/Python 3.12 isolated `.venv` with `mlx-audio`, `mlx-lm`, `idiolect-core`, `soundfile`, `huggingface_hub`, then downloads `lCREEl/idiolect-asr-0.6b-global-v0.6-8bit` with live MB progress and cancellation support).
+  - Replaced dead-end `"설정에서 준비"` / `"모델 필요"` badges in `OnboardingView.swift` (Step 2) and `SettingsModelsView.swift` with actionable **`전용 모델 설치 (~960 MB)`** buttons, inline progress bars, and automatic engine activation + warmup upon completion.
+  - Added bundled resource fallback path for `qwen_two_tower_v0.1.npz` in `idiolect_asr_daemon.py` and `build_app.sh`.
+
+---
+
 ## [0.5.1] - 2026-12-09
 
 ### Improved
