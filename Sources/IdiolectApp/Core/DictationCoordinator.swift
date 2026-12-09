@@ -1369,6 +1369,9 @@ final class DictationCoordinator {
         let wasTraining = mlxRuntimeStatus.isTrainingPersonal
         let status = await idiolectMLXSpeech.fetchStatus(verifyPython: verifyPython)
         self.mlxRuntimeStatus = status
+        if !status.runtimeInstalled || !status.modelInstalled || !status.modelLoaded || status.diagnosticDetail != nil {
+            self.mlxCheckSummary = nil
+        }
 
         if status.isTrainingPersonal {
             recentlyCompletedPersonalTraining = false
@@ -1420,6 +1423,7 @@ final class DictationCoordinator {
     }
 
     func warmupMLXRuntime() async {
+        guard !isWarmingUpMLX else { return }
         isWarmingUpMLX = true
         mlxLastError = nil
         mlxCheckSummary = nil
@@ -1514,8 +1518,11 @@ final class DictationCoordinator {
                 }
                 await self.refreshMLXStatus(verifyPython: true)
                 if self.mlxRuntimeStatus.runtimeInstalled && self.mlxRuntimeStatus.modelInstalled {
+                    let alreadySelected = (self.speechEngineKind == .idiolectMLX)
                     self.speechEngineKind = .idiolectMLX
-                    await self.warmupMLXRuntime()
+                    if alreadySelected {
+                        await self.warmupMLXRuntime()
+                    }
                 }
                 self.mlxInstallProgress = 1.0
                 self.mlxInstallStatusText = ""

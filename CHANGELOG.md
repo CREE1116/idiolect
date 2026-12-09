@@ -2,6 +2,15 @@
 
 All notable changes to **Idiolect (개인어)** are documented in this file.
 
+## [0.5.8] - 2026-12-09
+
+### Fixed
+- **Live Model Download Progress**: Included `.cache/huggingface/download/*.incomplete` in `directoryBytes()` (removed `.skipsHiddenFiles`) so the 960 MB download progress bar updates smoothly in real time instead of freezing until completion.
+- **Daemon Double-Spawn Race & Cold-Start Timeout**: Serialized `ensureDaemonAndWarmup()` with single-flight coalescing (`inFlightWarmup`), removed the duplicate post-install `warmupMLXRuntime()` call that caused `Address already in use` on port `18432`, and extended cold-start Python/MLX import wait to 30s (still failing fast on process exit).
+- **Accurate Runtime Status After Deletion**: Required managed runtime/model presence and matching daemon model path before reporting `modelLoaded = true`, prioritized missing runtime/model badges and install buttons in `SettingsModelsView`, and cleared stale check summaries on refresh.
+
+---
+
 ## [0.5.7] - 2026-12-09
 
 ### Fixed

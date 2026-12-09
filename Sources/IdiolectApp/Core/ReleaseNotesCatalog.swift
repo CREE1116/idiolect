@@ -14,6 +14,16 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.5.8",
+            date: "2026-12-09",
+            headline: "모델 다운로드 실시간 진행률 · 데몬 동시 기동 충돌 수정 · 런타임 상태 정합성 보강",
+            highlights: [
+                "Hugging Face 임시 캐시(.cache/huggingface/download/*.incomplete) 용량까지 실시간 집계해 모델 다운로드 프로그레스 바가 멈추지 않고 부드럽게 올라가도록 수정했습니다",
+                "설치 직후 데몬 워밍업이 2번 동시 호출되어 포트 충돌(Address already in use)로 'MLX 데몬 시작 실패'가 뜨던 레이스를 제거하고, 데몬 기동을 single-flight로 직렬화했습니다",
+                "모델·런타임이 삭제된 상태에서 이전 데몬이 남아 있어도 '상주 준비됨'으로 오표시되지 않도록 상태 판정과 새로고침 초기화 로직을 보강했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.7",
             date: "2026-12-09",
             headline: "런타임·모델 무결성 실제 검증 및 데몬 자동 복구",

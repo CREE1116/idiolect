@@ -95,6 +95,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     private var streamCallback: (@Sendable (SpeechTranscriptUpdate) -> Void)?
     private var lastLatencyMs: Double = 0
     private var cachedPythonVerify: (path: String, ok: Bool, error: String?, checkedAt: Date)? = nil
+    private var inFlightWarmup: Task<Void, Error>? = nil
 
     init(config: IdiolectMLXConfig = .defaultConfig) {
         self.config = config
@@ -346,23 +347,32 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
         }
 
-        if daemonUp && daemonModelExists == false && diagnosticDetail == nil {
-            if let daemonModelDir, modelDir != nil {
-                diagnosticDetail = "실행 중인 데몬이 삭제된 모델 경로(\(URL(fileURLWithPath: daemonModelDir).lastPathComponent))를 참조 중입니다. 점검 및 복구로 재연결하세요."
-            } else {
-                diagnosticDetail = "모델 파일이 삭제되었거나 손상되었습니다."
+        let modelValid = (modelDir != nil)
+        let runtimeReady = (py != nil && pythonPackagesOk && script != nil)
+        let daemonPointsElsewhere: Bool = {
+            guard daemonUp, let dDir = daemonModelDir, !dDir.isEmpty else { return false }
+            guard let expected = modelDir?.path else { return true }
+            return URL(fileURLWithPath: dDir).standardizedFileURL.path != URL(fileURLWithPath: expected).standardizedFileURL.path
+        }()
+
+        if daemonUp && diagnosticDetail == nil {
+            if !runtimeReady || !modelValid {
+                diagnosticDetail = "이전 MLX 데몬이 백그라운드에 남아 있지만 앱 관리 런타임/모델이 없습니다. '점검 및 복구' 또는 '전용 모델 설치'를 눌러주세요."
+            } else if daemonModelExists == false || daemonPointsElsewhere {
+                let name = daemonModelDir.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "알 수 없음"
+                diagnosticDetail = "실행 중인 데몬이 다른/삭제된 모델 경로(\(name))를 참조 중입니다. '점검 및 복구'로 재연결하세요."
             }
         }
 
-        let modelValid = (modelDir != nil)
+        let effectiveModelLoaded = modelLoaded && (daemonModelExists ?? true) && runtimeReady && modelValid && !daemonPointsElsewhere
         return IdiolectMLXRuntimeStatus(
-            runtimeInstalled: py != nil && pythonPackagesOk && script != nil,
+            runtimeInstalled: runtimeReady,
             pythonFound: py != nil,
             pythonPackagesOk: pythonPackagesOk,
             scriptFound: script != nil,
             modelInstalled: modelValid,
             daemonRunning: daemonUp,
-            modelLoaded: modelLoaded && (daemonModelExists ?? true),
+            modelLoaded: effectiveModelLoaded,
             modelName: modelValid ? (modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-global-v0.6-8bit") : "idiolect-asr-0.6b-global-v0.6-8bit",
             modelSizeLabel: modelValid ? Self.modelSizeLabel(for: modelDir) : "미설치",
             lastLatencyMs: reportedLatency,
@@ -501,6 +511,25 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     func ensureDaemonAndWarmup(forceRestart: Bool = false) async throws {
+        if !forceRestart, let existing = lock.withLock({ self.inFlightWarmup }) {
+            try await existing.value
+            return
+        }
+        let task = Task<Void, Error> {
+            try await self.performDaemonAndWarmup(forceRestart: forceRestart)
+        }
+        lock.withLock { self.inFlightWarmup = task }
+        defer {
+            lock.withLock {
+                if self.inFlightWarmup == task {
+                    self.inFlightWarmup = nil
+                }
+            }
+        }
+        try await task.value
+    }
+
+    private func performDaemonAndWarmup(forceRestart: Bool = false) async throws {
         let cfg = lock.withLock { config }
         guard let modelDir = Self.resolveModelDirectory() else {
             throw Self.modelMissingError()
@@ -563,9 +592,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
             mlxLogger.info("Launched Idiolect MLX daemon pid=\(proc.processIdentifier) on port \(cfg.port)")
 
-            // Wait up to 8s for HTTP daemon to bind, failing fast if the process exits
+            // Wait up to 30s for cold Python/MLX imports to bind HTTP, failing fast if the process exits
             var ready = false
-            for _ in 0..<40 {
+            for _ in 0..<150 {
                 try await Task.sleep(for: .milliseconds(200))
                 if !proc.isRunning {
                     try? logHandle?.close()
@@ -946,10 +975,11 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
     private static func directoryBytes(_ dir: URL) -> Int64 {
         let fm = FileManager.default
+        // Include hidden `.cache/huggingface/download/*.incomplete` files so live download progress updates smoothly.
         guard let enumerator = fm.enumerator(
             at: dir,
             includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
-            options: [.skipsHiddenFiles]
+            options: []
         ) else { return 0 }
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {

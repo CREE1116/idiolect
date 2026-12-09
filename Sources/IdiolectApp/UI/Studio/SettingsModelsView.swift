@@ -182,11 +182,18 @@ struct SettingsModelsView: View {
                             ) {
                                 coordinator.cancelMLXInstall()
                             }
+                        } else if !(coordinator.mlxRuntimeStatus.runtimeInstalled && coordinator.mlxRuntimeStatus.modelInstalled) {
+                            IdiolectPrimaryButton(
+                                title: coordinator.t("전용 모델 설치 (~960 MB)", "Install Model (~960 MB)", ja: "専用モデル導入 (~960 MB)", zh: "安装专属模型 (~960 MB)"),
+                                systemImage: "arrow.down.circle.fill"
+                            ) {
+                                coordinator.installMLXRuntimeAndModel()
+                            }
                         } else if coordinator.mlxRuntimeStatus.modelLoaded {
                             IdiolectGhostButton(title: coordinator.t("절전(메모리 해제)", "Sleep (Free RAM)", ja: "スリープ (メモリ解放)", zh: "休眠(释放内存)"), systemImage: "moon") {
                                 Task { await coordinator.sleepMLXRuntime() }
                             }
-                        } else if coordinator.mlxRuntimeStatus.runtimeInstalled && coordinator.mlxRuntimeStatus.modelInstalled {
+                        } else {
                             IdiolectPrimaryButton(
                                 title: coordinator.isWarmingUpMLX
                                     ? coordinator.t("적재 중...", "Loading...", ja: "読み込み中...", zh: "加载中...")
@@ -196,16 +203,11 @@ struct SettingsModelsView: View {
                             ) {
                                 Task { await coordinator.warmupMLXRuntime() }
                             }
-                        } else {
-                            IdiolectPrimaryButton(
-                                title: coordinator.t("전용 모델 설치 (~960 MB)", "Install Model (~960 MB)", ja: "専用モデル導入 (~960 MB)", zh: "安装专属模型 (~960 MB)"),
-                                systemImage: "arrow.down.circle.fill"
-                            ) {
-                                coordinator.installMLXRuntimeAndModel()
-                            }
                         }
 
                         IdiolectGhostButton(title: coordinator.t("상태 새로고침", "Refresh", ja: "状態更新", zh: "刷新状态"), systemImage: "arrow.clockwise") {
+                            coordinator.mlxLastError = nil
+                            coordinator.mlxCheckSummary = nil
                             Task { await coordinator.refreshMLXStatus(verifyPython: true) }
                         }
 
@@ -449,14 +451,14 @@ struct SettingsModelsView: View {
         let st = coordinator.mlxRuntimeStatus
         if coordinator.isWarmingUpMLX {
             IdiolectBadge(text: coordinator.t("모델 적재 중", "Loading", ja: "読み込み中", zh: "加载中"), tone: .active)
+        } else if !(st.runtimeInstalled && st.modelInstalled) {
+            IdiolectBadge(text: coordinator.t("모델 미설치", "Not Installed", ja: "未導入", zh: "未安装模型"), tone: .warning)
         } else if st.modelLoaded {
             IdiolectBadge(text: coordinator.t("상주 준비됨", "Warm & Ready", ja: "常駐中", zh: "已常驻就绪"), tone: .active)
         } else if st.daemonRunning {
             IdiolectBadge(text: coordinator.t("절전 대기", "Idle Sleep", ja: "スリープ待機", zh: "休眠待命"), tone: .muted)
-        } else if st.runtimeInstalled && st.modelInstalled {
-            IdiolectBadge(text: coordinator.t("설치됨 (미실행)", "Installed", ja: "導入済み", zh: "已安装"), tone: .muted)
         } else {
-            IdiolectBadge(text: coordinator.t("모델 미설치", "Not Installed", ja: "未導入", zh: "未安装模型"), tone: .warning)
+            IdiolectBadge(text: coordinator.t("설치됨 (미실행)", "Installed", ja: "導入済み", zh: "已安装"), tone: .muted)
         }
     }
 
