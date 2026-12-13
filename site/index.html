@@ -18,7 +18,7 @@
   <meta name="twitter:description" content="100% local, free Mac voice typing that learns how you speak." />
   <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
 
@@ -45,64 +45,67 @@
     </div>
   </header>
 
-  <!-- Floating Scroll-Driven Dog Mascot -->
-  <div class="mascot-dock" id="mascot-dock">
-    <div class="mascot-inner" id="mascot-inner">
-      <button type="button" class="dog-btn" id="dog-btn" onclick="barkDog()" aria-label="Idiolect mascot">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-          <rect width="1024" height="1024" rx="224" fill="#F6F3EC"/>
-          <g stroke="#141413" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
-            <path class="dog-ear-l" d="M372 368 C274 392 230 472 236 556 C242 626 292 660 344 650 L376 590 Z" fill="#141413"/>
-            <path class="dog-ear-r" d="M652 368 C750 392 794 472 788 556 C782 626 732 660 680 650 L648 590 Z" fill="#141413"/>
-            <rect x="336" y="296" width="352" height="434" rx="176" ry="196" fill="#F6F3EC"/>
-          </g>
-          <g class="dog-eyes-normal">
-            <rect x="412" y="468" width="40" height="78" rx="20" fill="#141413"/>
-            <rect x="572" y="468" width="40" height="78" rx="20" fill="#141413"/>
-          </g>
-          <g class="dog-eyes-happy" fill="none" stroke="#141413" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M402 518 Q432 478 462 518"/>
-            <path d="M562 518 Q592 478 622 518"/>
-          </g>
-          <ellipse cx="512" cy="601" rx="38" ry="25" fill="#141413"/>
-          <line x1="512" y1="622" x2="512" y2="662" stroke="#141413" stroke-width="24" stroke-linecap="round"/>
-        </svg>
-        <svg class="bark-waves" viewBox="0 0 48 48" fill="none" stroke="#15803d" stroke-width="4" stroke-linecap="round">
-          <path d="M12 30 Q20 22 18 12"/>
-          <path d="M22 36 Q34 25 32 8"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-  <div class="mascot-bubble" id="mascot-bubble"></div>
-
   <main>
-    <!-- 1. Hero -->
-    <section class="chapter hero" id="intro">
-      <div class="stage">
-        <div class="dog-slot" id="dog-slot" aria-hidden="true"></div>
-        <p class="hero-kicker" data-i18n="dog_idle">쓸수록 내 말귀를 알아듣는 Mac 음성 입력기</p>
+    <!-- 1. Full-Screen Mascot -> Smiles, perks ears, wags head, shrinks into Hero slot -> Never follows below -->
+    <section class="hero-runway" id="intro">
+      <div class="hero-sticky" id="hero-sticky">
 
-        <h1 data-i18n="hero_title">타이핑보다 빠른 Mac 음성 입력</h1>
-        <p class="sub" data-i18n="hero_sub">구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.</p>
-
-        <div class="cta-stack">
-          <a class="btn btn-big" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
-            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.9.9 0 0 1 .9.9v7.4l2.4-2.4a.9.9 0 1 1 1.3 1.3l-4 4a.9.9 0 0 1-1.2 0l-4-4a.9.9 0 1 1 1.3-1.3l2.4 2.4V1.9A.9.9 0 0 1 8 1ZM2 13.2h12a.9.9 0 0 1 0 1.8H2a.9.9 0 0 1 0-1.8Z"/></svg>
-            <span data-i18n="cta_download">Mac용 무료 다운로드</span>
-          </a>
-          <span class="cta-meta" data-i18n="cta_meta">macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스</span>
-          <div class="brew-pill">
-            <code id="brew-cmd">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect && brew install --cask idiolect</code>
-            <button type="button" onclick="copyBrew(this)" data-i18n="copy_btn">복사</button>
+        <!-- Animated Mascot -->
+        <div class="hero-mascot" id="hero-mascot">
+          <div class="sound-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="mascot-rotator" id="mascot-rotator">
+            <button type="button" class="dog-card" id="dog-btn" onclick="playHappyClick()" aria-label="Idiolect mascot">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+                <rect width="1024" height="1024" rx="224" fill="#F6F3EC"/>
+                <g stroke="#141413" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
+                  <path class="dog-ear-l" d="M372 368 C274 392 230 472 236 556 C242 626 292 660 344 650 L376 590 Z" fill="#141413"/>
+                  <path class="dog-ear-r" d="M652 368 C750 392 794 472 788 556 C782 626 732 660 680 650 L648 590 Z" fill="#141413"/>
+                  <rect x="336" y="296" width="352" height="434" rx="176" ry="196" fill="#F6F3EC"/>
+                </g>
+                <g class="dog-eyes-normal">
+                  <rect x="412" y="468" width="40" height="78" rx="20" fill="#141413"/>
+                  <rect x="572" y="468" width="40" height="78" rx="20" fill="#141413"/>
+                </g>
+                <g class="dog-eyes-happy" fill="none" stroke="#141413" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M402 518 Q432 478 462 518"/>
+                  <path d="M562 518 Q592 478 622 518"/>
+                </g>
+                <ellipse cx="512" cy="601" rx="38" ry="25" fill="#141413"/>
+                <line x1="512" y1="622" x2="512" y2="662" stroke="#141413" stroke-width="24" stroke-linecap="round"/>
+              </svg>
+            </button>
           </div>
         </div>
-      </div>
 
-      <a href="#clean" class="scroll-cue" id="scroll-cue" aria-label="Scroll down">
-        <span data-i18n="scroll_hint">아래로 내려보세요</span>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
-      </a>
+        <!-- Original Centered Hero Layout (fades in smoothly as dog lands in its slot) -->
+        <div class="hero-landing">
+          <div class="dog-target-slot" id="dog-target-slot" aria-hidden="true"></div>
+          <div class="hero-copy-block" id="hero-copy-block">
+            <p class="hero-kicker" data-i18n="dog_idle">쓸수록 내 말귀를 알아듣는 Mac 음성 입력기</p>
+            <h1 data-i18n="hero_title">타이핑보다 빠른 Mac 음성 입력</h1>
+            <p class="sub" data-i18n="hero_sub">구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.</p>
+
+            <div class="cta-stack">
+              <a class="btn btn-big" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
+                <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.9.9 0 0 1 .9.9v7.4l2.4-2.4a.9.9 0 1 1 1.3 1.3l-4 4a.9.9 0 0 1-1.2 0l-4-4a.9.9 0 1 1 1.3-1.3l2.4 2.4V1.9A.9.9 0 0 1 8 1ZM2 13.2h12a.9.9 0 0 1 0 1.8H2a.9.9 0 0 1 0-1.8Z"/></svg>
+                <span data-i18n="cta_download">Mac용 무료 다운로드</span>
+              </a>
+              <span class="cta-meta" data-i18n="cta_meta">macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스</span>
+              <div class="brew-pill">
+                <code id="brew-cmd">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect && brew install --cask idiolect</code>
+                <button type="button" onclick="copyBrew(this)" data-i18n="copy_btn">복사</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle scroll cue at bottom of opening screen -->
+        <div class="intro-cue" id="intro-cue">
+          <span data-i18n="scroll_hint">스크롤해서 살펴보기</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+
+      </div>
     </section>
 
     <!-- 2. Cleanup Demo -->
@@ -301,16 +304,7 @@
         page_title: 'Idiolect — 타이핑보다 빠른 Mac 음성 입력',
         nav_download: '다운로드',
         dog_idle: '쓸수록 내 말귀를 알아듣는 Mac 음성 입력기',
-        dog_bark_scroll: '멍! 반가워요, 안내해 드릴게요 🐾',
-        dog_happy: ['멍! 편하게 말해봐요 🐾', '귀 쫑긋! 잘 듣고 있어요 🐶', '쓸수록 더 잘 알아들을게요 ✨'],
-        dog_sections: {
-          clean: '추임새는 제가 뺄게요!',
-          learn: '한 번 고치면 기억해요 ✓',
-          everyday: '100% 내 맥 안에서만 🔒',
-          studio: '여기서 한눈에 관리해요',
-          download: '지금 바로 써볼까요? 🐾'
-        },
-        scroll_hint: '아래로 내려보세요',
+        scroll_hint: '스크롤해서 살펴보기',
         hero_title: '타이핑보다 빠른 Mac 음성 입력',
         hero_sub: '구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.',
         cta_download: 'Mac용 무료 다운로드',
@@ -391,15 +385,6 @@
         page_title: 'Idiolect — Voice typing for Mac that learns how you speak',
         nav_download: 'Download',
         dog_idle: 'Grows smarter the more you speak',
-        dog_bark_scroll: 'Woof! Let me show you around 🐾',
-        dog_happy: ['Woof! Hold Option & talk 🐾', 'Ears up, listening closely 🐶', 'Zero cloud, 100% yours ✨'],
-        dog_sections: {
-          clean: 'No filler words here!',
-          learn: 'Fix once, remembered ✓',
-          everyday: '100% on your Mac 🔒',
-          studio: 'Everything in one calm place',
-          download: 'Ready to try? 🐾'
-        },
         scroll_hint: 'Scroll to explore',
         hero_title: 'Voice typing for Mac<br />that learns how you speak',
         hero_sub: '100% local, free, and open-source. Zero fillers, zero subscriptions, zero cloud.',
@@ -482,158 +467,120 @@
     let lang = (navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
     let activeCase = 0;
     let typeTimer = null;
-    let petCount = 0;
-    let hasBarkedOnScroll = false;
-    let bubbleTimer = null;
-    let barkResetTimer = null;
+    let ringTriggered = false;
+    let clickTimer = null;
 
-    const dockEl = document.getElementById('mascot-dock');
-    const innerEl = document.getElementById('mascot-inner');
-    const dogBtn = document.getElementById('dog-btn');
-    const slotEl = document.getElementById('dog-slot');
-    const bubbleEl = document.getElementById('mascot-bubble');
-    const scrollCueEl = document.getElementById('scroll-cue');
+    const runwayEl = document.getElementById('intro');
+    const stickyEl = document.getElementById('hero-sticky');
+    const slotEl = document.getElementById('dog-target-slot');
+    const mascotEl = document.getElementById('hero-mascot');
+    const rotatorEl = document.getElementById('mascot-rotator');
+    const copyBlockEl = document.getElementById('hero-copy-block');
+    const introCueEl = document.getElementById('intro-cue');
 
-    function showMascotBubble(text, ms = 2200) {
-      bubbleEl.textContent = text;
-      bubbleEl.classList.add('show');
-      positionBubble();
-      clearTimeout(bubbleTimer);
-      bubbleTimer = setTimeout(() => bubbleEl.classList.remove('show'), ms);
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+    function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+    function pulseRings() {
+      mascotEl.classList.remove('ringing');
+      void mascotEl.offsetWidth;
+      mascotEl.classList.add('ringing');
     }
 
-    function triggerHappyBark(text, ms = 1800) {
-      dogBtn.classList.add('happy');
-      dockEl.classList.add('barking');
-      if (text) showMascotBubble(text, ms);
-      clearTimeout(barkResetTimer);
-      barkResetTimer = setTimeout(() => {
-        dogBtn.classList.remove('happy');
-        dockEl.classList.remove('barking');
-      }, 1350);
+    function playHappyClick() {
+      mascotEl.classList.add('smiling');
+      pulseRings();
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => {
+        clickTimer = null;
+        mascotEl.classList.remove('smiling');
+        scrubHero();
+      }, 1200);
     }
 
-    function barkDog() {
-      const lines = I18N[lang].dog_happy;
-      triggerHappyBark(lines[petCount % lines.length], 2000);
-      petCount++;
-    }
+    function scrubHero() {
+      const stickyRect = stickyEl.getBoundingClientRect();
+      const slotRect = slotEl.getBoundingClientRect();
+      const runwayRect = runwayEl.getBoundingClientRect();
+      const maxScroll = Math.max(1, runwayEl.offsetHeight - stickyRect.height);
+      const p = clamp01((-runwayRect.top + 54) / maxScroll);
 
-    // Measure hero slot origin relative to document
-    let slotOrigin = { x: 0, y: 0, size: 156 };
-    function measureSlot() {
-      const r = slotEl.getBoundingClientRect();
-      slotOrigin = {
-        x: r.left,
-        y: r.top + window.scrollY,
-        size: r.width || 156
-      };
-      updateMascot();
-    }
+      // Start: full-screen centered big mascot
+      const startX = stickyRect.width / 2;
+      const startY = stickyRect.height / 2 - 12;
+      const startSize = Math.min(stickyRect.width * 0.72, stickyRect.height * 0.68, 520);
+      const startScale = startSize / 420;
 
-    let currentMascotRect = { x: 0, y: 0, size: 156, docked: false };
+      // End: pixel-exact center of the original hero companion slot
+      const endX = (slotRect.left - stickyRect.left) + slotRect.width / 2;
+      const endY = (slotRect.top - stickyRect.top) + slotRect.height / 2;
+      const endScale = slotRect.width / 420;
 
-    function positionBubble() {
-      const { x, y, size, docked } = currentMascotRect;
-      const bw = bubbleEl.offsetWidth || 180;
-      const bh = bubbleEl.offsetHeight || 34;
-      if (docked) {
-        const left = Math.max(12, x - bw - 12);
-        const top = Math.max(64, y + (size - bh) / 2);
-        bubbleEl.style.left = left + 'px';
-        bubbleEl.style.top = top + 'px';
-      } else {
-        const left = Math.min(window.innerWidth - bw - 12, Math.max(12, x + (size - bw) / 2));
-        const top = Math.max(60, y - bh - 10);
-        bubbleEl.style.left = left + 'px';
-        bubbleEl.style.top = top + 'px';
+      // Shrink & glide (p: 0.02 -> 0.74)
+      const moveP = easeInOutCubic(clamp01((p - 0.02) / 0.72));
+      const x = startX + (endX - startX) * moveP;
+      const y = startY + (endY - startY) * moveP;
+      const scale = startScale + (endScale - startScale) * moveP;
+
+      mascotEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+
+      // Smile + perk ears + wag head left-right-left while shrinking
+      const wagWindow = clamp01((p - 0.04) / 0.68);
+      const isSmiling = p > 0.05 && p < 0.78;
+      if (!clickTimer) {
+        mascotEl.classList.toggle('smiling', isSmiling);
       }
-    }
 
-    function updateMascot() {
-      const sy = window.scrollY;
-      const travel = Math.min(340, Math.max(220, window.innerHeight * 0.42));
-      const t = Math.max(0, Math.min(1, sy / travel));
-      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const wagEnv = Math.sin(wagWindow * Math.PI);
+      const wagDeg = Math.sin(wagWindow * Math.PI * 4) * 14 * wagEnv;
+      rotatorEl.style.transform = `rotate(${wagDeg.toFixed(2)}deg)`;
 
-      const startX = slotOrigin.x;
-      const startY = slotOrigin.y - sy;
-      const startSize = slotOrigin.size;
-
-      const isMobile = window.innerWidth <= 760;
-      const dockSize = isMobile ? 54 : 66;
-      const margin = isMobile ? 16 : 26;
-      const dockX = window.innerWidth - dockSize - margin;
-      const dockY = window.innerHeight - dockSize - margin;
-
-      const x = startX + (dockX - startX) * ease;
-      const y = startY + (dockY - startY) * ease;
-      const scale = 1 + (dockSize / startSize - 1) * ease;
-
-      // Playful head wag/tilt while shrinking and gliding to the corner
-      const wag = Math.sin(t * Math.PI * 3) * 14 * (1 - t * 0.55);
-
-      dockEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-      innerEl.style.transform = `rotate(${wag.toFixed(2)}deg)`;
-
-      const docked = t > 0.72;
-      dockEl.classList.toggle('docked', docked);
-      if (scrollCueEl) scrollCueEl.classList.toggle('hide', sy > 40);
-
-      currentMascotRect = { x, y, size: startSize * scale, docked };
-      if (bubbleEl.classList.contains('show')) positionBubble();
-
-      // Trigger joyful welcome bark once when user starts scrolling down
-      if (t > 0.14 && !hasBarkedOnScroll) {
-        hasBarkedOnScroll = true;
-        triggerHappyBark(I18N[lang].dog_bark_scroll, 2400);
-      } else if (t < 0.03) {
-        hasBarkedOnScroll = false;
+      // Trigger spatial soundwave rings once as it starts smiling & shrinking
+      if (p > 0.12 && p < 0.7 && !ringTriggered) {
+        ringTriggered = true;
+        pulseRings();
+      } else if (p < 0.03) {
+        ringTriggered = false;
       }
+
+      // Opening scroll cue fades out quickly
+      const cueOut = clamp01(p / 0.16);
+      introCueEl.style.opacity = (1 - cueOut).toFixed(3);
+      introCueEl.style.pointerEvents = cueOut > 0.5 ? 'none' : 'auto';
+
+      // Original hero copy & CTA smoothly reveal as the dog settles into its slot (p: 0.48 -> 0.88)
+      const copyP = easeOutCubic(clamp01((p - 0.48) / 0.40));
+      copyBlockEl.style.opacity = copyP.toFixed(3);
+      copyBlockEl.style.transform = `translate3d(0, ${(30 * (1 - copyP)).toFixed(1)}px, 0)`;
+      copyBlockEl.style.pointerEvents = copyP > 0.35 ? 'auto' : 'none';
     }
 
-    let rafPending = false;
+    let ticking = false;
     window.addEventListener('scroll', () => {
-      if (!rafPending) {
-        rafPending = true;
+      if (!ticking) {
+        ticking = true;
         requestAnimationFrame(() => {
-          rafPending = false;
-          updateMascot();
+          ticking = false;
+          scrubHero();
         });
       }
     }, { passive: true });
-    window.addEventListener('resize', measureSlot, { passive: true });
+    window.addEventListener('resize', scrubHero, { passive: true });
 
-    // Scroll reveal + section-aware mascot reactions
-    let lastSection = 'intro';
+    // Scroll reveal for below-the-fold sections
     const revealObs = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('in');
-        }
+        if (entry.isIntersecting) entry.target.classList.add('in');
       });
     }, { threshold: 0.14 });
     document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
 
-    const sectionObs = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        const id = entry.target.id;
-        if (id === lastSection) return;
-        lastSection = id;
-        if (id === 'clean') {
-          playCase(activeCase);
-          dogBtn.classList.add('listening');
-        } else {
-          dogBtn.classList.remove('listening');
-        }
-        const msg = I18N[lang].dog_sections[id];
-        if (msg && currentMascotRect.docked) {
-          showMascotBubble(msg, 2200);
-        }
-      });
-    }, { threshold: 0.45 });
-    document.querySelectorAll('section.chapter').forEach(sec => sectionObs.observe(sec));
+    // Replay typing animation cleanly when #clean enters view
+    const cleanObs = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) playCase(activeCase);
+    }, { threshold: 0.35 });
+    cleanObs.observe(document.getElementById('clean'));
 
     function playCase(idx) {
       activeCase = idx;
@@ -688,19 +635,11 @@
         if (dict[key] !== undefined) el.innerHTML = dict[key];
       });
       playCase(activeCase);
-      measureSlot();
+      scrubHero();
     }
 
     setLang(lang);
-    window.addEventListener('load', () => {
-      measureSlot();
-      // Subtle friendly greeting shortly after landing
-      setTimeout(() => {
-        if (window.scrollY < 20) {
-          triggerHappyBark(I18N[lang].dog_happy[0], 2000);
-        }
-      }, 650);
-    });
+    window.addEventListener('load', scrubHero);
   </script>
 </body>
 </html>

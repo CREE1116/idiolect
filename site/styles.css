@@ -2,8 +2,7 @@
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
   --bg: #ffffff;
-  --bg-alt: #f7f5f0;
-  --card: #ffffff;
+  --bg-warm: #f7f5f0;
   --fill: #f2efe8;
   --ink: #1d1d1f;
   --ink-2: #6e6e73;
@@ -33,7 +32,6 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
 }
 
 a {
@@ -54,7 +52,7 @@ code, pre {
 .header {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 50;
   height: 54px;
   background: rgba(255, 255, 255, 0.78);
   backdrop-filter: saturate(1.8) blur(20px);
@@ -179,14 +177,286 @@ code, pre {
   height: 20px;
 }
 
-/* Chapters */
+/* =========================================================
+   Apple-Style Sticky Scroll-Scrubbed Motion Hero
+   Starts full-screen mascot -> smiles, perks ears, wags head,
+   shrinks into the original centered hero slot -> never follows below.
+   ========================================================= */
+.hero-runway {
+  position: relative;
+  height: 220vh;
+  background: radial-gradient(circle at 50% 42%, #fbf9f4 0%, #ffffff 70%);
+}
+
+.hero-sticky {
+  position: sticky;
+  top: 54px;
+  height: calc(100vh - 54px);
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Final resting hero layout (centered column, reserves exact dog slot at top) */
+.hero-landing {
+  width: 100%;
+  max-width: 780px;
+  padding: 0 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  z-index: 2;
+}
+
+.dog-target-slot {
+  width: 124px;
+  height: 124px;
+  margin-bottom: 20px;
+  flex: none;
+}
+
+.hero-copy-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.hero-kicker {
+  margin: 0 0 12px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hero-copy-block h1 {
+  margin: 0 0 14px;
+  font-size: clamp(34px, 5vw, 58px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  word-break: keep-all;
+}
+
+.hero-copy-block .sub {
+  margin: 0 0 28px;
+  max-width: 560px;
+  font-size: clamp(16px, 2vw, 20px);
+  color: var(--ink-2);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+/* The Hero Mascot (420px crisp base, scaled down smoothly into 124px slot) */
+.hero-mascot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 420px;
+  height: 420px;
+  margin-left: -210px;
+  margin-top: -210px;
+  transform-origin: center center;
+  will-change: transform;
+  z-index: 4;
+}
+
+.mascot-rotator {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+/* Concentric spatial soundwave rings behind mascot */
+.sound-rings {
+  position: absolute;
+  inset: -44px;
+  pointer-events: none;
+}
+
+.sound-rings i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(21, 128, 61, 0.25);
+  opacity: 0;
+  transform: scale(0.78);
+}
+
+.hero-mascot.ringing .sound-rings i {
+  animation: ring-pulse 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hero-mascot.ringing .sound-rings i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.hero-mascot.ringing .sound-rings i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes ring-pulse {
+  0% { opacity: 0; transform: scale(0.8); }
+  25% { opacity: 0.72; }
+  100% { opacity: 0; transform: scale(1.36); }
+}
+
+.dog-card {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 96px;
+  box-shadow: 0 42px 90px -28px rgba(20, 20, 19, 0.22), 0 0 0 2px rgba(20, 20, 19, 0.06);
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  display: block;
+}
+
+.dog-card:hover {
+  transform: scale(1.03);
+}
+
+.dog-card:active {
+  transform: scale(0.96);
+}
+
+.dog-card svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dog-ear-l, .dog-ear-r {
+  transform-origin: 512px 368px;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hero-mascot.smiling .dog-ear-l {
+  transform: rotate(-14deg) translateY(-18px);
+}
+
+.hero-mascot.smiling .dog-ear-r {
+  transform: rotate(14deg) translateY(-18px);
+}
+
+.dog-eyes-normal {
+  transform-origin: 512px 507px;
+  animation: dog-blink 4.8s infinite;
+  transition: opacity 0.15s;
+}
+
+.dog-eyes-happy {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.hero-mascot.smiling .dog-eyes-normal {
+  opacity: 0;
+}
+
+.hero-mascot.smiling .dog-eyes-happy {
+  opacity: 1;
+}
+
+@keyframes dog-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
+}
+
+/* Subtle bottom scroll cue at scroll=0 */
+.intro-cue {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 5;
+  will-change: opacity, transform;
+  animation: cue-float 2s ease-in-out infinite;
+}
+
+@keyframes cue-float {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, 5px); }
+}
+
+.cta-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.cta-meta {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.brew-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-2);
+  max-width: 100%;
+}
+
+.brew-pill code {
+  overflow-x: auto;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.brew-pill button {
+  flex: none;
+  border: 0;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: background 0.15s;
+}
+
+.brew-pill button:hover {
+  background: #fafafa;
+}
+
+/* =========================================================
+   Feature Chapters
+   ========================================================= */
 .chapter {
-  padding: 104px 22px;
+  padding: 108px 22px;
   background: var(--bg);
 }
 
 .chapter.alt {
-  background: var(--bg-alt);
+  background: var(--bg-warm);
 }
 
 .stage {
@@ -232,8 +502,8 @@ code, pre {
 /* Scroll Reveal Choreography */
 .reveal {
   opacity: 0;
-  transform: translateY(26px);
-  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1), transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translateY(28px);
+  transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reveal.in {
@@ -244,279 +514,6 @@ code, pre {
 .reveal-d1 { transition-delay: 0.08s; }
 .reveal-d2 { transition-delay: 0.16s; }
 .reveal-d3 { transition-delay: 0.24s; }
-
-/* Hero */
-.hero {
-  min-height: calc(100vh - 54px);
-  padding: 56px 22px 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-/* Placeholder that reserves space for the floating hero dog */
-.dog-slot {
-  width: 156px;
-  height: 156px;
-  margin-bottom: 24px;
-  position: relative;
-  flex: none;
-}
-
-/* Floating Mascot Companion (flies from hero center -> bottom-right dock on scroll) */
-.mascot-dock {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 35;
-  width: 156px;
-  height: 156px;
-  transform-origin: top left;
-  will-change: transform;
-  pointer-events: none;
-}
-
-.mascot-inner {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  transform-origin: center center;
-  will-change: transform;
-}
-
-.dog-btn {
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  border-radius: 36px;
-  box-shadow: 0 22px 48px -18px rgba(20, 20, 19, 0.24), 0 0 0 1px rgba(20, 20, 19, 0.08);
-  transition: box-shadow 0.25s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-  overflow: visible;
-  pointer-events: auto;
-  position: relative;
-  animation: dog-breathe 3.6s ease-in-out infinite;
-}
-
-.mascot-dock.docked .dog-btn {
-  border-radius: 34px;
-  box-shadow: 0 18px 38px -10px rgba(20, 20, 19, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 0 3px rgba(20, 20, 19, 0.1);
-}
-
-.dog-btn:hover {
-  transform: scale(1.05);
-}
-
-.dog-btn:active {
-  transform: scale(0.94);
-}
-
-.dog-btn svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  border-radius: inherit;
-}
-
-@keyframes dog-breathe {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-.dog-ear-l, .dog-ear-r {
-  transform-origin: 512px 368px;
-  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.dog-btn.happy .dog-ear-l,
-.dog-btn.listening .dog-ear-l {
-  transform: rotate(-12deg) translateY(-14px);
-}
-
-.dog-btn.happy .dog-ear-r,
-.dog-btn.listening .dog-ear-r {
-  transform: rotate(12deg) translateY(-14px);
-}
-
-.dog-eyes-happy {
-  opacity: 0;
-  transition: opacity 0.14s;
-}
-
-.dog-eyes-normal {
-  transform-origin: 512px 507px;
-  animation: dog-blink 5.2s infinite;
-  transition: opacity 0.14s;
-}
-
-@keyframes dog-blink {
-  0%, 94%, 100% { transform: scaleY(1); }
-  97% { transform: scaleY(0.12); }
-}
-
-.dog-btn.happy .dog-eyes-happy {
-  opacity: 1;
-}
-
-.dog-btn.happy .dog-eyes-normal {
-  opacity: 0;
-}
-
-/* Bark sound-wave arcs around the dog */
-.bark-waves {
-  position: absolute;
-  top: -12px;
-  right: -20px;
-  width: 46px;
-  height: 46px;
-  pointer-events: none;
-  opacity: 0;
-  transform: scale(0.6) rotate(-8deg);
-  transition: opacity 0.2s, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.mascot-dock.barking .bark-waves {
-  opacity: 1;
-  transform: scale(1.08) rotate(0deg);
-}
-
-.mascot-dock.docked .bark-waves {
-  top: -16px;
-  left: -26px;
-  right: auto;
-  transform: scaleX(-1) scale(1.1);
-}
-
-/* Speech bubble attached to the floating mascot */
-.mascot-bubble {
-  position: fixed;
-  z-index: 36;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: #1d1d1f;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(6px) scale(0.94);
-  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.mascot-bubble.show {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-.hero-kicker {
-  margin: 0 0 12px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.hero h1 {
-  margin: 0 0 14px;
-  font-size: clamp(36px, 5.4vw, 62px);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  text-align: center;
-  word-break: keep-all;
-}
-
-.hero .sub {
-  margin: 0 0 32px;
-  max-width: 580px;
-  font-size: clamp(17px, 2.2vw, 21px);
-  color: var(--ink-2);
-  text-align: center;
-  line-height: 1.5;
-  word-break: keep-all;
-}
-
-.cta-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.cta-meta {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-
-.brew-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px 6px 14px;
-  border-radius: 12px;
-  background: var(--fill);
-  border: 1px solid var(--line);
-  font-size: 12.5px;
-  color: var(--ink-2);
-  max-width: 100%;
-}
-
-.brew-pill code {
-  overflow-x: auto;
-  white-space: nowrap;
-  color: var(--ink);
-}
-
-.brew-pill button {
-  flex: none;
-  border: 0;
-  background: #ffffff;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 10px;
-  border-radius: 7px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-  transition: background 0.15s;
-}
-
-.brew-pill button:hover {
-  background: #fafafa;
-}
-
-.scroll-cue {
-  position: absolute;
-  bottom: 22px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink-3);
-  font-size: 12px;
-  font-weight: 500;
-  opacity: 0.85;
-  transition: opacity 0.3s;
-  animation: cue-bounce 2s ease-in-out infinite;
-}
-
-.scroll-cue.hide {
-  opacity: 0;
-  pointer-events: none;
-}
-
-@keyframes cue-bounce {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, 5px); }
-}
 
 /* Interactive Cleanup Stage */
 .demo-tabs {
@@ -657,7 +654,7 @@ code, pre {
 .compare-spoken {
   font-size: 17px;
   color: var(--ink-2);
-  background: var(--bg-alt);
+  background: var(--bg-warm);
   padding: 13px 16px;
   border-radius: 12px;
   line-height: 1.5;
@@ -782,7 +779,7 @@ code, pre {
   margin-top: auto;
   padding: 12px 14px;
   border-radius: 12px;
-  background: var(--bg-alt);
+  background: var(--bg-warm);
   font-size: 14.5px;
   font-weight: 600;
   color: var(--ink);
@@ -824,11 +821,6 @@ code, pre {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.chapter:not(.alt) .tile {
-  background: var(--bg-alt);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .tile-icon {
@@ -908,7 +900,7 @@ code, pre {
 .steps li {
   padding: 22px 20px;
   border-radius: 18px;
-  background: var(--bg-alt);
+  background: #ffffff;
   border: 1px solid var(--line);
   font-size: 14.5px;
   line-height: 1.55;
@@ -961,7 +953,7 @@ code, pre {
   max-width: 780px;
   padding: 20px 24px;
   border-radius: 18px;
-  background: var(--bg-alt);
+  background: #ffffff;
   border: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -1013,32 +1005,13 @@ footer a:hover {
   color: var(--ink);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .reveal {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-  .dog-btn, .dog-eyes-normal, .scroll-cue {
-    animation: none;
-  }
-}
-
 @media (max-width: 760px) {
+  .dog-target-slot {
+    width: 104px;
+    height: 104px;
+  }
   .chapter {
     padding: 72px 18px;
-  }
-  .hero {
-    min-height: auto;
-    padding: 44px 18px 64px;
-  }
-  .dog-slot,
-  .mascot-dock {
-    width: 124px;
-    height: 124px;
-  }
-  .scroll-cue {
-    display: none;
   }
   .header-actions .btn span.hide-sm {
     display: none;
@@ -1054,5 +1027,16 @@ footer a:hover {
   }
   .win-body {
     padding: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .dog-eyes-normal, .intro-cue {
+    animation: none;
   }
 }
