@@ -80,11 +80,13 @@ code, pre {
   letter-spacing: -0.02em;
 }
 
-.brand img {
+.brand img,
+.brand .brand-icon {
   width: 26px;
   height: 26px;
   border-radius: 7px;
   box-shadow: 0 0 0 1px var(--line);
+  flex: none;
 }
 
 .header-actions {
