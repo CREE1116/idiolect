@@ -51,9 +51,9 @@
   <img src="assets/readme/studio-preview.png" alt="Idiolect Studio 홈과 최근 기록" width="100%" />
 </p>
 
-- **강아지 컴패니언**: 클릭하면 반겨주고, 녹음할 때 귀를 쫑긋 세우며 함께 자라는 작은 강아지
 - **최근 입력 기록**: 방금 말한 내용을 원클릭으로 복사하거나, 바로 고쳐서 내 단어에 반영
-- **내 단어 & 목소리 적응**: 복잡한 설정 없이 한눈에 보는 단어장과 클릭 한 번으로 시작하는 발음 적응
+- **내 단어**: 복잡한 탭 없이 앱별·공용 단어를 한 리스트에서 깔끔하게 관리
+- **목소리 적응**: 쌓인 교정 이력으로 내 발음과 억양에 맞춰 원클릭으로 적응 (마스코트 강아지가 함께 상태를 알려줍니다)
 
 ## 매일 쓰면서 거슬렸던 디테일까지
 
@@ -131,9 +131,10 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.6`](htt
   <img src="assets/readme/architecture-figure-ko.svg" alt="Idiolect 전체 아키텍처 구조도" width="100%" />
 </p>
 
-- **2-모드 엔진**: `0 MB` Apple 온디바이스 기본 모드(Rust 경량 후처리)와 `~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX) 모드를 자유롭게 전환합니다.
-- **Audio RAG V5 (`<1ms`, 순수 NumPy [`packages/idiolect`](packages/idiolect/README.md))**: Qwen `audio_tower` Two-Tower(`0.71 MB`) + 1-Shot 발음 프로토타입 EMA + Clean Salient-Only Acoustic RAG + Confirmed-Only Phonetic NMS + Online Wide+FM 리랭커로 최적 후보(`vocab ≤ 8`)만 주입합니다.
-- **Audio-Tower 18층 LayerNorm-Only 발음 적응 (`132 KB`, `~8초`)**: 28층 LLM 디코더는 100% 동결한 채 `audio_tower` 18개 레이어의 `66K` LayerNorm 파라미터만 Audio-Feature L2 Anchor(`λ=2.0`)와 함께 학습하고 직후 `refine_from_history()`로 공동 적응합니다.
+- **1. 목소리 정돈해서 듣기**: Rust DSP로 스피커 에코 제거(AEC) → 배경 소음 억제 → 긴 침묵 압축을 거친 뒤, 내 목소리에 적응된 `audio_tower` 18-layer LayerNorm(`personal_audio_ln`)이 내 발성·억양을 표준 소리 특징(`[T, 1024]`)으로 정렬합니다.
+- **2. 해석 직전, 이전 목소리 + 단어 매칭으로 힌트 고르기 (`<1ms`)**: Two-Tower + Accent 프로토타입(멀티스케일 `4/6/9`)과 AcousticRAG(교정·기억해둔 실제 내 목소리 구간 벡터, 가변 슬라이싱)를 동시에 조회하고, `OnlineFMReranker` + 자동 조절 `rank_w` + 음소 NMS로 현재 앱·언어·직전 문맥에 맞는 상위 `vocab=` 힌트를 추립니다.
+- **3. 힌트 기반 해석 + 이중 검증 보정**: `Idiolect-ASR 0.6B` 디코더가 `mode=clean | vocab=...` 힌트와 소리 특징을 함께 보고 문장을 생성한 뒤, 오디오·음소 이중 검증 Post-Rescue(놓친 희귀어 `클로드렛 → Claudlet` 구제)와 Rust 앱별 스타일·치환 사전을 적용해 입력합니다.
+- **4. 입력 후 조용한 학습 루프**: `PostEditWatcher`가 주입 후 ~20초간 입력창을 지켜보다가 오인식을 고치면 치환 사전 + AcousticRAG + Two-Tower 프로토타입 + 온라인 `rank_w`/FM에 즉시 반영합니다. 샘플이 쌓이면 백그라운드에서 Audio-Tower LayerNorm을 재학습하고 프로토타입·FM·AcousticRAG를 한 번에 재동기화(Joint Co-Adaptation)합니다.
 
 <p align="center">
   <img src="assets/readme/pipeline-diagram-ko.svg" alt="Idiolect 온디바이스 실시간 음성 파이프라인" width="100%" />

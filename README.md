@@ -51,9 +51,9 @@
   <img src="assets/readme/studio-preview.png" alt="Idiolect Studio Home & Recent Dictations" width="100%" />
 </p>
 
-- **Interactive Dog Companion**: Click to pet, perks up when you speak, and nods along as it adapts to your voice.
 - **Recent Dictations**: Scrollable history with one-click copy and inline correction learning.
-- **My Words & Voice Adaptation**: One clean word list across your apps, plus one-click on-device voice adaptation.
+- **My Words**: One clean per-app & global word list without cluttered tabs.
+- **Voice Adaptation**: One-click on-device adaptation to your voice and pronunciation (with our quiet dog mascot showing status along the way).
 
 ## Built for everyday Mac life
 
@@ -130,9 +130,10 @@ Idiolect is powered by our open on-device model ([`Idiolect-ASR Global v0.6`](ht
   <img src="assets/readme/architecture-figure.svg" alt="Idiolect Architecture Diagram" width="100%" />
 </p>
 
-- **2-Mode Engine**: Run immediately with `0 MB` Apple On-Device mode (lightweight Rust post-processing), or enable `~960 MB` Idiolect-ASR 0.6B Global v0.6 (MLX) where Apple Speech powers the live draft HUD and Qwen produces the final transcript end-to-end.
-- **Audio RAG V5 (`<1ms`, pure NumPy in [`packages/idiolect`](packages/idiolect/README.md))**: Qwen `audio_tower` Two-Tower (`0.71 MB`) + 1-Shot Accent Prototype EMA + Clean Salient-Only Acoustic RAG + Confirmed-Only Phonetic NMS + Online Wide+FM Reranker (`vocab ≤ 8`).
-- **Audio-Tower 18-Layer LayerNorm-Only Adaptation (`132 KB`, `~8s`)**: Keeps the 28-layer LLM decoder 100% frozen while adapting only the `66K` LayerNorm parameters across all 18 `audio_tower` layers with an Audio-Feature L2 Anchor (`λ=2.0`), followed immediately by `refine_from_history()` joint co-adaptation.
+- **1. Clean Audio + Voice Alignment**: Rust DSP runs speaker echo cancellation (AEC), adaptive background noise suppression, and silence compression; then the personalized 18-layer `audio_tower` LayerNorm (`personal_audio_ln`) aligns your accent and mic characteristics into normalized acoustic features (`[T, 1024]`).
+- **2. Sub-millisecond Audio + Vocabulary Hint Retrieval (`<1ms`)**: Queries both the multiscale (`4/6/9`) Two-Tower + Accent Prototype store and variable-slice AcousticRAG (stored audio segments from your own voice), then ranks candidates via `OnlineFMReranker`, auto-tuned `rank_w`, and phonetic NMS using current app, language, and previous context.
+- **3. Guided Decoding + Dual-Verified Post-Rescue**: `Idiolect-ASR 0.6B` decodes with `mode=clean | vocab=...`, followed by audio-phonetic Post-Rescue for rare terms missed by the decoder and Rust per-app styling/replacements.
+- **4. Silent Post-Edit Learning Loop**: `PostEditWatcher` watches the input field for ~20s after injection; when you fix a misrecognition, it updates your replacement dictionary, AcousticRAG, Two-Tower prototypes, and online reranker immediately. Once enough samples accumulate, background Audio-Tower LayerNorm training runs with Joint Co-Adaptation to re-sync all retrieval stores.
 
 <p align="center">
   <img src="assets/readme/pipeline-diagram.svg" alt="Idiolect End-to-End Local Voice Pipeline" width="100%" />
