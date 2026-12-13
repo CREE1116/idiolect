@@ -22,6 +22,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
@@ -32,6 +33,7 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overflow-x: clip;
 }
 
 a {
@@ -222,6 +224,9 @@ code, pre {
 }
 
 .hero-copy-block {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -406,6 +411,8 @@ code, pre {
   align-items: center;
   gap: 12px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .cta-meta {
@@ -424,12 +431,17 @@ code, pre {
   font-size: 12px;
   color: var(--ink-2);
   max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .brew-pill code {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow-x: auto;
   white-space: nowrap;
   color: var(--ink);
+  -webkit-overflow-scrolling: touch;
 }
 
 .brew-pill button {
@@ -946,6 +958,8 @@ code, pre {
   background: var(--fill);
   color: var(--ink);
   font-size: 12.5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Developer Strip & Footer */
@@ -1008,12 +1022,36 @@ footer a:hover {
 }
 
 @media (max-width: 760px) {
+  .header-inner {
+    padding: 0 14px;
+    gap: 8px;
+  }
+  .brand {
+    font-size: 15px;
+    gap: 7px;
+  }
+  .header-actions {
+    gap: 6px;
+  }
+  .header-actions .btn {
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
   .dog-target-slot {
     width: 104px;
     height: 104px;
   }
+  .hero-landing {
+    padding: 0 16px;
+  }
+  .hero-copy-block h1 {
+    font-size: clamp(28px, 7.6vw, 38px);
+  }
+  .brew-pill {
+    width: 100%;
+  }
   .chapter {
-    padding: 72px 18px;
+    padding: 72px 16px;
   }
   .header-actions .btn span.hide-sm {
     display: none;
@@ -1028,7 +1066,7 @@ footer a:hover {
     grid-template-columns: 1fr;
   }
   .win-body {
-    padding: 20px;
+    padding: 18px;
   }
 }
 
