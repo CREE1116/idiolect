@@ -18,7 +18,7 @@
   <meta name="twitter:description" content="100% local, free Mac voice typing that learns how you speak." />
   <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
 
@@ -45,33 +45,43 @@
     </div>
   </header>
 
+  <!-- Floating Scroll-Driven Dog Mascot -->
+  <div class="mascot-dock" id="mascot-dock">
+    <div class="mascot-inner" id="mascot-inner">
+      <button type="button" class="dog-btn" id="dog-btn" onclick="barkDog()" aria-label="Idiolect mascot">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+          <rect width="1024" height="1024" rx="224" fill="#F6F3EC"/>
+          <g stroke="#141413" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
+            <path class="dog-ear-l" d="M372 368 C274 392 230 472 236 556 C242 626 292 660 344 650 L376 590 Z" fill="#141413"/>
+            <path class="dog-ear-r" d="M652 368 C750 392 794 472 788 556 C782 626 732 660 680 650 L648 590 Z" fill="#141413"/>
+            <rect x="336" y="296" width="352" height="434" rx="176" ry="196" fill="#F6F3EC"/>
+          </g>
+          <g class="dog-eyes-normal">
+            <rect x="412" y="468" width="40" height="78" rx="20" fill="#141413"/>
+            <rect x="572" y="468" width="40" height="78" rx="20" fill="#141413"/>
+          </g>
+          <g class="dog-eyes-happy" fill="none" stroke="#141413" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M402 518 Q432 478 462 518"/>
+            <path d="M562 518 Q592 478 622 518"/>
+          </g>
+          <ellipse cx="512" cy="601" rx="38" ry="25" fill="#141413"/>
+          <line x1="512" y1="622" x2="512" y2="662" stroke="#141413" stroke-width="24" stroke-linecap="round"/>
+        </svg>
+        <svg class="bark-waves" viewBox="0 0 48 48" fill="none" stroke="#15803d" stroke-width="4" stroke-linecap="round">
+          <path d="M12 30 Q20 22 18 12"/>
+          <path d="M22 36 Q34 25 32 8"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mascot-bubble" id="mascot-bubble"></div>
+
   <main>
     <!-- 1. Hero -->
     <section class="chapter hero" id="intro">
       <div class="stage">
-        <div class="dog-wrap">
-          <button type="button" class="dog-btn" id="dog-btn" onclick="petDog()" aria-label="Idiolect mascot">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-              <rect width="1024" height="1024" rx="224" fill="#F6F3EC"/>
-              <g stroke="#141413" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
-                <path class="dog-ear-l" d="M372 368 C274 392 230 472 236 556 C242 626 292 660 344 650 L376 590 Z" fill="#141413"/>
-                <path class="dog-ear-r" d="M652 368 C750 392 794 472 788 556 C782 626 732 660 680 650 L648 590 Z" fill="#141413"/>
-                <rect x="336" y="296" width="352" height="434" rx="176" ry="196" fill="#F6F3EC"/>
-              </g>
-              <g class="dog-eyes-normal">
-                <rect x="412" y="468" width="40" height="78" rx="20" fill="#141413"/>
-                <rect x="572" y="468" width="40" height="78" rx="20" fill="#141413"/>
-              </g>
-              <g class="dog-eyes-happy" fill="none" stroke="#141413" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M402 518 Q432 478 462 518"/>
-                <path d="M562 518 Q592 478 622 518"/>
-              </g>
-              <ellipse cx="512" cy="601" rx="38" ry="25" fill="#141413"/>
-              <line x1="512" y1="622" x2="512" y2="662" stroke="#141413" stroke-width="24" stroke-linecap="round"/>
-            </svg>
-          </button>
-          <span class="dog-bubble" id="dog-bubble" data-i18n="dog_idle">쓸수록 내 말귀를 알아듣는 Mac 음성 입력기</span>
-        </div>
+        <div class="dog-slot" id="dog-slot" aria-hidden="true"></div>
+        <p class="hero-kicker" data-i18n="dog_idle">쓸수록 내 말귀를 알아듣는 Mac 음성 입력기</p>
 
         <h1 data-i18n="hero_title">타이핑보다 빠른 Mac 음성 입력</h1>
         <p class="sub" data-i18n="hero_sub">구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.</p>
@@ -88,24 +98,29 @@
           </div>
         </div>
       </div>
+
+      <a href="#clean" class="scroll-cue" id="scroll-cue" aria-label="Scroll down">
+        <span data-i18n="scroll_hint">아래로 내려보세요</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+      </a>
     </section>
 
     <!-- 2. Cleanup Demo -->
     <section class="chapter alt" id="clean">
       <div class="stage">
-        <div class="copy">
+        <div class="copy reveal">
           <p class="eyebrow" data-i18n="clean_eyebrow">말한 대로, 훨씬 깔끔하게</p>
           <h2 data-i18n="clean_title">추임새는 빼고,<br />한영 혼용은 찰떡같이</h2>
           <p data-i18n="clean_sub">오른쪽 Option 키를 누르고 평소처럼 말해보세요. 어느 앱에서든 커서 위치에 깔끔하게 다듬어 입력합니다.</p>
         </div>
 
-        <div class="demo-tabs" role="tablist">
+        <div class="demo-tabs reveal reveal-d1" role="tablist">
           <button type="button" class="tab-btn active" onclick="selectCase(0, this)" data-i18n="tab_0">한영 혼용 · 숫자</button>
           <button type="button" class="tab-btn" onclick="selectCase(1, this)" data-i18n="tab_1">말하다 고치기</button>
           <button type="button" class="tab-btn" onclick="selectCase(2, this)" data-i18n="tab_2">한·영·일·중 전환</button>
         </div>
 
-        <div class="mac-stage">
+        <div class="mac-stage reveal reveal-d2">
           <div class="mac-win">
             <div class="win-bar">
               <div class="win-dots"><i></i><i></i><i></i></div>
@@ -140,68 +155,68 @@
     <!-- 3. Learn From One Fix -->
     <section class="chapter" id="learn">
       <div class="stage">
-        <div class="copy">
+        <div class="copy reveal">
           <p class="eyebrow" data-i18n="learn_eyebrow">쓸수록 똑똑해지는 입력기</p>
           <h2 data-i18n="learn_title">한 번만 고치면,<br />다음엔 알아서 맞춰요</h2>
           <p data-i18n="learn_sub">단어장에 일일이 등록할 필요 없어요. 오타를 한 번 고치면 내 단어와 발음 습관을 조용히 기억합니다.</p>
         </div>
 
         <div class="learn-grid">
-          <div class="learn-card">
+          <div class="learn-card reveal reveal-d1">
             <span class="learn-step">1</span>
             <h3 data-i18n="learn_s1_t">평소처럼 말하고</h3>
             <p data-i18n="learn_s1_p">자주 쓰는 브랜드명이나 프로젝트 이름이 처음엔 다르게 적힐 수 있어요.</p>
-            <div class="learn-demo" data-i18n="learn_s1_d">"Superbase 연결해줘"</div>
+            <div class="learn-demo" data-i18n="learn_s1_d">“Superbase 연결해줘”</div>
           </div>
 
-          <div class="learn-card">
+          <div class="learn-card reveal reveal-d2">
             <span class="learn-step">2</span>
             <h3 data-i18n="learn_s2_t">딱 한 번 고쳐주면</h3>
             <p data-i18n="learn_s2_p">입력 직후 오타만 고치세요. 팝업도, 설정창도 없이 내 단어에 자동 저장돼요.</p>
             <div class="learn-demo" data-i18n="learn_s2_d"><span class="bad">Superbase</span> → <span class="good">Supabase ✓</span></div>
           </div>
 
-          <div class="learn-card">
+          <div class="learn-card reveal reveal-d3">
             <span class="learn-step">3</span>
             <h3 data-i18n="learn_s3_t">다음엔 바로 찰떡같이</h3>
             <p data-i18n="learn_s3_p">다음부터는 비슷한 발음으로 말해도 내가 원하는 표기로 정확하게 입력합니다.</p>
-            <div class="learn-demo" data-i18n="learn_s3_d">"<span class="good">Supabase</span> 배포할게."</div>
+            <div class="learn-demo" data-i18n="learn_s3_d">“<span class="good">Supabase</span> 배포할게.”</div>
           </div>
         </div>
 
-        <p class="learn-note" data-i18n="learn_note">단순히 내용을 바꾼 수정(예: 화요일 → 목요일)은 알아서 걸러내서 사전이 꼬이지 않아요.</p>
+        <p class="learn-note reveal" data-i18n="learn_note">단순히 내용을 바꾼 수정(예: 화요일 → 목요일)은 알아서 걸러내서 사전이 꼬이지 않아요.</p>
       </div>
     </section>
 
     <!-- 4. Everyday Mac Craft -->
     <section class="chapter alt" id="everyday">
       <div class="stage">
-        <div class="copy">
+        <div class="copy reveal">
           <p class="eyebrow" data-i18n="ev_eyebrow">음성 입력이 끝이 아니에요</p>
           <h2 data-i18n="ev_title">매일 쓰면서 거슬렸던<br />작은 불편까지 고쳤어요</h2>
           <p data-i18n="ev_sub">조용한 방이 아니어도, 에어팟을 끼고 있어도, 음악을 틀어놔도 괜찮아요.</p>
         </div>
 
         <div class="bento">
-          <div class="tile">
+          <div class="tile reveal reveal-d1">
             <div class="tile-icon">🎧</div>
             <h3 data-i18n="ev_1_t">에어팟 음질 그대로</h3>
             <p data-i18n="ev_1_p">음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.</p>
           </div>
 
-          <div class="tile">
+          <div class="tile reveal reveal-d2">
             <div class="tile-icon">🎵</div>
             <h3 data-i18n="ev_2_t">유튜브·음악 틀고 말해도 OK</h3>
             <p data-i18n="ev_2_p">맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.</p>
           </div>
 
-          <div class="tile">
+          <div class="tile reveal reveal-d1">
             <div class="tile-icon">☕</div>
             <h3 data-i18n="ev_3_t">카페 소음도 알아서 정리</h3>
             <p data-i18n="ev_3_p">조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.</p>
           </div>
 
-          <div class="tile">
+          <div class="tile reveal reveal-d2">
             <div class="tile-icon">🔒</div>
             <h3 data-i18n="ev_4_t">100% 내 맥 안에서만</h3>
             <p data-i18n="ev_4_p">내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.</p>
@@ -213,17 +228,17 @@
     <!-- 5. Studio -->
     <section class="chapter" id="studio">
       <div class="stage">
-        <div class="copy">
+        <div class="copy reveal">
           <p class="eyebrow">Idiolect Studio</p>
           <h2 data-i18n="st_title">최근 기록과 내 단어장을 한곳에서</h2>
           <p data-i18n="st_sub">방금 말한 문장을 바로 복사하고, 자주 쓰는 단어와 내 발음 적응 상태를 한눈에 관리할 수 있어요.</p>
         </div>
 
-        <div class="studio-frame">
+        <div class="studio-frame reveal reveal-d1">
           <img src="assets/readme/studio-preview.png" alt="Idiolect Studio preview" loading="lazy" />
         </div>
 
-        <div class="pill-row">
+        <div class="pill-row reveal reveal-d2">
           <span class="feature-pill" data-i18n="st_p1">📋 최근 입력 기록 원클릭 복사</span>
           <span class="feature-pill" data-i18n="st_p2">📖 앱별·공용 내 단어 자동 정리</span>
           <span class="feature-pill" data-i18n="st_p3">✨ 내 목소리 발음 적응</span>
@@ -234,13 +249,13 @@
     <!-- 6. Download -->
     <section class="chapter alt" id="download">
       <div class="stage">
-        <div class="copy" style="margin-bottom: 28px;">
+        <div class="copy reveal" style="margin-bottom: 28px;">
           <p class="eyebrow" data-i18n="dl_eyebrow">30초 만에 시작하기</p>
           <h2 data-i18n="dl_title">지금 바로 써보세요</h2>
           <p data-i18n="dl_sub">설치 후 바로 쓸 수 있어요. 원하면 더 똑똑한 온디바이스 AI 모델도 앱 안에서 클릭 한 번으로 켜집니다.</p>
         </div>
 
-        <div class="cta-stack">
+        <div class="cta-stack reveal reveal-d1">
           <a class="btn btn-big" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
             <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.9.9 0 0 1 .9.9v7.4l2.4-2.4a.9.9 0 1 1 1.3 1.3l-4 4a.9.9 0 0 1-1.2 0l-4-4a.9.9 0 1 1 1.3-1.3l2.4 2.4V1.9A.9.9 0 0 1 8 1ZM2 13.2h12a.9.9 0 0 1 0 1.8H2a.9.9 0 0 1 0-1.8Z"/></svg>
             <span data-i18n="cta_download">Mac용 무료 다운로드</span>
@@ -248,18 +263,18 @@
           <span class="cta-meta" data-i18n="cta_meta">macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스</span>
         </div>
 
-        <ol class="steps">
+        <ol class="steps reveal reveal-d2">
           <li data-i18n="step_1"><strong>내려받아 옮기기</strong><br />DMG를 열고 Idiolect를 응용 프로그램(Applications) 폴더로 끌어놓으세요.</li>
           <li data-i18n="step_2"><strong>처음 한 번 열기</strong><br />오픈소스 앱이라 보안 안내가 뜨면 앱을 <strong>우클릭 → 열기</strong> 한 번만 눌러주세요.</li>
           <li data-i18n="step_3"><strong>누르고 말하기</strong><br />어느 앱에서든 오른쪽 <strong>Option</strong> 키를 누르고 평소처럼 말해보세요. 끝!</li>
         </ol>
 
-        <details class="gatekeeper-note">
+        <details class="gatekeeper-note reveal">
           <summary data-i18n="gate_summary">열기 버튼이 보이지 않나요? (터미널 한 줄 해결)</summary>
           <code>xattr -cr /Applications/Idiolect.app</code>
         </details>
 
-        <div class="dev-strip">
+        <div class="dev-strip reveal">
           <p data-i18n="dev_desc"><strong>개발자·연구자이신가요?</strong> Whisper-v3-Turbo보다 3.5배 빠른 오픈소스 온디바이스 엔진과 Python 코어(<code>idiolect-core</code>)도 함께 공개하고 있습니다.</p>
           <div class="dev-links">
             <a href="docs/" data-i18n="link_docs">공식 문서</a>
@@ -286,7 +301,16 @@
         page_title: 'Idiolect — 타이핑보다 빠른 Mac 음성 입력',
         nav_download: '다운로드',
         dog_idle: '쓸수록 내 말귀를 알아듣는 Mac 음성 입력기',
-        dog_happy: ['오늘도 편하게 말해봐요 🐾', '잘 듣고 있어요 🐶', '쓸수록 더 잘 알아들을게요 ✨'],
+        dog_bark_scroll: '멍! 반가워요, 안내해 드릴게요 🐾',
+        dog_happy: ['멍! 편하게 말해봐요 🐾', '귀 쫑긋! 잘 듣고 있어요 🐶', '쓸수록 더 잘 알아들을게요 ✨'],
+        dog_sections: {
+          clean: '추임새는 제가 뺄게요!',
+          learn: '한 번 고치면 기억해요 ✓',
+          everyday: '100% 내 맥 안에서만 🔒',
+          studio: '여기서 한눈에 관리해요',
+          download: '지금 바로 써볼까요? 🐾'
+        },
+        scroll_hint: '아래로 내려보세요',
         hero_title: '타이핑보다 빠른 Mac 음성 입력',
         hero_sub: '구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.',
         cta_download: 'Mac용 무료 다운로드',
@@ -367,7 +391,16 @@
         page_title: 'Idiolect — Voice typing for Mac that learns how you speak',
         nav_download: 'Download',
         dog_idle: 'Grows smarter the more you speak',
-        dog_happy: ['Just hold Option and talk 🐾', 'Listening closely 🐶', 'Zero cloud, 100% yours ✨'],
+        dog_bark_scroll: 'Woof! Let me show you around 🐾',
+        dog_happy: ['Woof! Hold Option & talk 🐾', 'Ears up, listening closely 🐶', 'Zero cloud, 100% yours ✨'],
+        dog_sections: {
+          clean: 'No filler words here!',
+          learn: 'Fix once, remembered ✓',
+          everyday: '100% on your Mac 🔒',
+          studio: 'Everything in one calm place',
+          download: 'Ready to try? 🐾'
+        },
+        scroll_hint: 'Scroll to explore',
         hero_title: 'Voice typing for Mac<br />that learns how you speak',
         hero_sub: '100% local, free, and open-source. Zero fillers, zero subscriptions, zero cloud.',
         cta_download: 'Download Free for Mac',
@@ -450,6 +483,157 @@
     let activeCase = 0;
     let typeTimer = null;
     let petCount = 0;
+    let hasBarkedOnScroll = false;
+    let bubbleTimer = null;
+    let barkResetTimer = null;
+
+    const dockEl = document.getElementById('mascot-dock');
+    const innerEl = document.getElementById('mascot-inner');
+    const dogBtn = document.getElementById('dog-btn');
+    const slotEl = document.getElementById('dog-slot');
+    const bubbleEl = document.getElementById('mascot-bubble');
+    const scrollCueEl = document.getElementById('scroll-cue');
+
+    function showMascotBubble(text, ms = 2200) {
+      bubbleEl.textContent = text;
+      bubbleEl.classList.add('show');
+      positionBubble();
+      clearTimeout(bubbleTimer);
+      bubbleTimer = setTimeout(() => bubbleEl.classList.remove('show'), ms);
+    }
+
+    function triggerHappyBark(text, ms = 1800) {
+      dogBtn.classList.add('happy');
+      dockEl.classList.add('barking');
+      if (text) showMascotBubble(text, ms);
+      clearTimeout(barkResetTimer);
+      barkResetTimer = setTimeout(() => {
+        dogBtn.classList.remove('happy');
+        dockEl.classList.remove('barking');
+      }, 1350);
+    }
+
+    function barkDog() {
+      const lines = I18N[lang].dog_happy;
+      triggerHappyBark(lines[petCount % lines.length], 2000);
+      petCount++;
+    }
+
+    // Measure hero slot origin relative to document
+    let slotOrigin = { x: 0, y: 0, size: 156 };
+    function measureSlot() {
+      const r = slotEl.getBoundingClientRect();
+      slotOrigin = {
+        x: r.left,
+        y: r.top + window.scrollY,
+        size: r.width || 156
+      };
+      updateMascot();
+    }
+
+    let currentMascotRect = { x: 0, y: 0, size: 156, docked: false };
+
+    function positionBubble() {
+      const { x, y, size, docked } = currentMascotRect;
+      const bw = bubbleEl.offsetWidth || 180;
+      const bh = bubbleEl.offsetHeight || 34;
+      if (docked) {
+        const left = Math.max(12, x - bw - 12);
+        const top = Math.max(64, y + (size - bh) / 2);
+        bubbleEl.style.left = left + 'px';
+        bubbleEl.style.top = top + 'px';
+      } else {
+        const left = Math.min(window.innerWidth - bw - 12, Math.max(12, x + (size - bw) / 2));
+        const top = Math.max(60, y - bh - 10);
+        bubbleEl.style.left = left + 'px';
+        bubbleEl.style.top = top + 'px';
+      }
+    }
+
+    function updateMascot() {
+      const sy = window.scrollY;
+      const travel = Math.min(340, Math.max(220, window.innerHeight * 0.42));
+      const t = Math.max(0, Math.min(1, sy / travel));
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+      const startX = slotOrigin.x;
+      const startY = slotOrigin.y - sy;
+      const startSize = slotOrigin.size;
+
+      const isMobile = window.innerWidth <= 760;
+      const dockSize = isMobile ? 54 : 66;
+      const margin = isMobile ? 16 : 26;
+      const dockX = window.innerWidth - dockSize - margin;
+      const dockY = window.innerHeight - dockSize - margin;
+
+      const x = startX + (dockX - startX) * ease;
+      const y = startY + (dockY - startY) * ease;
+      const scale = 1 + (dockSize / startSize - 1) * ease;
+
+      // Playful head wag/tilt while shrinking and gliding to the corner
+      const wag = Math.sin(t * Math.PI * 3) * 14 * (1 - t * 0.55);
+
+      dockEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+      innerEl.style.transform = `rotate(${wag.toFixed(2)}deg)`;
+
+      const docked = t > 0.72;
+      dockEl.classList.toggle('docked', docked);
+      if (scrollCueEl) scrollCueEl.classList.toggle('hide', sy > 40);
+
+      currentMascotRect = { x, y, size: startSize * scale, docked };
+      if (bubbleEl.classList.contains('show')) positionBubble();
+
+      // Trigger joyful welcome bark once when user starts scrolling down
+      if (t > 0.14 && !hasBarkedOnScroll) {
+        hasBarkedOnScroll = true;
+        triggerHappyBark(I18N[lang].dog_bark_scroll, 2400);
+      } else if (t < 0.03) {
+        hasBarkedOnScroll = false;
+      }
+    }
+
+    let rafPending = false;
+    window.addEventListener('scroll', () => {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(() => {
+          rafPending = false;
+          updateMascot();
+        });
+      }
+    }, { passive: true });
+    window.addEventListener('resize', measureSlot, { passive: true });
+
+    // Scroll reveal + section-aware mascot reactions
+    let lastSection = 'intro';
+    const revealObs = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+        }
+      });
+    }, { threshold: 0.14 });
+    document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
+
+    const sectionObs = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.id;
+        if (id === lastSection) return;
+        lastSection = id;
+        if (id === 'clean') {
+          playCase(activeCase);
+          dogBtn.classList.add('listening');
+        } else {
+          dogBtn.classList.remove('listening');
+        }
+        const msg = I18N[lang].dog_sections[id];
+        if (msg && currentMascotRect.docked) {
+          showMascotBubble(msg, 2200);
+        }
+      });
+    }, { threshold: 0.45 });
+    document.querySelectorAll('section.chapter').forEach(sec => sectionObs.observe(sec));
 
     function playCase(idx) {
       activeCase = idx;
@@ -484,21 +668,6 @@
       playCase(idx);
     }
 
-    function petDog() {
-      const btn = document.getElementById('dog-btn');
-      const bubble = document.getElementById('dog-bubble');
-      const lines = I18N[lang].dog_happy;
-      bubble.textContent = lines[petCount % lines.length];
-      petCount++;
-      btn.classList.add('happy');
-      bubble.classList.add('pop');
-      clearTimeout(window._petReset);
-      window._petReset = setTimeout(() => {
-        btn.classList.remove('happy');
-        bubble.classList.remove('pop');
-      }, 1500);
-    }
-
     function copyBrew(btn) {
       const cmd = document.getElementById('brew-cmd').textContent;
       navigator.clipboard.writeText(cmd).then(() => {
@@ -519,9 +688,19 @@
         if (dict[key] !== undefined) el.innerHTML = dict[key];
       });
       playCase(activeCase);
+      measureSlot();
     }
 
     setLang(lang);
+    window.addEventListener('load', () => {
+      measureSlot();
+      // Subtle friendly greeting shortly after landing
+      setTimeout(() => {
+        if (window.scrollY < 20) {
+          triggerHappyBark(I18N[lang].dog_happy[0], 2000);
+        }
+      }, 650);
+    });
   </script>
 </body>
 </html>
