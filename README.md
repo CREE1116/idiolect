@@ -4,9 +4,9 @@
 
 # Idiolect
 
-**Voice typing for Mac that actually learns how you speak.**
+**Voice typing for Mac that gets more accurate the more you use it.**
 
-100% local, free, and open-source. Zero fillers, zero subscriptions, zero cloud.
+100% local, free, and open-source. Quietly adapts to your words and pronunciation on your Mac.
 
 [![Download](https://img.shields.io/badge/Download_for_Mac-1d1d1f?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg)
 [![Homebrew](https://img.shields.io/badge/Homebrew-FBB040?style=for-the-badge&logo=homebrew&logoColor=white)](#homebrew)
@@ -31,10 +31,11 @@
 
 ## Why Idiolect?
 
-- **Hold Right `Option` and just talk**: Works in any macOS app. Strips spoken fillers, formats numbers and units, and types cleanly right at your cursor.
-- **Fix a typo once, remembered next time**: Edit a misheard name or tool once right after dictation—no popups, no manual dictionary setup. Idiolect quietly adapts to your vocabulary and accent.
-- **Seamless bilingual & 4-language support**: Mix English and Korean naturally, or switch between **English, Korean, Japanese, and Chinese** with zero re-downloads.
-- **No subscriptions, no cloud**: 100% on-device on Apple Silicon. Works completely offline with zero audio uploads or telemetry.
+- **Fix a typo once, remembered next time**: Edit a misheard name, tool, or jargon once right after dictation—no popups, no manual dictionary setup. Idiolect saves it silently and nails it next time.
+- **Adapts to your voice on-device**: As your corrections accumulate, Idiolect adapts to your pronunciation and accent locally on Apple Silicon so accuracy keeps improving.
+- **Clean dictation in any app**: Hold Right `Option` and speak naturally—strips spoken fillers and formats your saved terms, numbers, and units right at your cursor.
+- **4 languages, zero re-downloads**: Switch between **English, Korean, Japanese, and Chinese** anytime inside the app.
+- **No subscriptions, no cloud**: 100% offline on your Mac with zero audio uploads or telemetry.
 
 ## See it in action
 

@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Idiolect — 타이핑보다 빠른 Mac 음성 입력</title>
-  <meta name="description" content="구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게 입력하고, 쓸수록 내 말버릇까지 배우는 Mac 음성 입력 앱." />
+  <title>Idiolect — 쓸수록 정확해지는 Mac 음성 입력</title>
+  <meta name="description" content="구독료도, 클라우드 전송도 없이. 내 단어와 발음 습관을 맥 안에서 조용히 배우며 쓸수록 정확해지는 Mac 음성 입력 앱." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Idiolect" />
-  <meta property="og:title" content="Idiolect — 타이핑보다 빠른 Mac 음성 입력" />
-  <meta property="og:description" content="구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게 입력하는 100% 로컬 Mac 음성 입력 앱." />
+  <meta property="og:title" content="Idiolect — 쓸수록 정확해지는 Mac 음성 입력" />
+  <meta property="og:description" content="구독료도, 클라우드 전송도 없이. 내 단어와 발음을 맥 안에서 조용히 배우는 100% 로컬 Mac 음성 입력 앱." />
   <meta property="og:url" content="https://cree1116.github.io/idiolect/" />
   <meta property="og:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Idiolect — 타이핑보다 빠른 Mac 음성 입력" />
-  <meta name="twitter:description" content="100% local, free Mac voice typing that learns how you speak." />
+  <meta name="twitter:title" content="Idiolect — 쓸수록 정확해지는 Mac 음성 입력" />
+  <meta name="twitter:description" content="100% local, free Mac voice typing that gets more accurate the more you use it." />
   <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
   <link rel="stylesheet" href="styles.css?v=7" />
@@ -92,9 +92,9 @@
         <div class="hero-landing">
           <div class="dog-target-slot" id="dog-target-slot" aria-hidden="true"></div>
           <div class="hero-copy-block" id="hero-copy-block">
-            <p class="hero-kicker" data-i18n="dog_idle">쓸수록 내 말귀를 알아듣는 Mac 음성 입력기</p>
-            <h1 data-i18n="hero_title">타이핑보다 빠른 Mac 음성 입력</h1>
-            <p class="sub" data-i18n="hero_sub">구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.</p>
+            <p class="hero-kicker" data-i18n="dog_idle">100% 로컬 · 무료 & 오픈소스</p>
+            <h1 data-i18n="hero_title">쓸수록 정확해지는 Mac 음성 입력</h1>
+            <p class="sub" data-i18n="hero_sub">구독료도, 클라우드 전송도 없이. 내 단어와 발음 습관을 맥 안에서 조용히 배웁니다.</p>
 
             <div class="cta-stack">
               <a class="btn btn-big" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
@@ -124,13 +124,13 @@
       <div class="stage">
         <div class="copy reveal">
           <p class="eyebrow" data-i18n="clean_eyebrow">말한 대로, 훨씬 깔끔하게</p>
-          <h2 data-i18n="clean_title">추임새는 빼고,<br />한영 혼용은 찰떡같이</h2>
-          <p data-i18n="clean_sub">오른쪽 Option 키를 누르고 평소처럼 말해보세요. 어느 앱에서든 커서 위치에 깔끔하게 다듬어 입력합니다.</p>
+          <h2 data-i18n="clean_title">추임새는 빼고,<br />내 용어는 정확하게</h2>
+          <p data-i18n="clean_sub">오른쪽 Option 키를 누르고 평소처럼 말해보세요. 추임새를 덜어내고, 내가 자주 쓰는 단어와 숫자·단위를 깔끔하게 입력합니다.</p>
         </div>
 
         <div class="demo-tabs reveal reveal-d1" role="tablist">
-          <button type="button" class="tab-btn active" onclick="selectCase(0, this)" data-i18n="tab_0">한영 혼용 · 숫자</button>
-          <button type="button" class="tab-btn" onclick="selectCase(1, this)" data-i18n="tab_1">말하다 고치기</button>
+          <button type="button" class="tab-btn active" onclick="selectCase(0, this)" data-i18n="tab_0">추임새 정리</button>
+          <button type="button" class="tab-btn" onclick="selectCase(1, this)" data-i18n="tab_1">내 용어 · 숫자</button>
           <button type="button" class="tab-btn" onclick="selectCase(2, this)" data-i18n="tab_2">한·영·일·중 전환</button>
         </div>
 
@@ -312,21 +312,21 @@
   <script>
     const I18N = {
       ko: {
-        page_title: 'Idiolect — 타이핑보다 빠른 Mac 음성 입력',
+        page_title: 'Idiolect — 쓸수록 정확해지는 Mac 음성 입력',
         nav_download: '다운로드',
-        dog_idle: '쓸수록 내 말귀를 알아듣는 Mac 음성 입력기',
+        dog_idle: '100% 로컬 · 무료 & 오픈소스',
         scroll_hint: '스크롤해서 살펴보기',
-        hero_title: '타이핑보다 빠른 Mac 음성 입력',
-        hero_sub: '구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.',
+        hero_title: '쓸수록 정확해지는 Mac 음성 입력',
+        hero_sub: '구독료도, 클라우드 전송도 없이. 내 단어와 발음 습관을 맥 안에서 조용히 배웁니다.',
         cta_download: 'Mac용 무료 다운로드',
         cta_meta: 'macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스',
         copy_btn: '복사',
         copied_btn: '복사됨 ✓',
         clean_eyebrow: '말한 대로, 훨씬 깔끔하게',
-        clean_title: '추임새는 빼고,<br />한영 혼용은 찰떡같이',
-        clean_sub: '오른쪽 Option 키를 누르고 평소처럼 말해보세요. 어느 앱에서든 커서 위치에 깔끔하게 다듬어 입력합니다.',
-        tab_0: '한영 혼용 · 숫자',
-        tab_1: '말하다 고치기',
+        clean_title: '추임새는 빼고,<br />내 용어는 정확하게',
+        clean_sub: '오른쪽 Option 키를 누르고 평소처럼 말해보세요. 추임새를 덜어내고, 내가 자주 쓰는 단어와 숫자·단위를 깔끔하게 입력합니다.',
+        tab_0: '추임새 정리',
+        tab_1: '내 용어 · 숫자',
         tab_2: '한·영·일·중 전환',
         win_memo: '메모',
         label_spoken: '내가 말한 말',
@@ -336,14 +336,14 @@
         hud_done: '입력 완료',
         cases: [
           {
-            spoken: '“어… 수파베이스로 오백십이 메가바이트 배포할게요”',
-            typed: 'Supabase로 512MB 배포할게요.',
-            pill: '추임새 제거 · 영문 표기 · 숫자/단위 자동 정리'
+            spoken: '“어… 음… 오늘 회의 내용 정리해서 바로 공유드릴게요”',
+            typed: '오늘 회의 내용 정리해서 바로 공유드릴게요.',
+            pill: '추임새 제거 · 자연스러운 문장 정리'
           },
           {
-            spoken: '“음 내일 두 시 아니 세 시에 슬랙 말고 메일로 보내줘”',
-            typed: '내일 3시에 메일로 보내줘.',
-            pill: '말하다 고친 최종 내용만 깔끔하게 반영'
+            spoken: '“어… 수파베이스로 오백십이 메가바이트 배포할게요”',
+            typed: 'Supabase로 512MB 배포할게요.',
+            pill: '내 단어장 기반 영문 표기 · 숫자/단위 자동 정리'
           },
           {
             spoken: '“오늘 회의록 정리해서 노션에 올려둘게요”',
@@ -393,21 +393,21 @@
         link_releases: '릴리즈'
       },
       en: {
-        page_title: 'Idiolect — Voice typing for Mac that learns how you speak',
+        page_title: 'Idiolect — Mac voice typing that gets more accurate as you use it',
         nav_download: 'Download',
-        dog_idle: 'Grows smarter the more you speak',
+        dog_idle: '100% Local · Free & Open Source',
         scroll_hint: 'Scroll to explore',
-        hero_title: 'Voice typing for Mac<br />that learns how you speak',
-        hero_sub: '100% local, free, and open-source. Zero fillers, zero subscriptions, zero cloud.',
+        hero_title: 'Voice typing for Mac<br />that learns as you use it',
+        hero_sub: '100% local, free, and open-source. Quietly adapts to your words and pronunciation on your Mac.',
         cta_download: 'Download Free for Mac',
         cta_meta: 'macOS 15+ · Apple Silicon · Free & Open Source',
         copy_btn: 'Copy',
         copied_btn: 'Copied ✓',
         clean_eyebrow: 'SPEAK NATURALLY, TYPE CLEANLY',
-        clean_title: 'No filler words.<br />No awkward switching.',
-        clean_sub: 'Hold Right Option and talk like you normally do. Idiolect cleans it up and types right where your cursor is.',
-        tab_0: 'Fillers & Units',
-        tab_1: 'Self-Correction',
+        clean_title: 'Fewer fillers.<br />Your exact terms.',
+        clean_sub: 'Hold Right Option and talk like you normally do. Idiolect strips fillers and formats your saved terms and units cleanly.',
+        tab_0: 'Filler Cleanup',
+        tab_1: 'Your Terms & Units',
         tab_2: '4 Languages',
         win_memo: 'Notes',
         label_spoken: 'What you say',
@@ -417,14 +417,14 @@
         hud_done: 'Done',
         cases: [
           {
-            spoken: '“uh… let’s deploy five twelve megabytes to Supabase”',
-            typed: 'Let’s deploy 512MB to Supabase.',
-            pill: 'Fillers stripped · Terms & units formatted in one pass'
+            spoken: '“uh… um… let’s clean up the meeting notes and share them today”',
+            typed: 'Let’s clean up the meeting notes and share them today.',
+            pill: 'Fillers stripped · Clean punctuation'
           },
           {
-            spoken: '“um send it at two no three pm via email instead of Slack”',
-            typed: 'Send it at 3 PM via email.',
-            pill: 'Keeps only what you meant to say'
+            spoken: '“uh… let’s deploy five twelve megabytes to Supabase”',
+            typed: 'Let’s deploy 512MB to Supabase.',
+            pill: 'Matches your saved terms · Formats numbers & units'
           },
           {
             spoken: '“어… 수파베이스로 오백십이 메가 배포할게요”',
