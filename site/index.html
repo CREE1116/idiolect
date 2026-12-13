@@ -5,8 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Idiolect — 쓸수록 정확해지는 Mac 음성 입력</title>
   <meta name="description" content="구독료도, 클라우드 전송도 없이. 내 단어와 발음 습관을 맥 안에서 조용히 배우며 쓸수록 정확해지는 Mac 음성 입력 앱." />
+  <meta name="robots" content="index, follow" />
+  <meta name="keywords" content="Idiolect, Mac 음성 입력, 맥 받아쓰기, 로컬 STT, 오프라인 음성인식, Wispr Flow 대안, Superwhisper 대안, Apple Silicon MLX, macOS voice typing, local dictation" />
+  <link rel="canonical" href="https://cree1116.github.io/idiolect/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Idiolect" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale:alternate" content="en_US" />
   <meta property="og:title" content="Idiolect — 쓸수록 정확해지는 Mac 음성 입력" />
   <meta property="og:description" content="구독료도, 클라우드 전송도 없이. 내 단어와 발음을 맥 안에서 조용히 배우는 100% 로컬 Mac 음성 입력 앱." />
   <meta property="og:url" content="https://cree1116.github.io/idiolect/" />
@@ -18,7 +23,80 @@
   <meta name="twitter:description" content="100% local, free Mac voice typing that gets more accurate the more you use it." />
   <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Idiolect",
+        "alternateName": "Idiolect 개인어",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS 15+ (Apple Silicon)",
+        "url": "https://cree1116.github.io/idiolect/",
+        "downloadUrl": "https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg",
+        "softwareRequirements": "macOS 15 (Sequoia) or later, Apple Silicon (M1/M2/M3/M4)",
+        "license": "https://opensource.org/licenses/MIT",
+        "description": "100% local, free, open-source macOS voice typing app that strips fillers and quietly learns your vocabulary and pronunciation on-device.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "100% offline on-device transcription on Apple Silicon",
+          "Automatic vocabulary learning from post-dictation edits",
+          "On-device voice and accent adaptation",
+          "Korean, English, Japanese, and Chinese in one model",
+          "Bluetooth AirPods A2DP stereo protection and real-time speaker echo cancellation"
+        ],
+        "sameAs": [
+          "https://github.com/CREE1116/idiolect",
+          "https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit",
+          "https://pypi.org/project/idiolect-core/"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Idiolect는 완전 무료인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "네, MIT 라이선스의 완전 무료 오픈소스 앱입니다. 월 구독료나 계정 가입 없이 바로 사용할 수 있습니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "내 목소리가 외부 서버나 클라우드로 전송되나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "아니요. 100% 내 Mac 안에서만 처리되며 외부 서버 전송이나 텔레메트리가 전혀 없습니다. 인터넷이 끊겨도 똑같이 작동합니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Wispr Flow나 Superwhisper 같은 앱과 무엇이 다른가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Idiolect는 월 구독료와 클라우드 전송 없이 100% 로컬에서 무료로 실행되며, 입력 후 오타를 한 번 고치면 내 단어와 발음 습관을 온디바이스로 자동 학습해 쓸수록 정확해집니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "에어팟을 끼고 쓰거나 음악을 틀어놔도 괜찮나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "네. 맥 내장 마이크만 수음해 블루투스 이어폰 음질이 뭉개지지 않으며, 실시간 스피커 에코 제거(AEC)와 자동 배경 소음 억제를 지원합니다."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
 
@@ -288,6 +366,26 @@
           <code>xattr -cr /Applications/Idiolect.app</code>
         </details>
 
+        <div class="faq reveal" id="faq">
+          <h3 class="faq-heading" data-i18n="faq_heading">자주 묻는 질문</h3>
+          <details class="faq-item">
+            <summary data-i18n="faq_q1">완전 무료인가요? 구독료가 없나요?</summary>
+            <p data-i18n="faq_a1">네, MIT 라이선스의 완전 무료 오픈소스 앱입니다. 계정 가입이나 월 구독료 없이 모든 기능을 내 맥에서 바로 쓸 수 있습니다.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq_q2">내 목소리가 외부 서버나 클라우드로 전송되나요?</summary>
+            <p data-i18n="faq_a2">아니요. 음성 인식과 단어·발음 학습 모두 100% 내 맥 안에서만 처리됩니다. 외부 전송이 전혀 없고 와이파이가 꺼져 있어도 그대로 작동합니다.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq_q3">Wispr Flow나 Superwhisper와 무엇이 다른가요?</summary>
+            <p data-i18n="faq_a3">구독료와 클라우드 전송 없이 100% 로컬에서 무료로 실행되며, 입력 후 오타를 한 번 고치면 내 단어와 발음 습관을 온디바이스로 자동 학습해 쓸수록 정확해집니다.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="faq_q4">에어팟을 끼고 쓰거나 유튜브를 틀어놔도 괜찮나요?</summary>
+            <p data-i18n="faq_a4">네. 맥 내장 마이크만 사용해 에어팟 음질이 뭉개지지 않으며, 실시간 스피커 에코 제거와 자동 배경 소음 억제가 함께 동작합니다.</p>
+          </details>
+        </div>
+
         <div class="dev-strip reveal">
           <p data-i18n="dev_desc"><strong>개발자·연구자이신가요?</strong> Whisper-v3-Turbo보다 3.5배 빠른 오픈소스 온디바이스 엔진과 Python 코어(<code>idiolect-core</code>)도 함께 공개하고 있습니다.</p>
           <div class="dev-links">
@@ -387,6 +485,15 @@
         step_2: '<strong>처음 한 번 열기</strong><br />오픈소스 앱이라 보안 안내가 뜨면 앱을 <strong>우클릭 → 열기</strong> 한 번만 눌러주세요.',
         step_3: '<strong>누르고 말하기</strong><br />어느 앱에서든 오른쪽 <strong>Option</strong> 키를 누르고 평소처럼 말해보세요. 끝!',
         gate_summary: '열기 버튼이 보이지 않나요? (터미널 한 줄 해결)',
+        faq_heading: '자주 묻는 질문',
+        faq_q1: '완전 무료인가요? 구독료가 없나요?',
+        faq_a1: '네, MIT 라이선스의 완전 무료 오픈소스 앱입니다. 계정 가입이나 월 구독료 없이 모든 기능을 내 맥에서 바로 쓸 수 있습니다.',
+        faq_q2: '내 목소리가 외부 서버나 클라우드로 전송되나요?',
+        faq_a2: '아니요. 음성 인식과 단어·발음 학습 모두 100% 내 맥 안에서만 처리됩니다. 외부 전송이 전혀 없고 와이파이가 꺼져 있어도 그대로 작동합니다.',
+        faq_q3: 'Wispr Flow나 Superwhisper와 무엇이 다른가요?',
+        faq_a3: '구독료와 클라우드 전송 없이 100% 로컬에서 무료로 실행되며, 입력 후 오타를 한 번 고치면 내 단어와 발음 습관을 온디바이스로 자동 학습해 쓸수록 정확해집니다.',
+        faq_q4: '에어팟을 끼고 쓰거나 유튜브를 틀어놔도 괜찮나요?',
+        faq_a4: '네. 맥 내장 마이크만 사용해 에어팟 음질이 뭉개지지 않으며, 실시간 스피커 에코 제거와 자동 배경 소음 억제가 함께 동작합니다.',
         dev_desc: '<strong>개발자·연구자이신가요?</strong> Whisper-v3-Turbo보다 3.5배 빠른 오픈소스 온디바이스 엔진과 Python 코어(<code>idiolect-core</code>)도 함께 공개하고 있습니다.',
         link_docs: '공식 문서',
         link_bench: '벤치마크',
@@ -468,6 +575,15 @@
         step_2: '<strong>First Launch</strong><br />Since it’s an open-source build, <strong>right-click → Open</strong> once on macOS.',
         step_3: '<strong>Hold & Speak</strong><br />Hold Right <strong>Option</strong> in any app and speak naturally. That’s it!',
         gate_summary: 'Don’t see the Open button? (One-line Terminal fix)',
+        faq_heading: 'Frequently asked questions',
+        faq_q1: 'Is Idiolect really free with no subscription?',
+        faq_a1: 'Yes. Idiolect is completely free and open-source under the MIT license—no account, no cloud billing, and no subscription.',
+        faq_q2: 'Does my voice ever leave my Mac?',
+        faq_a2: 'Never. Transcription, vocabulary learning, and voice adaptation all run 100% locally on Apple Silicon with zero external uploads—even offline.',
+        faq_q3: 'How is it different from Wispr Flow or Superwhisper?',
+        faq_a3: 'Unlike cloud subscription apps, Idiolect is free, open-source, and 100% local. Unlike static local Whisper tools, it automatically learns your vocabulary and pronunciation as you use it.',
+        faq_q4: 'Will it ruin my AirPods audio or pick up YouTube?',
+        faq_a4: 'No. It captures from your Mac’s built-in mic so AirPods stay in full stereo, and built-in echo cancellation removes speaker audio in real time.',
         dev_desc: '<strong>Developer or researcher?</strong> Explore our open-source on-device engine (3.5× faster than Whisper-v3-Turbo) and Python core (<code>idiolect-core</code>).',
         link_docs: 'Docs',
         link_bench: 'Benchmarks',
