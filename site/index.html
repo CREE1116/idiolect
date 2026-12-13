@@ -3,224 +3,525 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Idiolect — 쓸수록 내 말귀를 알아듣는 macOS 음성 입력기</title>
-  <meta name="description" content="오른쪽 Option을 누르고 평소처럼 말하세요. 클라우드 없이 내 맥 안에서 말버릇과 자주 쓰는 단어까지 조용히 배웁니다." />
+  <title>Idiolect — 타이핑보다 빠른 Mac 음성 입력</title>
+  <meta name="description" content="구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게 입력하고, 쓸수록 내 말버릇까지 배우는 Mac 음성 입력 앱." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Idiolect" />
-  <meta property="og:title" content="Idiolect — 쓸수록 내 말귀를 알아듣는 macOS 음성 입력기" />
-  <meta property="og:description" content="오른쪽 Option을 누르고 평소처럼 말하세요. 클라우드 없이 내 맥 안에서 말버릇과 자주 쓰는 단어까지 조용히 배웁니다." />
+  <meta property="og:title" content="Idiolect — 타이핑보다 빠른 Mac 음성 입력" />
+  <meta property="og:description" content="구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게 입력하는 100% 로컬 Mac 음성 입력 앱." />
   <meta property="og:url" content="https://cree1116.github.io/idiolect/" />
-  <meta property="og:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=2" />
+  <meta property="og:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Idiolect — 쓸수록 내 말귀를 알아듣는 macOS 음성 입력기" />
-  <meta name="twitter:description" content="오른쪽 Option을 누르고 평소처럼 말하세요. 클라우드 없이 내 맥 안에서 조용히 배웁니다." />
-  <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=2" />
+  <meta name="twitter:title" content="Idiolect — 타이핑보다 빠른 Mac 음성 입력" />
+  <meta name="twitter:description" content="100% local, free Mac voice typing that learns how you speak." />
+  <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
-  <header class="nav">
-    <div class="nav-inner">
-      <a href="./" class="brand">
-        <img src="assets/AppIcon.svg" alt="Idiolect" width="28" height="28" />
+
+  <header class="header">
+    <div class="header-inner">
+      <a href="#intro" class="brand">
+        <img src="assets/AppIcon.svg" alt="Idiolect" width="26" height="26" />
         <span>Idiolect</span>
       </a>
-      <nav class="nav-links">
-        <a href="#how" data-i18n="nav_how">작동 방식</a>
-        <a href="#install" data-i18n="nav_install">설치</a>
-        <a href="docs/" data-i18n="nav_docs">공식 문서</a>
-        <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub ↗</a>
-        <button id="lang-toggle" class="demo-tab" style="padding:4px 10px;font-size:11.5px;" onclick="toggleLang()">EN</button>
-      </nav>
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" id="btn-ko" class="active" onclick="setLang('ko')">한국어</button>
+          <button type="button" id="btn-en" onclick="setLang('en')">EN</button>
+        </div>
+        <a class="btn btn-ghost" href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer" aria-label="GitHub">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span class="hide-sm">GitHub</span>
+        </a>
+        <a class="btn" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
+          <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.9.9 0 0 1 .9.9v7.4l2.4-2.4a.9.9 0 1 1 1.3 1.3l-4 4a.9.9 0 0 1-1.2 0l-4-4a.9.9 0 1 1 1.3-1.3l2.4 2.4V1.9A.9.9 0 0 1 8 1ZM2 13.2h12a.9.9 0 0 1 0 1.8H2a.9.9 0 0 1 0-1.8Z"/></svg>
+          <span data-i18n="nav_download">다운로드</span>
+        </a>
+      </div>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero">
-      <div>
-        <div class="kicker"><span class="kicker-dot"></span> 100% LOCAL · macOS 15+</div>
-        <h1 data-i18n="hero_h1">쓸수록 내 말귀를<br />알아듣는 음성 입력기</h1>
-        <p data-i18n="hero_p">
-          오른쪽 <code>Option</code>을 누르고 평소처럼 말하세요.<br />
-          내 어휘, 자주 고치는 오타, 발음 습관까지 맥 안에서 조용히 배웁니다.
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-primary" data-i18n="cta_dmg" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">macOS용 다운로드 (.dmg)</a>
-          <a class="btn btn-ghost" data-i18n="cta_docs" href="docs/">공식 문서</a>
+  <main>
+    <!-- 1. Hero -->
+    <section class="chapter hero" id="intro">
+      <div class="stage">
+        <div class="dog-wrap">
+          <button type="button" class="dog-btn" id="dog-btn" onclick="petDog()" aria-label="Pet Idiolect dog">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+              <rect width="1024" height="1024" rx="224" fill="#F6F3EC"/>
+              <g stroke="#141413" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
+                <path class="dog-ear-l" d="M372 368 C274 392 230 472 236 556 C242 626 292 660 344 650 L376 590 Z" fill="#141413"/>
+                <path class="dog-ear-r" d="M652 368 C750 392 794 472 788 556 C782 626 732 660 680 650 L648 590 Z" fill="#141413"/>
+                <rect x="336" y="296" width="352" height="434" rx="176" ry="196" fill="#F6F3EC"/>
+              </g>
+              <g class="dog-eyes-normal">
+                <rect x="412" y="468" width="40" height="78" rx="20" fill="#141413"/>
+                <rect x="572" y="468" width="40" height="78" rx="20" fill="#141413"/>
+              </g>
+              <g class="dog-eyes-happy" fill="none" stroke="#141413" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M402 518 Q432 478 462 518"/>
+                <path d="M562 518 Q592 478 622 518"/>
+              </g>
+              <ellipse cx="512" cy="601" rx="38" ry="25" fill="#141413"/>
+              <line x1="512" y1="622" x2="512" y2="662" stroke="#141413" stroke-width="24" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <span class="dog-bubble" id="dog-bubble" data-i18n="dog_idle">눌러서 쓰다듬어 보세요</span>
         </div>
-        <div class="meta-note">Apple Silicon · 0MB 기본 모드 / 0.6B MLX · MIT</div>
-      </div>
 
-      <!-- Interactive Live Notch Demo -->
-      <div class="demo-stage">
-        <div class="mac-topbar">
-          <div class="notch-pill active" id="notch-pill">
-            <span class="wave"><span></span><span></span><span></span><span></span></span>
-            <span id="notch-status">듣는 중 · 0.22s</span>
+        <h1 data-i18n="hero_title">타이핑보다 빠른 Mac 음성 입력</h1>
+        <p class="sub" data-i18n="hero_sub">구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.</p>
+
+        <div class="cta-stack">
+          <a class="btn btn-big" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.9.9 0 0 1 .9.9v7.4l2.4-2.4a.9.9 0 1 1 1.3 1.3l-4 4a.9.9 0 0 1-1.2 0l-4-4a.9.9 0 1 1 1.3-1.3l2.4 2.4V1.9A.9.9 0 0 1 8 1ZM2 13.2h12a.9.9 0 0 1 0 1.8H2a.9.9 0 0 1 0-1.8Z"/></svg>
+            <span data-i18n="cta_download">Mac용 무료 다운로드</span>
+          </a>
+          <span class="cta-meta" data-i18n="cta_meta">macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스</span>
+          <div class="brew-pill">
+            <code id="brew-cmd">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect && brew install --cask idiolect</code>
+            <button type="button" onclick="copyBrew(this)" data-i18n="copy_btn">복사</button>
           </div>
         </div>
-        <div class="demo-body">
-          <div class="demo-dog-row">
-            <div class="dog-tile">
-              <img src="assets/AppIcon.svg" alt="Idiolect" width="46" height="46" />
+      </div>
+    </section>
+
+    <!-- 2. Cleanup Demo -->
+    <section class="chapter alt" id="clean">
+      <div class="stage">
+        <div class="copy">
+          <p class="eyebrow" data-i18n="clean_eyebrow">말한 대로, 훨씬 깔끔하게</p>
+          <h2 data-i18n="clean_title">추임새는 빼고,<br />한영 혼용은 찰떡같이</h2>
+          <p data-i18n="clean_sub">오른쪽 Option 키를 누르고 평소처럼 말해보세요. 어느 앱에서든 커서 위치에 깔끔하게 다듬어 입력합니다.</p>
+        </div>
+
+        <div class="demo-tabs" role="tablist">
+          <button type="button" class="tab-btn active" onclick="selectCase(0, this)" data-i18n="tab_0">한영 혼용 · 숫자</button>
+          <button type="button" class="tab-btn" onclick="selectCase(1, this)" data-i18n="tab_1">말하다 고치기</button>
+          <button type="button" class="tab-btn" onclick="selectCase(2, this)" data-i18n="tab_2">한·영·일·중 전환</button>
+        </div>
+
+        <div class="mac-stage">
+          <div class="mac-win">
+            <div class="win-bar">
+              <div class="win-dots"><i></i><i></i><i></i></div>
+              <div class="notch-hud">
+                <span class="wave"><span></span><span></span><span></span><span></span></span>
+                <span id="hud-status">듣는 중…</span>
+              </div>
+              <span class="win-title" data-i18n="win_memo">메모</span>
             </div>
-            <div class="demo-caption">
-              <strong>실제 입력 변환 미리보기</strong>
-              상황을 눌러 Idiolect가 문장을 다듬는 방식을 확인하세요.
+            <div class="win-body">
+              <div class="compare-row">
+                <span class="compare-label" data-i18n="label_spoken">내가 말한 말</span>
+                <div class="compare-spoken" id="demo-spoken"></div>
+              </div>
+              <div class="compare-row">
+                <span class="compare-label" data-i18n="label_typed">Idiolect 입력</span>
+                <div class="compare-typed"><span id="demo-typed"></span><span class="cursor"></span></div>
+              </div>
+              <div class="win-foot">
+                <span class="result-pill" id="demo-pill"></span>
+                <span class="keycap-hint">
+                  <span class="keycap">⌥ Option</span>
+                  <span data-i18n="key_hint">누르고 말하기</span>
+                </span>
+              </div>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
 
-          <div class="demo-tabs">
-            <button class="demo-tab active" onclick="showCase(0, this)">한영 혼용</button>
-            <button class="demo-tab" onclick="showCase(1, this)">중간 수정</button>
-            <button class="demo-tab" onclick="showCase(2, this)">자동 학습</button>
+    <!-- 3. Learn From One Fix -->
+    <section class="chapter" id="learn">
+      <div class="stage">
+        <div class="copy">
+          <p class="eyebrow" data-i18n="learn_eyebrow">쓸수록 똑똑해지는 입력기</p>
+          <h2 data-i18n="learn_title">한 번만 고치면,<br />다음엔 알아서 맞춰요</h2>
+          <p data-i18n="learn_sub">단어장에 일일이 등록할 필요 없어요. 오타를 한 번 고치면 내 단어와 발음 습관을 조용히 기억합니다.</p>
+        </div>
+
+        <div class="learn-grid">
+          <div class="learn-card">
+            <span class="learn-step">1</span>
+            <h3 data-i18n="learn_s1_t">평소처럼 말하고</h3>
+            <p data-i18n="learn_s1_p">자주 쓰는 브랜드명이나 프로젝트 이름이 처음엔 다르게 적힐 수 있어요.</p>
+            <div class="learn-demo" data-i18n="learn_s1_d">"Superbase 연결해줘"</div>
           </div>
 
-          <div class="diff-box">
-            <div class="diff-raw" id="diff-raw">"어... 리액트로 풀리퀘스트 올릴게요"</div>
-            <div class="diff-clean" id="diff-clean">React로 PR 올릴게요</div>
-            <span class="diff-tag" id="diff-tag">추임새 제거 · 한영 조사(로) 보존 · 0.4ms</span>
+          <div class="learn-card">
+            <span class="learn-step">2</span>
+            <h3 data-i18n="learn_s2_t">딱 한 번 고쳐주면</h3>
+            <p data-i18n="learn_s2_p">입력 직후 오타만 고치세요. 팝업도, 설정창도 없이 내 단어에 자동 저장돼요.</p>
+            <div class="learn-demo" data-i18n="learn_s2_d"><span class="bad">Superbase</span> → <span class="good">Supabase ✓</span></div>
+          </div>
+
+          <div class="learn-card">
+            <span class="learn-step">3</span>
+            <h3 data-i18n="learn_s3_t">다음엔 바로 찰떡같이</h3>
+            <p data-i18n="learn_s3_p">다음부터는 비슷한 발음으로 말해도 내가 원하는 표기로 정확하게 입력합니다.</p>
+            <div class="learn-demo" data-i18n="learn_s3_d">"<span class="good">Supabase</span> 배포할게."</div>
+          </div>
+        </div>
+
+        <p class="learn-note" data-i18n="learn_note">단순히 내용을 바꾼 수정(예: 화요일 → 목요일)은 알아서 걸러내서 사전이 꼬이지 않아요.</p>
+      </div>
+    </section>
+
+    <!-- 4. Everyday Mac Craft -->
+    <section class="chapter alt" id="everyday">
+      <div class="stage">
+        <div class="copy">
+          <p class="eyebrow" data-i18n="ev_eyebrow">음성 입력이 끝이 아니에요</p>
+          <h2 data-i18n="ev_title">매일 쓰면서 거슬렸던<br />작은 불편까지 고쳤어요</h2>
+          <p data-i18n="ev_sub">조용한 방이 아니어도, 에어팟을 끼고 있어도, 음악을 틀어놔도 괜찮아요.</p>
+        </div>
+
+        <div class="bento">
+          <div class="tile">
+            <div class="tile-icon">🎧</div>
+            <h3 data-i18n="ev_1_t">에어팟 음질 그대로</h3>
+            <p data-i18n="ev_1_p">음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.</p>
+          </div>
+
+          <div class="tile">
+            <div class="tile-icon">🎵</div>
+            <h3 data-i18n="ev_2_t">유튜브·음악 틀고 말해도 OK</h3>
+            <p data-i18n="ev_2_p">맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.</p>
+          </div>
+
+          <div class="tile">
+            <div class="tile-icon">☕</div>
+            <h3 data-i18n="ev_3_t">카페 소음도 알아서 정리</h3>
+            <p data-i18n="ev_3_p">조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.</p>
+          </div>
+
+          <div class="tile">
+            <div class="tile-icon">🔒</div>
+            <h3 data-i18n="ev_4_t">100% 내 맥 안에서만</h3>
+            <p data-i18n="ev_4_p">내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section" id="how">
-      <div class="section-head">
-        <h2>말할수록 정확해지는 3층 구조</h2>
-        <p>모델 힌트, 결정론적 치환, 화자 적응을 각각 가장 잘하는 레이어에 나눴습니다.</p>
-      </div>
-      <div class="rows">
-        <div class="row">
-          <div class="row-num">01</div>
-          <div class="row-title">어휘 사전 · TF-IDF</div>
-          <div class="row-desc">앱마다 자주 말하는 단어를 TF-IDF로 자동 편입하고, 여러 앱에서 반복되면 공용으로 승격합니다. 발화 직전 상위 5개만 모델에 주입합니다.</div>
+    <!-- 5. Studio -->
+    <section class="chapter" id="studio">
+      <div class="stage">
+        <div class="copy">
+          <p class="eyebrow">Idiolect Studio</p>
+          <h2 data-i18n="st_title">함께 자라는 작은 강아지</h2>
+          <p data-i18n="st_sub">말할 때 귀를 쫑긋 세우는 강아지, 원클릭으로 복사하는 최근 기록, 한눈에 관리하는 내 단어장까지.</p>
         </div>
-        <div class="row">
-          <div class="row-num">02</div>
-          <div class="row-title">수정 자동 학습</div>
-          <div class="row-desc">입력 직후 오타를 고치면 팝업 없이 내 단어에 자동 반영됩니다. 단순 내용 변경(화요일→목요일)은 발음 유사도로 걸러내 사전 오염을 막습니다.</div>
+
+        <div class="studio-frame">
+          <img src="assets/readme/studio-preview.png" alt="Idiolect Studio preview" loading="lazy" />
         </div>
-        <div class="row">
-          <div class="row-num">03</div>
-          <div class="row-title">Personal LoRA · r=4</div>
-          <div class="row-desc">온보딩 5문장이나 수정 이력으로 내 발음·말투·끊어 말하기 습관에 적응합니다. 원본 음성은 특징 추출 직후 메모리에서 즉시 폐기됩니다.</div>
+
+        <div class="pill-row">
+          <span class="feature-pill" data-i18n="st_p1">🐶 클릭하면 반겨주는 강아지 컴패니언</span>
+          <span class="feature-pill" data-i18n="st_p2">📋 최근 입력 기록 원클릭 복사</span>
+          <span class="feature-pill" data-i18n="st_p3">✨ 내 목소리 발음 적응</span>
         </div>
       </div>
     </section>
 
-    <section class="section">
-      <div class="spec-grid">
-        <div class="spec-item">
-          <div class="spec-val">0 MB</div>
-          <div class="spec-label">Apple 온디바이스 기본 모드</div>
+    <!-- 6. Download -->
+    <section class="chapter alt" id="download">
+      <div class="stage">
+        <div class="copy" style="margin-bottom: 28px;">
+          <p class="eyebrow" data-i18n="dl_eyebrow">30초 만에 시작하기</p>
+          <h2 data-i18n="dl_title">지금 바로 써보세요</h2>
+          <p data-i18n="dl_sub">설치 후 바로 쓸 수 있어요. 원하면 더 똑똑한 온디바이스 AI 모델도 앱 안에서 클릭 한 번으로 켜집니다.</p>
         </div>
-        <div class="spec-item">
-          <div class="spec-val">&lt;1 ms</div>
-          <div class="spec-label">외부 크레이트 0개 Rust 정제</div>
-        </div>
-        <div class="spec-item">
-          <div class="spec-val">A2DP</div>
-          <div class="spec-label">블루투스 스테레오 음질 보호</div>
-        </div>
-        <div class="spec-item">
-          <div class="spec-val">100%</div>
-          <div class="spec-label">로컬 실행 · 외부 전송 없음</div>
-        </div>
-      </div>
-    </section>
 
-    <section class="section" id="install">
-      <div class="section-head">
-        <h2>30초 만에 시작하기</h2>
-        <p>macOS 15 (Sequoia) 이상 · Apple Silicon</p>
-      </div>
-      <div class="cta-row" style="margin-bottom: 18px;">
-        <a class="btn btn-primary" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">Idiolect-macos-arm64.dmg 다운로드</a>
-        <a class="btn btn-ghost" href="https://github.com/CREE1116/idiolect/releases/latest" target="_blank" rel="noreferrer">모든 릴리즈 보기 ↗</a>
-      </div>
-      <p class="meta-note" style="margin: 0 0 18px;">DMG를 열어 Applications로 드래그하세요. 첫 실행 시 macOS 보안 경고가 뜨면 우클릭 → 열기를 선택하거나 터미널에서 <code>xattr -cr /Applications/Idiolect.app</code>을 실행하세요.</p>
-      <div class="install-card">
-        <pre id="brew-cmd">brew tap CREE1116/idiolect https://github.com/CREE1116/idiolect
-brew install --cask idiolect</pre>
-        <button class="copy-btn" onclick="copyBrew(this)">Homebrew 복사</button>
+        <div class="cta-stack">
+          <a class="btn btn-big" href="https://github.com/CREE1116/idiolect/releases/latest/download/Idiolect-macos-arm64.dmg">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a.9.9 0 0 1 .9.9v7.4l2.4-2.4a.9.9 0 1 1 1.3 1.3l-4 4a.9.9 0 0 1-1.2 0l-4-4a.9.9 0 1 1 1.3-1.3l2.4 2.4V1.9A.9.9 0 0 1 8 1ZM2 13.2h12a.9.9 0 0 1 0 1.8H2a.9.9 0 0 1 0-1.8Z"/></svg>
+            <span data-i18n="cta_download">Mac용 무료 다운로드</span>
+          </a>
+          <span class="cta-meta" data-i18n="cta_meta">macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스</span>
+        </div>
+
+        <ol class="steps">
+          <li data-i18n="step_1"><strong>내려받아 옮기기</strong><br />DMG를 열고 Idiolect를 응용 프로그램(Applications) 폴더로 끌어놓으세요.</li>
+          <li data-i18n="step_2"><strong>처음 한 번 열기</strong><br />오픈소스 앱이라 보안 안내가 뜨면 앱을 <strong>우클릭 → 열기</strong> 한 번만 눌러주세요.</li>
+          <li data-i18n="step_3"><strong>누르고 말하기</strong><br />어느 앱에서든 오른쪽 <strong>Option</strong> 키를 누르고 평소처럼 말해보세요. 끝!</li>
+        </ol>
+
+        <details class="gatekeeper-note">
+          <summary data-i18n="gate_summary">열기 버튼이 보이지 않나요? (터미널 한 줄 해결)</summary>
+          <code>xattr -cr /Applications/Idiolect.app</code>
+        </details>
+
+        <div class="dev-strip">
+          <p data-i18n="dev_desc"><strong>개발자·연구자이신가요?</strong> Whisper-v3-Turbo보다 3.5배 빠른 오픈소스 온디바이스 엔진과 Python 코어(<code>idiolect-core</code>)도 함께 공개하고 있습니다.</p>
+          <div class="dev-links">
+            <a href="docs/" data-i18n="link_docs">공식 문서</a>
+            <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a>
+            <a href="https://github.com/CREE1116/idiolect/blob/main/bench/README.md" target="_blank" rel="noreferrer" data-i18n="link_bench">벤치마크</a>
+            <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer">Hugging Face</a>
+            <a href="https://pypi.org/project/idiolect-core/" target="_blank" rel="noreferrer">PyPI</a>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
   <footer>
-    Idiolect · MIT License · <a href="docs/">공식 문서</a> · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a>
+    <span>Idiolect · MIT License</span>
+    <a href="docs/" data-i18n="link_docs">공식 문서</a>
+    <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a>
+    <a href="https://github.com/CREE1116/idiolect/releases" target="_blank" rel="noreferrer" data-i18n="link_releases">릴리즈</a>
   </footer>
 
   <script>
-    const cases = [
-      {
-        raw: '"어... 리액트로 풀리퀘스트 올릴게요"',
-        clean: 'React로 PR 올릴게요',
-        tag: '추임새 제거 · 한영 조사(로) 보존 · 0.4ms',
-        status: '정제 완료 · 0.4ms'
+    const I18N = {
+      ko: {
+        page_title: 'Idiolect — 타이핑보다 빠른 Mac 음성 입력',
+        nav_download: '다운로드',
+        dog_idle: '눌러서 쓰다듬어 보세요',
+        dog_happy: ['멍! 오늘도 편하게 말해봐요 🐾', '귀 쫑긋! 잘 듣고 있어요 🐶', '한영 섞어 말해도 찰떡같이! ✨'],
+        hero_title: '타이핑보다 빠른 Mac 음성 입력',
+        hero_sub: '구독료도, 클라우드 전송도 없이. 한영 섞어 말해도 알아서 깔끔하게.',
+        cta_download: 'Mac용 무료 다운로드',
+        cta_meta: 'macOS 15+ · Apple Silicon · 100% 무료 & 오픈소스',
+        copy_btn: '복사',
+        copied_btn: '복사됨 ✓',
+        clean_eyebrow: '말한 대로, 훨씬 깔끔하게',
+        clean_title: '추임새는 빼고,<br />한영 혼용은 찰떡같이',
+        clean_sub: '오른쪽 Option 키를 누르고 평소처럼 말해보세요. 어느 앱에서든 커서 위치에 깔끔하게 다듬어 입력합니다.',
+        tab_0: '한영 혼용 · 숫자',
+        tab_1: '말하다 고치기',
+        tab_2: '한·영·일·중 전환',
+        win_memo: '메모',
+        label_spoken: '내가 말한 말',
+        label_typed: 'Idiolect 입력',
+        key_hint: '누르고 말하기',
+        hud_listen: '듣는 중…',
+        hud_done: '입력 완료',
+        cases: [
+          {
+            spoken: '“어… 수파베이스로 오백십이 메가바이트 배포할게요”',
+            typed: 'Supabase로 512MB 배포할게요.',
+            pill: '추임새 제거 · 영문 표기 · 숫자/단위 자동 정리'
+          },
+          {
+            spoken: '“음 내일 두 시 아니 세 시에 슬랙 말고 메일로 보내줘”',
+            typed: '내일 3시에 메일로 보내줘.',
+            pill: '말하다 고친 최종 내용만 깔끔하게 반영'
+          },
+          {
+            spoken: '“오늘 회의록 정리해서 노션에 올려둘게요”',
+            typed: '오늘 회의록 정리해서 Notion에 올려둘게요.',
+            pill: '한국어 · 영어 · 일본어 · 중국어 추가 다운로드 없이 전환'
+          }
+        ],
+        learn_eyebrow: '쓸수록 똑똑해지는 입력기',
+        learn_title: '한 번만 고치면,<br />다음엔 알아서 맞춰요',
+        learn_sub: '단어장에 일일이 등록할 필요 없어요. 오타를 한 번 고치면 내 단어와 발음 습관을 조용히 기억합니다.',
+        learn_s1_t: '평소처럼 말하고',
+        learn_s1_p: '자주 쓰는 브랜드명이나 프로젝트 이름이 처음엔 다르게 적힐 수 있어요.',
+        learn_s1_d: '“Superbase 연결해줘”',
+        learn_s2_t: '딱 한 번 고쳐주면',
+        learn_s2_p: '입력 직후 오타만 고치세요. 팝업도, 설정창도 없이 내 단어에 자동 저장돼요.',
+        learn_s2_d: '<span class="bad">Superbase</span> → <span class="good">Supabase ✓</span>',
+        learn_s3_t: '다음엔 바로 찰떡같이',
+        learn_s3_p: '다음부터는 비슷한 발음으로 말해도 내가 원하는 표기로 정확하게 입력합니다.',
+        learn_s3_d: '“<span class="good">Supabase</span> 배포할게.”',
+        learn_note: '단순히 내용을 바꾼 수정(예: 화요일 → 목요일)은 알아서 걸러내서 사전이 꼬이지 않아요.',
+        ev_eyebrow: '음성 입력이 끝이 아니에요',
+        ev_title: '매일 쓰면서 거슬렸던<br />작은 불편까지 고쳤어요',
+        ev_sub: '조용한 방이 아니어도, 에어팟을 끼고 있어도, 음악을 틀어놔도 괜찮아요.',
+        ev_1_t: '에어팟 음질 그대로',
+        ev_1_p: '음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.',
+        ev_2_t: '유튜브·음악 틀고 말해도 OK',
+        ev_2_p: '맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.',
+        ev_3_t: '카페 소음도 알아서 정리',
+        ev_3_p: '조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.',
+        ev_4_t: '100% 내 맥 안에서만',
+        ev_4_p: '내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.',
+        st_title: '함께 자라는 작은 강아지',
+        st_sub: '말할 때 귀를 쫑긋 세우는 강아지, 원클릭으로 복사하는 최근 기록, 한눈에 관리하는 내 단어장까지.',
+        st_p1: '🐶 클릭하면 반겨주는 강아지 컴패니언',
+        st_p2: '📋 최근 입력 기록 원클릭 복사',
+        st_p3: '✨ 내 목소리 발음 적응',
+        dl_eyebrow: '30초 만에 시작하기',
+        dl_title: '지금 바로 써보세요',
+        dl_sub: '설치 후 바로 쓸 수 있어요. 원하면 더 똑똑한 온디바이스 AI 모델도 앱 안에서 클릭 한 번으로 켜집니다.',
+        step_1: '<strong>내려받아 옮기기</strong><br />DMG를 열고 Idiolect를 응용 프로그램(Applications) 폴더로 끌어놓으세요.',
+        step_2: '<strong>처음 한 번 열기</strong><br />오픈소스 앱이라 보안 안내가 뜨면 앱을 <strong>우클릭 → 열기</strong> 한 번만 눌러주세요.',
+        step_3: '<strong>누르고 말하기</strong><br />어느 앱에서든 오른쪽 <strong>Option</strong> 키를 누르고 평소처럼 말해보세요. 끝!',
+        gate_summary: '열기 버튼이 보이지 않나요? (터미널 한 줄 해결)',
+        dev_desc: '<strong>개발자·연구자이신가요?</strong> Whisper-v3-Turbo보다 3.5배 빠른 오픈소스 온디바이스 엔진과 Python 코어(<code>idiolect-core</code>)도 함께 공개하고 있습니다.',
+        link_docs: '공식 문서',
+        link_bench: '벤치마크',
+        link_releases: '릴리즈'
       },
-      {
-        raw: '"두 시 아니 세 시에 슬랙으로 말고 메일로 보내줘"',
-        clean: '세 시에 메일로 보내줘',
-        tag: '말하다 고친 내용만 깔끔하게 반영',
-        status: '중간 수정 · 0.5ms'
-      },
-      {
-        raw: '입력 후 "애별" → "앱별" 직접 수정',
-        clean: '다음부터 해당 앱에서 "앱별" 자동 교정',
-        tag: '팝업 없이 자동 학습 · NEW 배지 표시',
-        status: '자동 학습 완료'
+      en: {
+        page_title: 'Idiolect — Voice typing for Mac that learns how you speak',
+        nav_download: 'Download',
+        dog_idle: 'Click to pet me',
+        dog_happy: ['Woof! Just hold Option and talk 🐾', 'Ears up! Ready when you are 🐶', 'Zero cloud, 100% yours ✨'],
+        hero_title: 'Voice typing for Mac<br />that learns how you speak',
+        hero_sub: '100% local, free, and open-source. Zero fillers, zero subscriptions, zero cloud.',
+        cta_download: 'Download Free for Mac',
+        cta_meta: 'macOS 15+ · Apple Silicon · Free & Open Source',
+        copy_btn: 'Copy',
+        copied_btn: 'Copied ✓',
+        clean_eyebrow: 'SPEAK NATURALLY, TYPE CLEANLY',
+        clean_title: 'No filler words.<br />No awkward switching.',
+        clean_sub: 'Hold Right Option and talk like you normally do. Idiolect cleans it up and types right where your cursor is.',
+        tab_0: 'Fillers & Units',
+        tab_1: 'Self-Correction',
+        tab_2: '4 Languages',
+        win_memo: 'Notes',
+        label_spoken: 'What you say',
+        label_typed: 'Idiolect types',
+        key_hint: 'Hold to speak',
+        hud_listen: 'Listening…',
+        hud_done: 'Done',
+        cases: [
+          {
+            spoken: '“uh… let’s deploy five twelve megabytes to Supabase”',
+            typed: 'Let’s deploy 512MB to Supabase.',
+            pill: 'Fillers stripped · Terms & units formatted in one pass'
+          },
+          {
+            spoken: '“um send it at two no three pm via email instead of Slack”',
+            typed: 'Send it at 3 PM via email.',
+            pill: 'Keeps only what you meant to say'
+          },
+          {
+            spoken: '“어… 수파베이스로 오백십이 메가 배포할게요”',
+            typed: 'Supabase로 512MB 배포할게요.',
+            pill: 'EN · KO · JA · ZH — switch anytime with zero re-downloads'
+          }
+        ],
+        learn_eyebrow: 'GETS SMARTER EVERY DAY',
+        learn_title: 'Fix a typo once.<br />Remembered forever.',
+        learn_sub: 'No manual dictionary setup. Just edit a misheard word once and Idiolect quietly adapts to your jargon and voice.',
+        learn_s1_t: 'Speak naturally',
+        learn_s1_p: 'Names, tools, or project jargon might be misspelled the very first time.',
+        learn_s1_d: '“Deploy it to Superbase”',
+        learn_s2_t: 'Edit it once',
+        learn_s2_p: 'Fix the word right where you typed it. No popups, no settings—saved silently.',
+        learn_s2_d: '<span class="bad">Superbase</span> → <span class="good">Supabase ✓</span>',
+        learn_s3_t: 'Nailed next time',
+        learn_s3_p: 'From then on, Idiolect picks the exact spelling you want—even with your accent.',
+        learn_s3_d: '“Deploy it to <span class="good">Supabase</span>.”',
+        learn_note: 'Normal content edits (like Tuesday → Thursday) are ignored automatically so your vocabulary stays clean.',
+        ev_eyebrow: 'BUILT FOR REAL MAC LIFE',
+        ev_title: 'All the little annoyances,<br />quietly fixed.',
+        ev_sub: 'Keep your AirPods crisp, keep your music playing, keep your voice on your Mac.',
+        ev_1_t: 'AirPods stay crystal clear',
+        ev_1_p: 'No more muffled Bluetooth audio when dictating. Idiolect uses your Mac’s built-in mic so your headphones stay in full stereo.',
+        ev_2_t: 'Talk over music or YouTube',
+        ev_2_p: 'Built-in echo cancellation removes your Mac’s speaker audio in real time and hears only your voice.',
+        ev_3_t: 'Works in noisy cafés',
+        ev_3_p: 'Stays bit-exact in quiet rooms and automatically suppresses fan or café noise only when needed.',
+        ev_4_t: '100% offline & private',
+        ev_4_p: 'Your voice never leaves your Mac. No accounts, no cloud uploads, no telemetry—even with Wi-Fi off.',
+        st_title: 'A calm studio that grows with you',
+        st_sub: 'An interactive dog that perks up when you speak, one-click recent dictations, and one clean list for your words.',
+        st_p1: '🐶 Interactive dog companion',
+        st_p2: '📋 One-click recent dictations',
+        st_p3: '✨ Personal voice adaptation',
+        dl_eyebrow: 'READY IN 30 SECONDS',
+        dl_title: 'Try it right now',
+        dl_sub: 'Works out of the box. Upgrade to the on-device AI model inside the app with a single click whenever you like.',
+        step_1: '<strong>Download & Drag</strong><br />Open the DMG and drag Idiolect into your Applications folder.',
+        step_2: '<strong>First Launch</strong><br />Since it’s an open-source build, <strong>right-click → Open</strong> once on macOS.',
+        step_3: '<strong>Hold & Speak</strong><br />Hold Right <strong>Option</strong> in any app and speak naturally. That’s it!',
+        gate_summary: 'Don’t see the Open button? (One-line Terminal fix)',
+        dev_desc: '<strong>Developer or researcher?</strong> Explore our open-source on-device engine (3.5× faster than Whisper-v3-Turbo) and Python core (<code>idiolect-core</code>).',
+        link_docs: 'Docs',
+        link_bench: 'Benchmarks',
+        link_releases: 'Releases'
       }
-    ];
-    function showCase(i, btn) {
-      const c = cases[i];
-      document.getElementById('diff-raw').textContent = c.raw;
-      document.getElementById('diff-clean').textContent = c.clean;
-      document.getElementById('diff-tag').textContent = c.tag;
-      document.getElementById('notch-status').textContent = c.status;
-      document.querySelectorAll('.demo-tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+    };
+
+    let lang = (navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+    let activeCase = 0;
+    let typeTimer = null;
+    let petCount = 0;
+
+    function playCase(idx) {
+      activeCase = idx;
+      const dict = I18N[lang];
+      const item = dict.cases[idx];
+      const spokenEl = document.getElementById('demo-spoken');
+      const typedEl = document.getElementById('demo-typed');
+      const pillEl = document.getElementById('demo-pill');
+      const hudEl = document.getElementById('hud-status');
+
+      spokenEl.textContent = item.spoken;
+      pillEl.textContent = item.pill;
+      hudEl.textContent = dict.hud_listen;
+      typedEl.textContent = '';
+
+      if (typeTimer) clearInterval(typeTimer);
+      let pos = 0;
+      typeTimer = setInterval(() => {
+        pos += 2;
+        typedEl.textContent = item.typed.slice(0, pos);
+        if (pos >= item.typed.length) {
+          clearInterval(typeTimer);
+          typeTimer = null;
+          hudEl.textContent = dict.hud_done;
+        }
+      }, 36);
     }
+
+    function selectCase(idx, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      playCase(idx);
+    }
+
+    function petDog() {
+      const btn = document.getElementById('dog-btn');
+      const bubble = document.getElementById('dog-bubble');
+      const lines = I18N[lang].dog_happy;
+      bubble.textContent = lines[petCount % lines.length];
+      petCount++;
+      btn.classList.add('happy');
+      bubble.classList.add('pop');
+      clearTimeout(window._petReset);
+      window._petReset = setTimeout(() => {
+        btn.classList.remove('happy');
+        bubble.classList.remove('pop');
+      }, 1500);
+    }
+
     function copyBrew(btn) {
-      navigator.clipboard.writeText(document.getElementById('brew-cmd').textContent).then(() => {
-        btn.textContent = currentLang === 'en' ? 'Copied ✓' : '복사됨 ✓';
-        setTimeout(() => btn.textContent = currentLang === 'en' ? 'Copy Homebrew' : 'Homebrew 복사', 1500);
+      const cmd = document.getElementById('brew-cmd').textContent;
+      navigator.clipboard.writeText(cmd).then(() => {
+        btn.textContent = I18N[lang].copied_btn;
+        setTimeout(() => { btn.textContent = I18N[lang].copy_btn; }, 1600);
       });
     }
 
-    const i18n = {
-      ko: {
-        nav_how: '작동 방식', nav_install: '설치', nav_docs: '공식 문서',
-        hero_h1: '쓸수록 내 말귀를<br />알아듣는 음성 입력기',
-        hero_p: '오른쪽 <code>Option</code>을 누르고 평소처럼 말하세요.<br />내 어휘, 자주 고치는 오타, 발음 습관까지 맥 안에서 조용히 배웁니다.',
-        cta_dmg: 'macOS용 다운로드 (.dmg)', cta_docs: '공식 문서',
-        toggle: 'EN'
-      },
-      en: {
-        nav_how: 'How it works', nav_install: 'Install', nav_docs: 'Docs',
-        hero_h1: 'Local macOS voice input<br />that learns how you speak',
-        hero_p: 'Hold Right <code>Option</code> and speak naturally in any app.<br />Your vocabulary, corrections, and pronunciation adapt quietly on your Mac.',
-        cta_dmg: 'Download for macOS (.dmg)', cta_docs: 'Documentation',
-        toggle: '한국어'
-      }
-    };
-    let currentLang = (navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
-    function applyLang(lang) {
-      currentLang = lang;
-      const dict = i18n[lang];
+    function setLang(next) {
+      lang = next;
+      const dict = I18N[lang];
       document.documentElement.lang = lang;
+      document.title = dict.page_title;
+      document.getElementById('btn-ko').classList.toggle('active', lang === 'ko');
+      document.getElementById('btn-en').classList.toggle('active', lang === 'en');
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
-        if (dict[key]) el.innerHTML = dict[key];
+        if (dict[key] !== undefined) el.innerHTML = dict[key];
       });
-      const tbtn = document.getElementById('lang-toggle');
-      if (tbtn) tbtn.textContent = dict.toggle;
+      playCase(activeCase);
     }
-    function toggleLang() { applyLang(currentLang === 'ko' ? 'en' : 'ko'); }
-    applyLang(currentLang);
+
+    setLang(lang);
   </script>
 </body>
 </html>
