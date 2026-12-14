@@ -121,7 +121,7 @@ Porting the personalization harness (`Two-Tower v0.3` direct `.npz` loader, `Aco
 | **Audio-Verified Post-Rescue** | `2.040 ms` | **`0.038 ms`** | **53.7× faster** |
 | **Process Peak RSS Memory** | `37.0 MB` | **`6.06 MB`** | **6.1× less RAM** |
 
-> **Architecture Status**: DSP and the full personalization harness run natively in Rust (`crates/idiolect-core`, Swift FFI). MLX 8-bit model inference currently runs via the local MLX worker; single-process `mlx-swift` inference integration is planned for stable `v0.6.0`.
+> **Architecture Status**: Since stable `v0.6.0`, Idiolect runs with no Python runtime. C++20 MLX Metal GPU inference (`~61ms` model load, `~80–95ms` transcription) and the zero-dependency Rust personalization harness (`crates/idiolect-core`, Swift FFI) run together in a single app process, and filler removal hot-swaps a bundled Verbatim LoRA (`4.6 MB`) in `< 5ms` for Clean ↔ Verbatim.
 
 ### 3. End-to-End Personalization Harness (`real_self_v1` 1-Shot & `public_v0`, [`bench/run.py`](bench/README.md))
 

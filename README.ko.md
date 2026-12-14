@@ -121,7 +121,7 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.8`](htt
 | **오디오·음소 이중 검증 Post-Rescue** | `2.040 ms` | **`0.038 ms`** | **53.7배 빠름** |
 | **프로세스 Peak RSS 메모리** | `37.0 MB` | **`6.06 MB`** | **6.1배 메모리 절감** |
 
-> **런타임 현황**: 오디오 DSP와 개인화 하네스 코어는 Rust 네이티브(`crates/idiolect-core`, Swift FFI)로 포팅 완료되었습니다. MLX 8-bit 모델 추론은 현재 로컬 MLX 워커로 동작하며, 정식 `v0.6.0`에서 `mlx-swift` 단일 프로세스 통합으로 Python 런타임을 완전 제거할 예정입니다.
+> **런타임 현황**: 정식 `v0.6.0`부터 Python 런타임 없이 동작합니다. 앱 단일 프로세스 안에서 C++20 MLX Metal GPU 추론(모델 로드 `~61ms`, 문장 인식 `~80–95ms`)과 외부 의존성 0개 Rust 개인화 하네스(`crates/idiolect-core`, Swift FFI)가 함께 돌고, 추임새 자동 정리는 내장 Verbatim LoRA(`4.6 MB`)로 `< 5ms` 안에 Clean ↔ Verbatim 전환됩니다.
 
 ### 3. 정식 개인화 하네스 벤치마크 (`real_self_v1` 1-Shot & `public_v0`, [`bench/run.py`](bench/README.md))
 
