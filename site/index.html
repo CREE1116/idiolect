@@ -431,8 +431,8 @@
         <div class="vec-studio reveal reveal-d1" id="vec-studio">
           <div class="vec-map-card">
             <div class="vec-map-head">
-              <span class="vec-map-title" data-i18n="vm_title">발음 기억 벡터 공간 (128-dim → 2D)</span>
-              <span class="vec-map-badge" id="vm-status">Two-Tower v0.3 · K=3</span>
+              <span class="vec-map-title" data-i18n="vm_title">내 발음 지도</span>
+              <span class="vec-map-badge" id="vm-status">처음 말했을 때</span>
             </div>
             <svg class="vec-svg" viewBox="0 0 460 270" role="img" aria-label="Pronunciation Vector Map">
               <!-- Subtle coordinate grid -->
@@ -459,45 +459,45 @@
                 <text x="359" y="226">React Query</text>
               </g>
 
-              <!-- Misheard (Negative Push) node -->
+              <!-- Misheard node -->
               <g id="vm-neg-group" class="vm-anim" transform="translate(302, 168)">
                 <circle r="14" fill="rgba(220,38,38,0.08)" />
                 <circle r="5.5" fill="#dc2626" />
-                <text id="vm-neg-label" x="12" y="4" fill="#b91c1c" font-size="12" font-weight="600">팀호 (오인식)</text>
+                <text id="vm-neg-label" x="12" y="4" fill="#b91c1c" font-size="12" font-weight="600">팀호 (헷갈린 단어)</text>
               </g>
 
-              <!-- Target (Positive Pull) node -->
+              <!-- Target node -->
               <g id="vm-pos-group" class="vm-anim" transform="translate(152, 92)">
                 <circle r="22" fill="rgba(21,128,61,0.09)" />
                 <circle r="7" fill="#15803d" />
-                <text id="vm-pos-label" x="14" y="4" fill="#15803d" font-size="13" font-weight="700">티모</text>
+                <text id="vm-pos-label" x="14" y="4" fill="#15803d" font-size="13" font-weight="700">티모 (원하는 단어)</text>
               </g>
 
-              <!-- User Spoken Audio Vector -->
+              <!-- User Spoken Audio -->
               <g id="vm-voice-group" class="vm-anim" transform="translate(216, 136)">
                 <circle r="10" fill="rgba(0,113,227,0.14)" />
                 <circle r="5" fill="#0071e3" />
-                <text id="vm-voice-label" x="12" y="4" fill="#0051a8" font-size="11.5" font-weight="600">내 발음 벡터</text>
+                <text id="vm-voice-label" x="12" y="4" fill="#0051a8" font-size="11.5" font-weight="600">내가 말한 소리</text>
               </g>
             </svg>
             <div class="vec-map-foot" id="vm-caption" data-i18n="vm_cap_0">
-              단순 텍스트 치환이 아니라, 내가 말한 소리 벡터 자체가 정답 단어 쪽으로 가까워지고 오인식 단어는 멀어집니다.
+              글자만 기계적으로 바꾸는 게 아니라, 내가 실제로 말하는 소리 자체를 기억해서 비슷한 발음도 콕 찝어줘요.
             </div>
           </div>
 
           <div class="vec-controls">
-            <div class="vec-panel-head" data-i18n="vm_try">직접 눌러서 동작 확인하기</div>
+            <div class="vec-panel-head" data-i18n="vm_try">눌러서 변화를 확인해 보세요</div>
             <button type="button" class="vec-action-btn active" data-vcase="0">
-              <strong data-i18n="vm_b0_t">1. 처음 말했을 때 (기본 상태)</strong>
-              <span data-i18n="vm_b0_p">내 발음 벡터가 ‘티모’와 ‘팀호’ 중간에 애매하게 걸쳐 있어 오인식이 발생할 수 있습니다.</span>
+              <strong data-i18n="vm_b0_t">1. 처음 말했을 때</strong>
+              <span data-i18n="vm_b0_p">비슷하게 들리는 두 단어 사이에 걸쳐 있어서, 처음엔 엉뚱한 단어로 적힐 수 있어요.</span>
             </button>
             <button type="button" class="vec-action-btn" data-vcase="1">
-              <strong data-i18n="vm_b1_t">2. ‘팀호 → 티모’ 한 번 교정 (Pull + Push)</strong>
-              <span data-i18n="vm_b1_p">정답(‘티모’)은 내 발음 쪽으로 당기고, 오인식(‘팀호’)은 반대쪽으로 밀어내 분리 마진을 넓힙니다.</span>
+              <strong data-i18n="vm_b1_t">2. ‘팀호 → 티모’ 딱 한 번 고쳐주면</strong>
+              <span data-i18n="vm_b1_p">내가 고친 단어는 내 목소리 쪽으로 쏙 다가오고, 틀렸던 단어는 멀어져요.</span>
             </button>
             <button type="button" class="vec-action-btn" data-vcase="2">
-              <strong data-i18n="vm_b2_t">3. 여러 번 써도 드리프트 없음 (K=3 클러스터)</strong>
-              <span data-i18n="vm_b2_p">단어당 최대 3개 발음 클러스터로 통합하고 표준 음소 앵커로 묶어 오래 써도 정확도가 유지됩니다.</span>
+              <strong data-i18n="vm_b2_t">3. 다음부터는 알아서 콕 찝어서</strong>
+              <span data-i18n="vm_b2_p">말하는 속도가 빨라지거나 억양이 조금 달라도, 내 발음 습관을 기억해 정확한 단어를 골라줘요.</span>
             </button>
           </div>
         </div>
@@ -678,15 +678,15 @@
         cs2_voice: '음성 출력 품질',
         cs2_voice_orig: '원음 그대로 유지',
         cs2_foot_quiet: '조용한 환경에서는 필터를 완전히 꺼서 원음 왜곡을 0으로 유지합니다.',
-        vm_title: '발음 기억 벡터 공간 (128-dim → 2D)',
-        vm_try: '직접 눌러서 동작 확인하기',
-        vm_b0_t: '1. 처음 말했을 때 (기본 상태)',
-        vm_b0_p: '내 발음 벡터가 ‘티모’와 ‘팀호’ 중간에 애매하게 걸쳐 있어 오인식이 발생할 수 있습니다.',
-        vm_b1_t: '2. ‘팀호 → 티모’ 한 번 교정 (Pull + Push)',
-        vm_b1_p: '정답(‘티모’)은 내 발음 쪽으로 당기고, 오인식(‘팀호’)은 반대쪽으로 밀어내 분리 마진을 넓힙니다.',
-        vm_b2_t: '3. 여러 번 써도 드리프트 없음 (K=3 클러스터)',
-        vm_b2_p: '단어당 최대 3개 발음 클러스터로 통합하고 표준 음소 앵커로 묶어 오래 써도 정확도가 유지됩니다.',
-        vm_cap_0: '단순 텍스트 치환이 아니라, 내가 말한 소리 벡터 자체가 정답 단어 쪽으로 가까워지고 오인식 단어는 멀어집니다.',
+        vm_title: '내 발음 지도',
+        vm_try: '눌러서 변화를 확인해 보세요',
+        vm_b0_t: '1. 처음 말했을 때',
+        vm_b0_p: '비슷하게 들리는 두 단어 사이에 걸쳐 있어서, 처음엔 엉뚱한 단어로 적힐 수 있어요.',
+        vm_b1_t: '2. ‘팀호 → 티모’ 딱 한 번 고쳐주면',
+        vm_b1_p: '내가 고친 단어는 내 목소리 쪽으로 쏙 다가오고, 틀렸던 단어는 멀어져요.',
+        vm_b2_t: '3. 다음부터는 알아서 콕 찝어서',
+        vm_b2_p: '말하는 속도가 빨라지거나 억양이 조금 달라도, 내 발음 습관을 기억해 정확한 단어를 골라줘요.',
+        vm_cap_0: '글자만 기계적으로 바꾸는 게 아니라, 내가 실제로 말하는 소리 자체를 기억해서 비슷한 발음도 콕 찝어줘요.',
         st_title: '최근 기록과 내 단어장을 한곳에서',
         st_sub: '방금 말한 문장을 바로 복사하고, 자주 쓰는 단어와 내 발음 적응 상태를 한눈에 관리할 수 있어요.',
         st_p1: '📋 최근 입력 기록 원클릭 복사',
@@ -810,15 +810,15 @@
         cs2_voice: 'Voice Signal',
         cs2_voice_orig: 'Untouched Original',
         cs2_foot_quiet: 'In quiet rooms, the filter stays completely off so your voice has zero distortion.',
-        vm_title: 'Pronunciation Vector Space (128-dim → 2D)',
-        vm_try: 'Click to see how vector memory adapts',
-        vm_b0_t: '1. Before learning (ambiguous boundary)',
-        vm_b0_p: 'Your spoken audio vector sits near both the intended term and a similar-sounding misrecognition.',
-        vm_b1_t: '2. One correction (Empirical Pull + Contrastive Push)',
-        vm_b1_p: 'The intended term pulls toward your voice while the misheard term pushes away to widen the margin.',
-        vm_b2_t: '3. Long-term stability (K=3 clusters + elastic tether)',
-        vm_b2_p: 'Up to 3 accent clusters per term merge smoothly without hard-dropping valid pronunciations.',
-        vm_cap_0: 'Not a brittle text rule—your actual spoken pronunciation vectors adapt cleanly in local memory.',
+        vm_title: 'Your Voice Map',
+        vm_try: 'Click each step to see the difference',
+        vm_b0_t: '1. The first time you say it',
+        vm_b0_p: 'When two words sound close, your voice can land right in the middle and get misheard.',
+        vm_b1_t: '2. Fix it just once',
+        vm_b1_p: 'The word you want moves closer to your voice, while the wrong word steps away.',
+        vm_b2_t: '3. Nailed automatically next time',
+        vm_b2_p: 'Even when you speak faster or with a slightly different tone, Idiolect picks the exact word you meant.',
+        vm_cap_0: 'Instead of rigid text rules, Idiolect remembers how you actually sound and picks the right word automatically.',
         st_title: 'Your history & words, in one calm place',
         st_sub: 'Copy recent dictations in one click, review your learned vocabulary, and track how Idiolect adapts to your voice.',
         st_p1: '📋 One-click recent dictations',
@@ -1347,28 +1347,28 @@
       vecBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
       if (!vmPos || !vmNeg || !vmVoice) return;
       const isKo = (lang === 'ko');
-      vmPosLabel.textContent = isKo ? '티모' : 'PyTorch';
-      vmNegLabel.textContent = isKo ? '팀호 (오인식)' : 'pie torch (misheard)';
-      vmVoiceLabel.textContent = isKo ? '내 발음 벡터' : 'Your voice vector';
+      vmPosLabel.textContent = isKo ? '티모 (원하는 단어)' : 'PyTorch (intended)';
+      vmNegLabel.textContent = isKo ? '팀호 (헷갈린 단어)' : 'pie torch (confused)';
+      vmVoiceLabel.textContent = isKo ? '내가 말한 소리' : 'How you say it';
 
       const states = [
         {
           pos: [152, 92], neg: [286, 152], voice: [216, 132],
-          status: 'Before · Margin +0.02',
-          capKo: '처음엔 내 발음 벡터가 정답과 오인식 단어 사이에 애매하게 위치합니다.',
-          capEn: 'Initially, your voice vector sits ambiguously between the intended term and misrecognition.',
+          statusKo: '처음 말했을 때', statusEn: 'First try',
+          capKo: '처음엔 내가 말한 소리가 두 단어 사이에 애매하게 걸쳐 있어 헷갈릴 수 있어요.',
+          capEn: 'At first, your pronunciation sits right between two similar-sounding words.',
         },
         {
           pos: [188, 118], neg: [344, 184], voice: [204, 126],
-          status: 'Pull + Push · Margin +0.34',
-          capKo: '한 번 고치면 정답은 당겨지고(Empirical Pull) 오인식은 멀어져(Contrastive Push) 다음엔 정확히 잡힙니다.',
-          capEn: 'One fix pulls the target closer and pushes the misheard prototype away, widening the margin.',
+          statusKo: '한 번 고친 직후', statusEn: 'After 1 fix',
+          capKo: '딱 한 번 고쳐주면 원하는 단어는 내 소리 쪽으로 쏙 다가오고, 틀렸던 단어는 멀어져요.',
+          capEn: 'Fix it once: the word you meant pulls right to your voice, and the wrong word moves away.',
         },
         {
           pos: [194, 122], neg: [350, 188], voice: [202, 125],
-          status: 'K=3 Online K-Means · Stable',
-          capKo: '단어당 최대 3개 발음 클러스터로 통합하고 표준 음소 앵커로 묶어 300회 이상 써도 드리프트가 없습니다.',
-          capEn: 'Up to 3 accent clusters per term merge with an elastic phoneme tether—zero long-term drift.',
+          statusKo: '쓸수록 내 발음에 맞춤', statusEn: 'Tuned to your voice',
+          capKo: '글자만 기계적으로 바꾸는 게 아니라, 내가 실제로 말하는 소리 자체를 기억해 다음엔 알아서 콕 찝어줘요.',
+          capEn: 'It remembers how you actually speak—so next time it picks the right word on the first try.',
         },
       ];
       const st = states[idx] || states[0];
@@ -1379,7 +1379,7 @@
       vmPullLine.setAttribute('x2', st.pos[0]);   vmPullLine.setAttribute('y2', st.pos[1]);
       vmPushLine.setAttribute('x1', st.voice[0]); vmPushLine.setAttribute('y1', st.voice[1]);
       vmPushLine.setAttribute('x2', st.neg[0]);   vmPushLine.setAttribute('y2', st.neg[1]);
-      if (vmStatus) vmStatus.textContent = st.status;
+      if (vmStatus) vmStatus.textContent = isKo ? st.statusKo : st.statusEn;
       if (vmCaption) vmCaption.textContent = isKo ? st.capKo : st.capEn;
     }
 
