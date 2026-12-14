@@ -107,8 +107,8 @@ brew install --cask idiolect</code></pre>
       <p>
         일반적인 음성 입력기는 <strong>순정 ASR(음성→문자)</strong> 뒤에 <strong>별도 LLM(문자→정제)</strong>을 붙이는 2-Stage 구조를 쓰거나,
         고정 가중치 Whisper 모델을 그대로 실행합니다. Idiolect는 <code>Qwen3-ASR-0.6B</code>를 한국어·영어·일본어·중국어 4개 언어 받아쓰기에 맞춰
-        <strong>1-Pass로 파인튜닝</strong>한 <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer"><strong>Idiolect-ASR 0.6B Global (v0.6, 8-bit MLX) ↗</strong></a>와
-        <strong>Audio RAG V5 · 18층 LayerNorm 공동 적응</strong>을 결합해 단일 추론(<code>~158ms</code>)으로 정제된 문장을 출력합니다.
+        <strong>1-Pass로 파인튜닝</strong>한 <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit" target="_blank" rel="noreferrer"><strong>Idiolect-ASR 0.6B Global (v0.8, 8-bit MLX) ↗</strong></a>와
+        <strong>Zero-Python Rust 개인화 하네스 · Wake → Dream 이중 적응</strong>을 결합해 단일 추론으로 정제된 문장을 출력합니다.
       </p>
 
       <table>
@@ -181,67 +181,106 @@ brew install --cask idiolect</code></pre>
           <tr>
             <td><strong>1. 오디오 수음</strong></td>
             <td>Swift · CoreAudio HAL</td>
-            <td><code>AudioDeviceCreateIOProcIDWithBlock</code>으로 내장 마이크만 직접 수음 (블루투스 A2DP 스테레오 보호)</td>
+            <td><code>AudioDeviceCreateIOProcIDWithBlock</code>으로 내장 마이크만 직접 수음 (블루투스 A2DP 스테레오 보호, <code>250ms</code> 프리롤)</td>
           </tr>
           <tr>
             <td><strong>2. 실시간 DSP</strong></td>
-            <td>Rust · <code>aec.rs</code> + <code>denoise.rs</code></td>
-            <td>스피커 에코 제거(AEC) + <strong>자동 감지 배경 소음 억제</strong> (조용한 방 <code>&lt;-47dBFS</code> 무손실 바이패스, 시끄러울 때만 80Hz HPF + Wiener 자동 활성, <code>&lt;0.3ms</code>)</td>
+            <td>Rust · <code>aec.rs</code> + <code>denoise.rs</code> + <code>cadence.rs</code></td>
+            <td>스피커 에코 제거(AEC) + <strong>자동 감지 배경 소음 억제</strong>(조용한 방 무손실 바이패스, 소음 시 80Hz HPF + Wiener) + 긴 침묵 압축 (<code>&lt;0.3ms</code>)</td>
           </tr>
           <tr>
-            <td><strong>3. Audio RAG V5+ 검색</strong></td>
-            <td>NumPy · <code>packages/idiolect</code></td>
-            <td><code>Two-Tower v0.3 (0.71 MB, 4/6/9 멀티스케일 + Z-Score)</code> + <code>가변 슬라이싱 Acoustic RAG (K=3 K-Means)</code> + <code>Confirmed-Only Phonetic NMS (≥0.70)</code> + <code>Online Wide+FM &amp; 자동 rank_w</code>로 핵심 후보 최대 8개 선별 (<code>&lt;1ms</code>)</td>
+            <td><strong>3. 개인화 음향 인코딩</strong></td>
+            <td>C++20 MLX · <code>libidiolect_mlx.dylib</code></td>
+            <td>Whisper 128-Mel → 3× Conv2d(<code>h0 [T, 896]</code>) → <strong>개인화 18층 인코더 LayerNorm(<code>137 KB</code>)</strong> → 정렬된 음향 특징 <code>af [T, 1024]</code></td>
           </tr>
           <tr>
-            <td><strong>4. 1-Pass 음성 인식</strong></td>
-            <td>MLX Daemon · <code>Idiolect-ASR Global v0.6</code></td>
-            <td><code>18층 Audio-Tower LN-Only (132 KB)</code> + <strong>100% 동결 28층 LLM 디코더</strong>로 <code>mode=clean | style=casual | vocab=… | ctx=…</code> 단일 추론 (<code>~158ms</code>, 5분 미사용 시 자동 메모리 해제)</td>
+            <td><strong>4. 음향 힌트 검색</strong></td>
+            <td>Rust · <code>crates/idiolect-core</code></td>
+            <td>전체 단어장 풀(최대 120개)을 <code>Two-Tower v0.3</code>(멀티스케일 4/6/9 + Pull/Push) · <code>AcousticRAG</code>(Zero Hard-Drop <code>K=3</code> K-Means) · <code>OnlineFM</code>으로 조회해 상위 <code>vocab=</code> 4개 선별 (<code>1.185ms</code>)</td>
           </tr>
           <tr>
-            <td><strong>5. 이중 검증 보정</strong></td>
-            <td>NumPy + Rust · <code>audio_verified_post_rescue</code></td>
-            <td>디코더가 놓친 희귀어에 대해 <strong>오디오 매칭 + 음소 유사도(≥0.72) 이중 검증 Post-Rescue</strong>(일반 한국어 오탐 0건)와 확정 개인 사전 치환만 적용 (<code>polish.rs</code> 바이패스)</td>
+            <td><strong>5. 순수 신경망 디코딩</strong></td>
+            <td>C++20 MLX · <code>Idiolect-ASR v0.8 (8-bit)</code></td>
+            <td>하위 0~17층 동결 + 상위 18~27층 <strong>이중 LoRA 가산 슬롯</strong>(<code>verbatim_lora &lt;5ms</code> + <code>personal_lora 646KB</code>)으로 직접 출력 (<code>~80–95ms</code>, 사후 <code>Post-Rescue</code> 치환 없음). 선택형 한국어 BART GEC(<code>~28ms</code>)는 영문·코드 토큰 불변 가드레일 아래에서만 적용</td>
           </tr>
           <tr>
             <td><strong>6. 커서 안전 입력</strong></td>
             <td>Swift · <code>OriginTargetAnchor</code></td>
-            <td>멀티-UTI 클립보드 스냅샷/복원 + Accessibility 포커스 앵커로 원래 앱의 커서 위치에 정확히 입력</td>
+            <td>1순위 AX 직접 주입 / 2순위 멀티-UTI 클립보드 백업·복원으로 원래 앱의 커서 위치에 정확히 입력</td>
           </tr>
         </tbody>
       </table>
 
-      <h2 id="adaptation">5. Audio RAG V5 &amp; 18층 LayerNorm 공동 적응</h2>
+      <h2 id="adaptation">5. Wake → Dream 개인화 루프 (실시간 vs 드리밍)</h2>
       <p>
-        Idiolect는 평소처럼 말하고 오타를 고치는 일상 행동 자체가 <strong>즉시 메모리 갱신(&lt;1ms)</strong>과
-        <strong>백그라운드 공동 적응(~8초)</strong>으로 흘러들어가도록 설계되었습니다.
+        Idiolect의 개인화는 <strong>“지금 당장 고친 단어를 다음 문장에 바로 쓰는 실시간 기억(Wake)”</strong>과,
+        <strong>“Mac이 쉬는 빈 시간에 기억을 정리하고 모델 가중치 자체에 녹여내는 드리밍(Dream)”</strong> 2단계 루프로 돌아갑니다.
       </p>
 
-      <h3>루프 1 · 어휘 자동 편입 &amp; Audio RAG V5+ (<code>packages/idiolect</code>)</h3>
-      <ul>
-        <li><strong>Two-Tower <code>v0.3</code> (<code>0.71 MB</code>, 멀티스케일 <code>4/6/9</code> + Z-Score) + Pull/Push</strong>: 방금 말한 <code>audio_tower</code> 특징을 짧은/중간/긴 3가지 폭으로 잘라 전체 사전과 매칭합니다. 교정 시 정답은 카운트 기반 수축으로 당기고(<strong>Positive Pull</strong>), 오인식 단어는 밀어내며(<strong>Contrastive Push</strong>), 표준 음소 탄성 앵커로 장기 드리프트를 방지합니다.</li>
-        <li><strong>가변 음절 슬라이싱 + Zero Hard-Drop <code>K=3</code> K-Means Acoustic RAG</strong>: 문장 내 단어 위치와 음절 길이에 맞는 구간만 잘라 저장(순수 한글 2글자 이상 교정어 포함)하고, 4개 이상 쌓이면 아웃라이어 삭제 없이 가장 가까운 두 클러스터만 가중 병합합니다.</li>
-        <li><strong>Confirmed-Only Phonetic NMS (<code>≥0.70</code>) + Online Wide+FM · 자동 <code>rank_w</code></strong>: 발음이 충돌하는 오답 후보를 확정 이력 기준으로 억제하고 온라인 학습 가중치(<code>rank_w</code>)와 FM 교차 특징으로 상위 8개(<code>vocab ≤ 8</code>)만 주입합니다.</li>
-      </ul>
+      <table>
+        <thead>
+          <tr>
+            <th>구분</th>
+            <th>실시간 반영 (Wake Phase)</th>
+            <th>빈 시간 드리밍 (Dream Phase)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>언제 실행되나?</strong></td>
+            <td>사용자가 오타를 고친 직후 <strong>즉시 (<code>&lt;2ms</code>)</strong></td>
+            <td>Mac 유휴 5분↑(또는 충전 3분↑) &amp; 미반영 교정 3건↑<br /><em>(받아쓰기 단축키 시 <code>&lt;200ms</code> 즉시 중단·양보)</em></td>
+          </tr>
+          <tr>
+            <td><strong>무엇을 바꾸나?</strong></td>
+            <td><strong>Rust 외부 메모리</strong> (<code>rust_harness_state.bin</code>) + 단어장</td>
+            <td>① Rust 메모리 <strong>프루닝·재클러스터링</strong> + ② <strong>신경망 가중치</strong> (인코더 LN + 디코더 LoRA)</td>
+          </tr>
+          <tr>
+            <td><strong>구체적 동작</strong></td>
+            <td>
+              • <code>Two-Tower</code> Empirical Bayes <strong>Pull</strong> / Contrastive <strong>Push</strong><br />
+              • <code>AcousticRAG</code> <strong>Zero Hard-Drop <code>K=3</code></strong> 온라인 K-Means<br />
+              • <code>OnlineFM</code> 앱·언어·맥락 1-step 갱신<br />
+              • <code>h0.f16</code> + <code>af.f16</code> 경량 특징 링버퍼 저장 (원본 음성 0%)
+            </td>
+            <td>
+              • <strong>Stage 1 (Rust, <code>&lt;2ms</code>)</strong>: 가중치 감쇠(<code>×0.95</code>) · 저가중치 노이즈 <strong>프루닝</strong>(확정어 <code>confirm≥2</code> 보호) · 전역 <code>K=3</code> <strong>클러스터링</strong> · 탄성 음소 보정(<code>+0.04</code>)<br />
+              • <strong>Stage 2A (C++ MLX, <code>~3.0s</code>)</strong>: <strong>18층 인코더 LN (<code>137 KB</code>)</strong> — 발음·억양·마이크 톤 정렬 (<code>L2 Anchor λ=2.0</code>)<br />
+              • <strong>Stage 2B (C++ MLX, <code>~1.3s</code>)</strong>: <strong>상위 10층 디코더 Personal LoRA (<code>646 KB</code>, <code>r=4</code>)</strong> — 고유명사·표기·말투 흡수 (60:40 리플레이)
+            </td>
+          </tr>
+          <tr>
+            <td><strong>안전장치</strong></td>
+            <td><code>learning.rs</code> Anti-Poisoning(<code>화요일→목요일</code> 기각) + <code>lastPreGecText</code> GEC 원복 감지</td>
+            <td><strong>Keep / Discard 검증 게이트</strong>(교정 손실 개선 &amp; 앵커 회귀 <code>≤+0.05</code> 통과 시에만 원자적 커밋, 미통과 시 자동 롤백)</td>
+          </tr>
+          <tr>
+            <td><strong>왜 둘 다 필요한가?</strong></td>
+            <td>단어 하나 고치자마자 <strong>다음 문장부터</strong> 바로 맞추기 위해</td>
+            <td>장기 노이즈를 청소하고, 힌트 없이도 <strong>내 발음·표기·말투 자체</strong>를 모델이 직접 이해하게 만들기 위해</td>
+          </tr>
+        </tbody>
+      </table>
 
-      <h3>루프 2 · 중첩 에디터 AX 사후 수정 감지 &amp; Anti-Poisoning</h3>
-      <ul>
-        <li>입력 후 20초간(PCM 버퍼 25초 유지) <code>120ms</code> 주기로 포커스 필드를 관찰합니다. Electron/Chromium·Lexical·ProseMirror 리치 에디터 대응을 위해 최대 2단계 부모 컨테이너 탐색, 자식 <code>kAXStringForRange</code> 조회, NBSP/ZWSP 정규화 범위 탐색을 사용합니다.</li>
-        <li>AX baseline 확보에 실패한 경우에는 오답을 정상 발화(<code>positive</code>)로 오염시키지 않고 안전하게 스킵하며, <code>learning.rs</code>가 오타 교정과 단순 의도 변경(<code>화요일 → 목요일</code>)을 분리합니다.</li>
-      </ul>
-
-      <h3>루프 3 · Wake → Dream 3단계 개인화 (프루닝 · K=3 클러스터링 · 인코더 LN + 디코더 LoRA)</h3>
       <img class="doc-diagram" src="../assets/readme/dreaming-loop-ko.svg" alt="Wake to Dream 3단계 온디바이스 개인화 방법론 (Figure 2)" />
       <p style="font-size: 0.88rem; color: var(--faint); margin-top: -8px;">
         원본 벡터 다운로드: <a href="../assets/readme/dreaming-loop-ko.svg" target="_blank">Figure 2 한국어 SVG ↗</a>
       </p>
+
+      <h3>Wake Phase · 실시간 수정 감지 &amp; 즉시 기억 (<code>&lt;2ms</code>)</h3>
       <ul>
-        <li><strong>경량 경험 버퍼 (원본 음성 0%)</strong>: 교정 시 Rust <code>PersonalHarness</code>(Pull/Push · <code>K=3</code> K-Means · OnlineFM)에 즉시(<code>&lt;2ms</code>) 반영하고, Conv 직후 <code>h0</code>(<code>[T, 896]</code>)와 인코더 출력 <code>af</code>(<code>[T, 1024]</code>) <code>fp16</code> 특징만 최대 120건 링버퍼에 저장합니다. (MLX 추론 경로는 사후 <code>Post-Rescue</code> 없이 순수 신경망 디코딩만 사용)</li>
-        <li><strong>자동 학습 스케줄러 &amp; 즉시 양보</strong>: <code>빈 시간에 자동</code>(무입력 5분↑ · 배터리 30%↑ · 미반영 교정 3건↑), <code>충전 중만</code>, <code>직접 누를 때만</code> 중 선택 가능하며, 받아쓰기 시작 시 <code>&lt;200ms</code> 안에 즉시 중단합니다.</li>
-        <li><strong>Stage 1 · Rust 프루닝 &amp; 클러스터링 (<code>&lt;2ms</code>)</strong>: 오래된 클러스터 가중치 감쇠(<code>0.95</code>), 저가중치 노이즈 프루닝(확정어 <code>confirm ≥ 2</code> 보호), 전역 Zero Hard-Drop <code>K=3</code> K-Means 재클러스터링, 탄성 음소 앵커 보정(<code>+0.04</code>).</li>
-        <li><strong>Stage 2A · C++20 MLX 18층 인코더 LayerNorm (<code>137 KB</code>, <code>~3.0초</code>)</strong>: 발음·억양·마이크 톤 정렬을 위해 <code>h0</code>에서 <code>audio_tower</code> 전체 18층 LN(<code>74</code>개 텐서)을 L2 Anchor(<code>λ=2.0</code>, 실측 앵커 드리프트 <code>+0.0003</code>) + Keep/Discard 게이트로 학습합니다.</li>
+        <li><strong>PostEditWatcher &amp; Anti-Poisoning</strong>: 주입 후 20초간 <code>120ms</code> 주기로 입력창을 관찰하며(Electron/Lexical/ProseMirror 2단계 AX 탐색), <code>learning.rs</code>가 음소·자모 유사도로 오타 교정과 단순 내용 변경(<code>화요일 → 목요일</code>)을 분리합니다. 한국어 GEC 보정을 사용자가 원복한 경우(<code>lastPreGecText</code>)에도 ASR 오학습을 자동 차단합니다.</li>
+        <li><strong>Two-Tower Pull / Push + Zero Hard-Drop <code>K=3</code> K-Means</strong>: 교정 즉시 정답 단어는 관측 횟수 기반 Empirical Bayes Pull로 당기고 오인식 단어는 Contrastive Push로 밀어내며, 가변 음절 슬라이싱으로 단어당 최대 <code>K=3</code>개 서브 발음 클러스터를 유지합니다.</li>
+        <li><strong>경량 특징 링버퍼 (원본 WAV 0%)</strong>: 단일 패스(<code>idiolect_mlx_encode_audio_with_h0</code>)로 추출한 <code>h0.f16</code>(<code>[T, 896]</code>)와 <code>af.f16</code>(<code>[T, 1024]</code>)만 최대 120건 저장하며, 확정 교정 시 최근 90초 내 미확정 앵커를 자동 제거해 앵커 오염을 방지합니다.</li>
+      </ul>
+
+      <h3>Dream Phase · 빈 시간 3단계 정리 &amp; 이중 신경망 흡수</h3>
+      <ul>
+        <li><strong>Stage 1 · Rust 프루닝 &amp; 클러스터링 (<code>&lt;2ms</code>)</strong>: 오래된 클러스터 가중치 감쇠(<code>0.95</code>), 저가중치 노이즈 프루닝(확정어 <code>confirm ≥ 2</code> 보호), 전역 <code>K=3</code> K-Means 재클러스터링, 표준 음소 탄성 앵커 보정(<code>+0.04</code>).</li>
+        <li><strong>Stage 2A · C++20 MLX 18층 인코더 LayerNorm (<code>137 KB</code>, <code>~3.0초</code>)</strong>: 발음·억양·마이크 톤 정렬을 위해 <code>h0</code>에서 <code>audio_tower</code> 전체 18층 LN(<code>74</code>개 텐서)을 매번 베이스 가중치에서 시작해 L2 Anchor(<code>λ=2.0</code>, 실측 앵커 드리프트 <code>+0.0003</code>) + Keep/Discard 게이트로 학습합니다.</li>
         <li><strong>Stage 2B · C++20 MLX 상위 10층 디코더 Personal LoRA (<code>646 KB</code>, <code>r=4</code>, <code>~1.3초</code>)</strong>: 하위 0~17 레이어는 동결·캐싱하고 상위 10층(<code>layers 18..27</code>, <code>q/v/o_proj</code>)만 <code>mx::value_and_grad</code> + AdamW 60:40 리플레이 + Keep/Discard 게이트로 학습하며, <code>verbatim_lora</code>(<code>&lt;5ms</code>)와 독립 가산 합성됩니다.</li>
-        <li><strong>선택형 한국어 BART GEC (<code>~28ms</code>)</strong>: 한국어 Clean 모드에서 선택 활성화 시 영문·코드 토큰 불변 가드레일과 GEC 원복 감지(<code>lastPreGecText</code>)로 오보정·오학습을 차단합니다.</li>
+        <li><strong>즉시 양보 (Preemption)</strong>: C++ 학습 루프가 매 스텝마다 <code>std::atomic&lt;bool&gt;</code> 취소 플래그를 확인해 받아쓰기 시작 시 <code>&lt;200ms</code> 안에 즉시 중단하고 받아쓰기를 최우선 실행합니다.</li>
       </ul>
 
       <h3>네이티브 C++20 MLX · 이중 LoRA · 드리밍 실측 성능 (Apple Silicon)</h3>
@@ -416,7 +455,14 @@ cargo test --workspace
         <strong>키체인 접근 → 인증서 지원 → 인증서 생성</strong>에서 이름 <code>Idiolect Dev</code>, 유형 <strong>코드 서명</strong>으로 자체 인증서를 한 번 만들어 두면 <code>./scripts/build_app.sh</code>가 자동 감지해 이후 재빌드해도 권한이 유지됩니다.
       </div>
 
-      <h2 id="changelog">8. 릴리즈 노트 (변경 이력)</h2>
+      <h2 id="changelog">9. 릴리즈 노트 (변경 이력)</h2>
+
+      <h3>v0.6.5 <small style="font-weight: 400; color: var(--faint);">(2026-12-15 · Latest)</small></h3>
+      <ul>
+        <li><strong>Zero-Python 네이티브 3단계 드리밍 완성</strong>: Rust 프루닝·전역 <code>K=3</code> 클러스터링(<code>&lt;2ms</code>) + C++20 MLX 18층 인코더 LN(<code>137 KB</code>, <code>~3.0s</code>, <code>L2 Anchor λ=2.0</code>) + 상위 10층 디코더 Personal LoRA(<code>646 KB</code>, <code>r=4</code>, <code>~1.3s</code>, 60:40 리플레이) + Keep/Discard 게이트 + <code>&lt;200ms</code> 즉시 양보 스케줄러를 통합했습니다.</li>
+        <li><strong>순수 신경망 디코딩 &amp; 전체 단어장 음향 검색</strong>: MLX 경로에서 Apple 초안 사전 필터와 사후 <code>Post-Rescue</code>를 제거해 최대 120개 단어장을 Rust 음향 하네스로 직접 조회합니다.</li>
+        <li><strong>한국어 BART GEC 보호 장치</strong>: 영문·코드 토큰 불변 가드레일과 GEC 원복 감지(<code>lastPreGecText</code>)를 추가했습니다.</li>
+      </ul>
 
       <h3>v0.6.0-preview <small style="font-weight: 400; color: var(--faint);">(2026-12-14 · Prerelease)</small></h3>
       <ul>
