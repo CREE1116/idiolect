@@ -100,7 +100,7 @@
 </head>
 <body>
 
-  <header class="header">
+  <header class="header header-auto-hide" id="site-header">
     <div class="header-inner">
       <a href="#intro" class="brand">
         <svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="26" height="26" aria-hidden="true">
@@ -841,6 +841,7 @@
     const mascotEl = document.getElementById('hero-mascot');
     const rotatorEl = document.getElementById('mascot-rotator');
     const copyBlockEl = document.getElementById('hero-copy-block');
+    const siteHeaderEl = document.getElementById('site-header');
     const introCueEl = document.getElementById('intro-cue');
 
     function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -912,6 +913,11 @@
         pulseRings();
       } else if (p < 0.02) {
         ringTriggered = false;
+      }
+
+      // Reveal top navigation bar right as the dog finishes its "Woof!" and starts shrinking
+      if (siteHeaderEl) {
+        siteHeaderEl.classList.toggle('visible', p >= 0.32);
       }
 
       // Opening scroll cue fades out quickly

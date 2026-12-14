@@ -2571,3 +2571,29 @@ footer a:hover {
 .vec-action-btn span {
   font-size: 14px;
 }
+
+/* Landing page header: hidden during big-dog opening, glides down right as dog shrinks */
+.header.header-auto-hide {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+}
+
+.header.header-auto-hide.visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header.header-auto-hide {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
