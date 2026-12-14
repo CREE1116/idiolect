@@ -23,7 +23,7 @@
   <meta name="twitter:description" content="100% local, free Mac voice typing that gets more accurate the more you use it." />
   <meta name="twitter:image" content="https://cree1116.github.io/idiolect/assets/readme/og-cover.png?v=3" />
   <link rel="icon" type="image/svg+xml" href="assets/AppIcon.svg" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -827,8 +827,9 @@
 
     function pulseRings() {
       mascotEl.classList.remove('ringing');
-      void mascotEl.offsetWidth;
-      mascotEl.classList.add('ringing');
+      requestAnimationFrame(() => {
+        mascotEl.classList.add('ringing');
+      });
     }
 
     function playHappyClick() {
@@ -842,23 +843,37 @@
       }, 1200);
     }
 
-    function scrubHero() {
+    let heroMetrics = null;
+    let lastMeasuredWidth = 0;
+
+    function measureHero(force) {
+      const w = window.innerWidth;
+      // Ignore mobile browser URL-bar height-only resize jitter mid-scroll
+      if (!force && heroMetrics && Math.abs(w - lastMeasuredWidth) < 2) {
+        return;
+      }
+      lastMeasuredWidth = w;
       const stickyRect = stickyEl.getBoundingClientRect();
       const slotRect = slotEl.getBoundingClientRect();
-      const runwayRect = runwayEl.getBoundingClientRect();
+      const runwayTop = runwayEl.getBoundingClientRect().top + window.scrollY;
       const maxScroll = Math.max(1, runwayEl.offsetHeight - stickyRect.height);
-      const p = clamp01((-runwayRect.top) / maxScroll);
-
-      // Start: full-screen centered big mascot
-      const startX = stickyRect.width / 2;
-      const startY = stickyRect.height / 2 - 12;
       const startSize = Math.min(stickyRect.width * 0.72, stickyRect.height * 0.68, 520);
-      const startScale = startSize / 420;
+      heroMetrics = {
+        runwayTop,
+        maxScroll,
+        startX: stickyRect.width / 2,
+        startY: stickyRect.height / 2 - 12,
+        startScale: startSize / 420,
+        endX: (slotRect.left - stickyRect.left) + slotRect.width / 2,
+        endY: (slotRect.top - stickyRect.top) + slotRect.height / 2,
+        endScale: slotRect.width / 420
+      };
+    }
 
-      // End: pixel-exact center of the original hero companion slot
-      const endX = (slotRect.left - stickyRect.left) + slotRect.width / 2;
-      const endY = (slotRect.top - stickyRect.top) + slotRect.height / 2;
-      const endScale = slotRect.width / 420;
+    function scrubHero() {
+      if (!heroMetrics) measureHero(true);
+      const m = heroMetrics;
+      const p = clamp01((window.scrollY - m.runwayTop) / m.maxScroll);
 
       // Phase 1 (p: 0.02 -> 0.30): Happy "Woof!" hop & single crisp head shake in place (NO shrinking yet)
       const barkP = clamp01((p - 0.02) / 0.28);
@@ -871,9 +886,9 @@
 
       // Phase 2 (p: 0.32 -> 0.80): Shake is done; glide & shrink cleanly into the hero slot
       const moveP = easeInOutCubic(clamp01((p - 0.32) / 0.48));
-      const x = startX + (endX - startX) * moveP;
-      const y = startY + barkHopY + (endY - startY) * moveP;
-      const scale = (startScale + (endScale - startScale) * moveP) * barkPopScale;
+      const x = m.startX + (m.endX - m.startX) * moveP;
+      const y = m.startY + barkHopY + (m.endY - m.startY) * moveP;
+      const scale = (m.startScale + (m.endScale - m.startScale) * moveP) * barkPopScale;
 
       mascotEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
       rotatorEl.style.transform = `rotate(${wagDeg.toFixed(2)}deg)`;
@@ -919,7 +934,13 @@
         });
       }
     }, { passive: true });
-    window.addEventListener('resize', scrubHero, { passive: true });
+    window.addEventListener('resize', () => {
+      measureHero(false);
+      scrubHero();
+    }, { passive: true });
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => { measureHero(true); scrubHero(); }, 120);
+    }, { passive: true });
 
     // Scroll reveal for below-the-fold sections
     const revealObs = new IntersectionObserver((entries) => {
@@ -1179,7 +1200,14 @@
       enterAct(act, force);
     }
 
+    let reelVisible = false;
+    let reelRafId = 0;
+
     function reelTick(now) {
+      if (!reelVisible) {
+        reelRafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0, (now - reelLastFrameTs) / 1000));
       reelLastFrameTs = now;
 
@@ -1192,7 +1220,7 @@
         if (Math.abs(reelTarget - reelCurrent) < 0.0005) reelCurrent = reelTarget;
       }
       renderReel(reelCurrent, false);
-      requestAnimationFrame(reelTick);
+      reelRafId = requestAnimationFrame(reelTick);
     }
 
     reelStepBtns.forEach(btn => {
@@ -1229,7 +1257,18 @@
       }, { passive: true });
     }
 
-    if (reelSection) requestAnimationFrame(reelTick);
+    if (reelSection) {
+      renderReel(0, true);
+      const reelObs = new IntersectionObserver((entries) => {
+        const isIn = entries.some(e => e.isIntersecting);
+        reelVisible = isIn;
+        if (isIn && !reelRafId) {
+          reelLastFrameTs = performance.now();
+          reelRafId = requestAnimationFrame(reelTick);
+        }
+      }, { rootMargin: '200px 0px' });
+      reelObs.observe(reelSection);
+    }
 
     // -----------------------------------------------------------------------
     // Real-World Before / After Scenario Switcher (#audio-craft)
