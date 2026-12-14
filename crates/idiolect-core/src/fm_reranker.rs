@@ -199,6 +199,50 @@ impl OnlineFMReranker {
         self.updates += 1;
         p
     }
+
+    pub fn export_touched_buckets(&self) -> Vec<(u32, f32, f32, Vec<f32>, Vec<f32>)> {
+        let mut out = Vec::new();
+        for idx in 0..self.num_buckets {
+            if self.g_w[idx] > 1.0 + 1e-6 || self.w[idx].abs() > 1e-6 {
+                let base = idx * self.k_dim;
+                out.push((
+                    idx as u32,
+                    self.w[idx],
+                    self.g_w[idx],
+                    self.v[base..base + self.k_dim].to_vec(),
+                    self.g_v[base..base + self.k_dim].to_vec(),
+                ));
+            }
+        }
+        out
+    }
+
+    pub fn restore_state(
+        &mut self,
+        w0: f32,
+        g_w0: f32,
+        updates: u64,
+        buckets: &[(u32, f32, f32, Vec<f32>, Vec<f32>)],
+    ) {
+        self.w0 = w0;
+        self.g_w0 = g_w0.max(1.0);
+        self.updates = updates;
+        for (idx_u32, w_val, gw_val, v_vec, gv_vec) in buckets {
+            let idx = *idx_u32 as usize;
+            if idx >= self.num_buckets || v_vec.len() != self.k_dim || gv_vec.len() != self.k_dim {
+                continue;
+            }
+            self.w[idx] = *w_val;
+            self.g_w[idx] = gw_val.max(1.0);
+            let base = idx * self.k_dim;
+            self.v[base..base + self.k_dim].copy_from_slice(v_vec);
+            self.g_v[base..base + self.k_dim].copy_from_slice(gv_vec);
+        }
+    }
+
+    pub fn g_w0(&self) -> f32 {
+        self.g_w0
+    }
 }
 
 #[cfg(test)]

@@ -553,4 +553,50 @@ final class RustPersonalHarnessHandle: @unchecked Sendable {
         else { return (text, 0) }
         return (outText, obj["rescued"] as? Int ?? 0)
     }
+
+    @discardableResult
+    func save(to path: String) -> Bool {
+        lock.withLock {
+            path.withCString { idiolect_harness_save(handle, $0) != 0 }
+        }
+    }
+
+    @discardableResult
+    func load(from path: String) -> Bool {
+        lock.withLock {
+            path.withCString { idiolect_harness_load(handle, $0) != 0 }
+        }
+    }
+
+    func clear() {
+        lock.withLock {
+            idiolect_harness_clear(handle)
+        }
+    }
+
+    func stats() -> (acousticVectors: Int, personalPrototypes: Int, uniqueTerms: Int, fmUpdates: Int) {
+        let raw: String = lock.withLock {
+            guard let cOut = idiolect_harness_stats(handle) else { return "" }
+            defer { idiolect_free_str(cOut) }
+            return String(cString: cOut)
+        }
+        guard let rData = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: rData) as? [String: Any]
+        else { return (0, 0, 0, 0) }
+        return (
+            obj["acoustic_vectors"] as? Int ?? 0,
+            obj["personal_prototypes"] as? Int ?? 0,
+            obj["unique_terms"] as? Int ?? 0,
+            obj["fm_updates"] as? Int ?? 0
+        )
+    }
+
+    func ragMapJSON() -> Data? {
+        let raw: String = lock.withLock {
+            guard let cOut = idiolect_harness_rag_map(handle) else { return "" }
+            defer { idiolect_free_str(cOut) }
+            return String(cString: cOut)
+        }
+        return raw.data(using: .utf8)
+    }
 }

@@ -114,6 +114,23 @@ char* idiolect_harness_post_rescue(
     const char* hits_json_utf8
 );
 
+/// Saves PersonalHarness learned state (AcousticRAG, personal prototypes, FM) to `path_utf8`.
+/// Returns 1 on success, 0 on failure.
+int32_t idiolect_harness_save(PersonalHarness* h, const char* path_utf8);
+
+/// Loads PersonalHarness learned state from `path_utf8`.
+/// Returns 1 on success, 0 on failure.
+int32_t idiolect_harness_load(PersonalHarness* h, const char* path_utf8);
+
+/// Clears all learned personal memory (AcousticRAG, personal prototypes, FM).
+void idiolect_harness_clear(PersonalHarness* h);
+
+/// Returns JSON statistics for the PersonalHarness (caller frees with `idiolect_free_str`).
+char* idiolect_harness_stats(PersonalHarness* h);
+
+/// Returns 2D-projected AcousticRAG memory map JSON (caller frees with `idiolect_free_str`).
+char* idiolect_harness_rag_map(PersonalHarness* h);
+
 #ifdef __cplusplus
 }
 #endif

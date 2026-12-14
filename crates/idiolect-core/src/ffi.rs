@@ -361,3 +361,69 @@ pub extern "C" fn idiolect_harness_post_rescue(
     ]);
     into_raw_c_string(out.to_string())
 }
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_save(h: *mut PersonalHarness, path_utf8: *const c_char) -> i32 {
+    if h.is_null() {
+        return 0;
+    }
+    let Some(path) = cstr_to_string(path_utf8) else {
+        return 0;
+    };
+    let harness = unsafe { &*h };
+    if harness.save_state(std::path::Path::new(&path)).is_ok() {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_load(h: *mut PersonalHarness, path_utf8: *const c_char) -> i32 {
+    if h.is_null() {
+        return 0;
+    }
+    let Some(path) = cstr_to_string(path_utf8) else {
+        return 0;
+    };
+    let harness = unsafe { &mut *h };
+    if harness.load_state(std::path::Path::new(&path)).is_ok() {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_clear(h: *mut PersonalHarness) {
+    if !h.is_null() {
+        unsafe {
+            (*h).clear_memory();
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_stats(h: *mut PersonalHarness) -> *mut c_char {
+    if h.is_null() {
+        return into_raw_c_string(r#"{"ok":false,"error":"null handle"}"#.to_string());
+    }
+    let harness = unsafe { &*h };
+    let out = obj(vec![
+        ("ok", JsonValue::Bool(true)),
+        ("acoustic_vectors", JsonValue::Number(harness.acoustic_rag.total_vectors() as f64)),
+        ("personal_prototypes", JsonValue::Number(harness.personal_tt.len() as f64)),
+        ("unique_terms", JsonValue::Number(harness.unique_term_count() as f64)),
+        ("fm_updates", JsonValue::Number(harness.fm.updates as f64)),
+    ]);
+    into_raw_c_string(out.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_rag_map(h: *mut PersonalHarness) -> *mut c_char {
+    if h.is_null() {
+        return into_raw_c_string(r#"{"nodes":[],"edges":[],"total_vectors":0}"#.to_string());
+    }
+    let harness = unsafe { &*h };
+    into_raw_c_string(harness.rag_map_json())
+}

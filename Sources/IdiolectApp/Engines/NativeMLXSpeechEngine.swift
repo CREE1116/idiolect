@@ -32,24 +32,67 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private var loadedModelDir: String = ""
     private let lock = NSLock()
     private let harness: RustPersonalHarnessHandle?
+    private let harnessStatePath: String
 
     static var defaultRuntimeDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         return base.appendingPathComponent("Idiolect/runtime/mlx", isDirectory: true)
     }
 
+    static var defaultHarnessStateURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent("Idiolect/personal_lora/rust_harness_state.bin")
+    }
+
+    static func locateTwoTowerNPZPath() -> String? {
+        let fm = FileManager.default
+        var candidates: [String] = []
+        if let res = Bundle.main.resourceURL {
+            candidates.append(res.appendingPathComponent("qwen_two_tower_v0.3.npz").path)
+            candidates.append(res.appendingPathComponent("qwen_two_tower_v0.1.npz").path)
+        }
+        candidates.append(defaultRuntimeDirectory.appendingPathComponent("qwen_two_tower_v0.3.npz").path)
+        if Bundle.main.bundleURL.pathExtension != "app" {
+            let cwd = URL(fileURLWithPath: fm.currentDirectoryPath)
+            candidates.append(cwd.appendingPathComponent("training/idiolect-asr/checkpoints/qwen_two_tower_v0.3.npz").path)
+        }
+        return candidates.first { fm.fileExists(atPath: $0) }
+    }
+
     static func locateDylibPath() -> String? {
-        let candidates: [String] = [
-            defaultRuntimeDirectory.appendingPathComponent("libidiolect_mlx.dylib").path,
-            Bundle.main.resourceURL?.appendingPathComponent("libidiolect_mlx.dylib").path ?? "",
-        ]
-        for path in candidates where !path.isEmpty && FileManager.default.fileExists(atPath: path) {
-            return path
+        let fm = FileManager.default
+        let runtimeDir = defaultRuntimeDirectory
+        let libmlxInRuntime = runtimeDir.appendingPathComponent("libmlx.dylib").path
+        let metallibInRuntime = runtimeDir.appendingPathComponent("mlx.metallib").path
+        guard fm.fileExists(atPath: libmlxInRuntime), fm.fileExists(atPath: metallibInRuntime) else {
+            return nil
+        }
+
+        let runtimeDylib = runtimeDir.appendingPathComponent("libidiolect_mlx.dylib").path
+        if fm.fileExists(atPath: runtimeDylib) {
+            return runtimeDylib
+        }
+
+        // If bundled inside .app/Contents/Resources, stage it next to libmlx.dylib so @loader_path resolves cleanly.
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("libidiolect_mlx.dylib"),
+           fm.fileExists(atPath: bundled.path) {
+            try? fm.createDirectory(at: runtimeDir, withIntermediateDirectories: true)
+            let dest = runtimeDir.appendingPathComponent("libidiolect_mlx.dylib")
+            if !fm.fileExists(atPath: dest.path) {
+                try? fm.copyItem(at: bundled, to: dest)
+            }
+            if fm.fileExists(atPath: dest.path) {
+                return dest.path
+            }
         }
         return nil
     }
 
-    init?(twoTowerNPZPath: String? = nil) {
+    static var isRuntimeAvailable: Bool {
+        locateDylibPath() != nil
+    }
+
+    init?(twoTowerNPZPath: String? = nil, statePath: String? = nil) {
         guard let dylibPath = Self.locateDylibPath(),
               let h = dlopen(dylibPath, RTLD_NOW | RTLD_LOCAL)
         else {
@@ -73,7 +116,14 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         self.fnFreeFloats = unsafeBitCast(pFreeFloats, to: FnFreeFloats.self)
         self.fnDecode = unsafeBitCast(pDecode, to: FnDecode.self)
         self.fnFreeStr = unsafeBitCast(pFreeStr, to: FnFreeStr.self)
-        self.harness = RustPersonalHarnessHandle(twoTowerNPZPath: twoTowerNPZPath)
+
+        let resolvedNPZ = twoTowerNPZPath ?? Self.locateTwoTowerNPZPath()
+        let resolvedState = statePath ?? Self.defaultHarnessStateURL.path
+        self.harnessStatePath = resolvedState
+        self.harness = RustPersonalHarnessHandle(twoTowerNPZPath: resolvedNPZ)
+        if FileManager.default.fileExists(atPath: resolvedState) {
+            _ = self.harness?.load(from: resolvedState)
+        }
     }
 
     deinit {
@@ -81,6 +131,24 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             fnFree(ptr)
         }
         dlclose(dylibHandle)
+    }
+
+    var isModelLoaded: Bool {
+        lock.withLock { enginePtr != nil }
+    }
+
+    var uniqueTermCount: Int {
+        harness?.stats().uniqueTerms ?? 0
+    }
+
+    func unloadModel() {
+        lock.withLock {
+            if let old = enginePtr {
+                fnFree(old)
+                enginePtr = nil
+                loadedModelDir = ""
+            }
+        }
     }
 
     func ensureModelLoaded(modelDir: String) -> Bool {
@@ -169,5 +237,60 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             }
             return (rawDecoded, audioMatched, 0)
         }
+    }
+
+    /// In-process online personalization (Positive Pull + Contrastive Push + AcousticRAG K=3 + OnlineFM)
+    /// with persistent disk save (`rust_harness_state.bin`). Zero Python required.
+    @discardableResult
+    func learn(
+        pcm16k: [Float],
+        modelDir: String,
+        text: String,
+        terms: [String],
+        isCorrection: Bool,
+        misheardTerm: String = "",
+        appBundleId: String = "",
+        language: String = "Korean"
+    ) -> (acousticVectors: Int, uniqueTerms: Int)? {
+        guard !pcm16k.isEmpty, let h = harness, ensureModelLoaded(modelDir: modelDir) else { return nil }
+        let targetTerms = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !targetTerms.isEmpty else { return nil }
+
+        return lock.withLock {
+            guard let ptr = enginePtr else { return nil }
+            var frames: Int = 0
+            guard let afPtr = pcm16k.withUnsafeBufferPointer({ buf in
+                fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
+            }), frames > 0 else {
+                return nil
+            }
+            defer { fnFreeFloats(afPtr) }
+
+            let afArray = Array(UnsafeBufferPointer(start: afPtr, count: frames * 1024))
+            h.learn(
+                audioFeatures: afArray,
+                frames: frames,
+                dim: 1024,
+                text: text,
+                terms: targetTerms,
+                isCorrection: isCorrection,
+                misheardTerm: misheardTerm,
+                app: appBundleId,
+                lang: language
+            )
+            _ = h.save(to: harnessStatePath)
+            let st = h.stats()
+            return (st.acousticVectors, st.uniqueTerms)
+        }
+    }
+
+    func ragMap() -> AcousticRAGMapResponse? {
+        guard let data = harness?.ragMapJSON() else { return nil }
+        return try? JSONDecoder().decode(AcousticRAGMapResponse.self, from: data)
+    }
+
+    func clearMemory() {
+        harness?.clear()
+        try? FileManager.default.removeItem(atPath: harnessStatePath)
     }
 }

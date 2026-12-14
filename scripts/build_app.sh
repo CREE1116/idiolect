@@ -83,6 +83,10 @@ fi
 if [ -f "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" ]; then
     cp "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" "$APP_DIR/Contents/Resources/idiolect_nano_tcpgen.py"
 fi
+NATIVE_MLX_DYLIB="$HOME/Library/Application Support/Idiolect/runtime/mlx/libidiolect_mlx.dylib"
+if [ -f "$NATIVE_MLX_DYLIB" ]; then
+    cp "$NATIVE_MLX_DYLIB" "$APP_DIR/Contents/Resources/libidiolect_mlx.dylib"
+fi
 if [ -f "$ROOT_DIR/assets/AppIcon.icns" ]; then
     cp "$ROOT_DIR/assets/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi

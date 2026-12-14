@@ -385,6 +385,368 @@ impl PersonalHarness {
             self.prev_terms.drain(0..drain_n);
         }
     }
+
+    pub fn unique_term_count(&self) -> usize {
+        let mut uniq: HashSet<&str> = HashSet::new();
+        for k in self.acoustic_rag.clusters.keys() {
+            uniq.insert(k.as_str());
+        }
+        for k in self.personal_tt.keys() {
+            uniq.insert(k.as_str());
+        }
+        uniq.len()
+    }
+
+    pub fn clear_memory(&mut self) {
+        self.acoustic_rag.clusters.clear();
+        self.personal_tt.clear();
+        self.obs_count.clear();
+        self.confirm.clear();
+        self.prev_terms.clear();
+        self.rank_w = [0.25, 1.40, 0.85, 0.35];
+        self.fm = OnlineFMReranker::new(self.fm.num_buckets, self.fm.k_dim);
+    }
+
+    /// Saves all learned personal harness state (AcousticRAG clusters, personal Two-Tower
+    /// prototypes, observation/confirm counts, rank_w, recent context, and touched FM buckets)
+    /// into a compact binary file with atomic rename.
+    pub fn save_state(&self, path: &Path) -> Result<(), String> {
+        let mut buf: Vec<u8> = Vec::with_capacity(4096);
+        let push_u32 = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
+        let push_u64 = |b: &mut Vec<u8>, v: u64| b.extend_from_slice(&v.to_le_bytes());
+        let push_f32 = |b: &mut Vec<u8>, v: f32| b.extend_from_slice(&v.to_le_bytes());
+        let push_str = |b: &mut Vec<u8>, s: &str| {
+            let bytes = s.as_bytes();
+            b.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            b.extend_from_slice(bytes);
+        };
+        let push_f32_vec = |b: &mut Vec<u8>, v: &[f32]| {
+            b.extend_from_slice(&(v.len() as u32).to_le_bytes());
+            for &x in v {
+                b.extend_from_slice(&x.to_le_bytes());
+            }
+        };
+
+        // Magic + version
+        buf.extend_from_slice(b"IDHRN001");
+        for &w in &self.rank_w {
+            push_f32(&mut buf, w);
+        }
+
+        // obs_count
+        push_u32(&mut buf, self.obs_count.len() as u32);
+        for (k, &v) in &self.obs_count {
+            push_str(&mut buf, k);
+            push_u32(&mut buf, v);
+        }
+
+        // confirm
+        push_u32(&mut buf, self.confirm.len() as u32);
+        for (k, &v) in &self.confirm {
+            push_str(&mut buf, k);
+            push_u32(&mut buf, v);
+        }
+
+        // prev_terms
+        push_u32(&mut buf, self.prev_terms.len() as u32);
+        for t in &self.prev_terms {
+            push_str(&mut buf, t);
+        }
+
+        // personal_tt
+        push_u32(&mut buf, self.personal_tt.len() as u32);
+        for (k, vec) in &self.personal_tt {
+            push_str(&mut buf, k);
+            push_f32_vec(&mut buf, vec);
+        }
+
+        // acoustic_rag clusters
+        push_u32(&mut buf, self.acoustic_rag.clusters.len() as u32);
+        for (k, entries) in &self.acoustic_rag.clusters {
+            push_str(&mut buf, k);
+            push_u32(&mut buf, entries.len() as u32);
+            for e in entries {
+                push_str(&mut buf, &e.term);
+                push_f32(&mut buf, e.weight);
+                push_f32_vec(&mut buf, &e.vec);
+            }
+        }
+
+        // OnlineFMReranker sparse state
+        push_f32(&mut buf, self.fm.w0);
+        push_f32(&mut buf, self.fm.g_w0());
+        push_u64(&mut buf, self.fm.updates);
+        let touched = self.fm.export_touched_buckets();
+        push_u32(&mut buf, touched.len() as u32);
+        for (idx, w_val, gw_val, v_vec, gv_vec) in &touched {
+            push_u32(&mut buf, *idx);
+            push_f32(&mut buf, *w_val);
+            push_f32(&mut buf, *gw_val);
+            push_f32_vec(&mut buf, v_vec);
+            push_f32_vec(&mut buf, gv_vec);
+        }
+
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create_dir_all: {e}"))?;
+        }
+        let tmp = path.with_extension("bin.tmp");
+        std::fs::write(&tmp, &buf).map_err(|e| format!("write tmp: {e}"))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("rename: {e}"))?;
+        Ok(())
+    }
+
+    pub fn load_state(&mut self, path: &Path) -> Result<(), String> {
+        let data = std::fs::read(path).map_err(|e| format!("read: {e}"))?;
+        if data.len() < 8 || &data[0..8] != b"IDHRN001" {
+            return Err("invalid harness state magic".to_string());
+        }
+        let mut pos = 8usize;
+        let read_u32 = |d: &[u8], p: &mut usize| -> Result<u32, String> {
+            if *p + 4 > d.len() {
+                return Err("eof u32".to_string());
+            }
+            let v = u32::from_le_bytes(d[*p..*p + 4].try_into().unwrap());
+            *p += 4;
+            Ok(v)
+        };
+        let read_u64 = |d: &[u8], p: &mut usize| -> Result<u64, String> {
+            if *p + 8 > d.len() {
+                return Err("eof u64".to_string());
+            }
+            let v = u64::from_le_bytes(d[*p..*p + 8].try_into().unwrap());
+            *p += 8;
+            Ok(v)
+        };
+        let read_f32 = |d: &[u8], p: &mut usize| -> Result<f32, String> {
+            if *p + 4 > d.len() {
+                return Err("eof f32".to_string());
+            }
+            let v = f32::from_le_bytes(d[*p..*p + 4].try_into().unwrap());
+            *p += 4;
+            Ok(v)
+        };
+        let read_str = |d: &[u8], p: &mut usize| -> Result<String, String> {
+            let len = read_u32(d, p)? as usize;
+            if *p + len > d.len() {
+                return Err("eof str".to_string());
+            }
+            let s = std::str::from_utf8(&d[*p..*p + len])
+                .map_err(|e| format!("utf8: {e}"))?
+                .to_string();
+            *p += len;
+            Ok(s)
+        };
+        let read_f32_vec = |d: &[u8], p: &mut usize| -> Result<Vec<f32>, String> {
+            let len = read_u32(d, p)? as usize;
+            if *p + len * 4 > d.len() {
+                return Err("eof f32 vec".to_string());
+            }
+            let mut v = Vec::with_capacity(len);
+            for _ in 0..len {
+                v.push(read_f32(d, p)?);
+            }
+            Ok(v)
+        };
+
+        let mut rank_w = [0.0f32; 4];
+        for slot in &mut rank_w {
+            *slot = read_f32(&data, &mut pos)?;
+        }
+
+        let obs_len = read_u32(&data, &mut pos)? as usize;
+        let mut obs_count = HashMap::with_capacity(obs_len);
+        for _ in 0..obs_len {
+            let k = read_str(&data, &mut pos)?;
+            let v = read_u32(&data, &mut pos)?;
+            obs_count.insert(k, v);
+        }
+
+        let conf_len = read_u32(&data, &mut pos)? as usize;
+        let mut confirm = HashMap::with_capacity(conf_len);
+        for _ in 0..conf_len {
+            let k = read_str(&data, &mut pos)?;
+            let v = read_u32(&data, &mut pos)?;
+            confirm.insert(k, v);
+        }
+
+        let prev_len = read_u32(&data, &mut pos)? as usize;
+        let mut prev_terms = Vec::with_capacity(prev_len);
+        for _ in 0..prev_len {
+            prev_terms.push(read_str(&data, &mut pos)?);
+        }
+
+        let pt_len = read_u32(&data, &mut pos)? as usize;
+        let mut personal_tt = HashMap::with_capacity(pt_len);
+        for _ in 0..pt_len {
+            let k = read_str(&data, &mut pos)?;
+            let vec = read_f32_vec(&data, &mut pos)?;
+            personal_tt.insert(k, vec);
+        }
+
+        let rag_len = read_u32(&data, &mut pos)? as usize;
+        let mut clusters: HashMap<String, Vec<crate::acoustic_rag::AcousticCluster>> =
+            HashMap::with_capacity(rag_len);
+        for _ in 0..rag_len {
+            let k = read_str(&data, &mut pos)?;
+            let n_entries = read_u32(&data, &mut pos)? as usize;
+            let mut entries = Vec::with_capacity(n_entries);
+            for _ in 0..n_entries {
+                let term = read_str(&data, &mut pos)?;
+                let weight = read_f32(&data, &mut pos)?;
+                let vec = read_f32_vec(&data, &mut pos)?;
+                entries.push(crate::acoustic_rag::AcousticCluster { term, vec, weight });
+            }
+            clusters.insert(k, entries);
+        }
+
+        let w0 = read_f32(&data, &mut pos)?;
+        let g_w0 = read_f32(&data, &mut pos)?;
+        let updates = read_u64(&data, &mut pos)?;
+        let n_buckets = read_u32(&data, &mut pos)? as usize;
+        let mut buckets = Vec::with_capacity(n_buckets);
+        for _ in 0..n_buckets {
+            let idx = read_u32(&data, &mut pos)?;
+            let w_val = read_f32(&data, &mut pos)?;
+            let gw_val = read_f32(&data, &mut pos)?;
+            let v_vec = read_f32_vec(&data, &mut pos)?;
+            let gv_vec = read_f32_vec(&data, &mut pos)?;
+            buckets.push((idx, w_val, gw_val, v_vec, gv_vec));
+        }
+
+        self.rank_w = rank_w;
+        self.obs_count = obs_count;
+        self.confirm = confirm;
+        self.prev_terms = prev_terms;
+        self.personal_tt = personal_tt;
+        self.acoustic_rag.clusters = clusters;
+        self.fm = OnlineFMReranker::new(self.fm.num_buckets, self.fm.k_dim);
+        self.fm.restore_state(w0, g_w0, updates, &buckets);
+        Ok(())
+    }
+
+    /// Exports 2D-projected AcousticRAG + Personal Two-Tower memory map matching `AcousticRAGMapResponse`.
+    pub fn rag_map_json(&self) -> String {
+        use crate::json::{obj, JsonValue};
+
+        // Aggregate per-term representative vector (mean of clusters, or personal_tt)
+        let mut items: Vec<(String, Vec<f32>, usize)> = Vec::new();
+        for (k, entries) in &self.acoustic_rag.clusters {
+            if entries.is_empty() {
+                continue;
+            }
+            let d = entries[0].vec.len();
+            let mut mean = vec![0.0f32; d];
+            let mut wsum = 0.0f32;
+            for e in entries {
+                if e.vec.len() == d {
+                    for i in 0..d {
+                        mean[i] += e.vec[i] * e.weight;
+                    }
+                    wsum += e.weight;
+                }
+            }
+            if wsum > 0.0 {
+                for x in &mut mean {
+                    *x /= wsum;
+                }
+            }
+            l2_normalize_in_place(&mut mean);
+            let cnt = (*self.obs_count.get(k).unwrap_or(&(entries.len() as u32))) as usize;
+            items.push((entries[0].term.clone(), mean, cnt.max(entries.len())));
+        }
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+
+        let n = items.len();
+        if n == 0 {
+            return obj(vec![
+                ("nodes", JsonValue::Array(Vec::new())),
+                ("edges", JsonValue::Array(Vec::new())),
+                ("total_vectors", JsonValue::Number(0.0)),
+            ])
+            .to_string();
+        }
+
+        // Deterministic 2D random-orthogonal projection of normalized vectors into [0.1, 0.9]
+        let mut raw_xy: Vec<(f32, f32)> = Vec::with_capacity(n);
+        for (_, v, _) in &items {
+            let mut sx = 0.0f32;
+            let mut sy = 0.0f32;
+            for (i, &val) in v.iter().enumerate() {
+                let a = (i as f32) * 0.37 + 0.13;
+                sx += val * a.cos();
+                sy += val * a.sin();
+            }
+            raw_xy.push((sx, sy));
+        }
+        let min_x = raw_xy.iter().map(|p| p.0).fold(f32::INFINITY, f32::min);
+        let max_x = raw_xy.iter().map(|p| p.0).fold(f32::NEG_INFINITY, f32::max);
+        let min_y = raw_xy.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
+        let max_y = raw_xy.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
+        let span_x = (max_x - min_x).max(1e-5);
+        let span_y = (max_y - min_y).max(1e-5);
+
+        let mut nodes_json: Vec<JsonValue> = Vec::with_capacity(n);
+        let mut edges_json: Vec<JsonValue> = Vec::new();
+        for i in 0..n {
+            let (ref term_i, ref vec_i, cnt_i) = items[i];
+            let mut sims: Vec<(usize, f32)> = Vec::new();
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let s = dot(vec_i, &items[j].1);
+                sims.push((j, s));
+                if j > i && s >= 0.45 {
+                    edges_json.push(obj(vec![
+                        ("from", JsonValue::Number(i as f64)),
+                        ("to", JsonValue::Number(j as f64)),
+                        ("similarity", JsonValue::Number(s as f64)),
+                    ]));
+                }
+            }
+            sims.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            let neighbors: Vec<JsonValue> = sims
+                .into_iter()
+                .take(3)
+                .map(|(j, s)| {
+                    obj(vec![
+                        ("term", JsonValue::String(items[j].0.clone())),
+                        ("similarity", JsonValue::Number(s as f64)),
+                    ])
+                })
+                .collect();
+
+            let x = if n == 1 {
+                0.5
+            } else {
+                0.1 + 0.8 * ((raw_xy[i].0 - min_x) / span_x)
+            };
+            let y = if n == 1 {
+                0.5
+            } else {
+                0.1 + 0.8 * ((raw_xy[i].1 - min_y) / span_y)
+            };
+
+            nodes_json.push(obj(vec![
+                ("id", JsonValue::Number(i as f64)),
+                ("term", JsonValue::String(term_i.clone())),
+                ("language", JsonValue::String("Korean".to_string())),
+                ("app_bundle", JsonValue::String(String::new())),
+                ("count", JsonValue::Number(cnt_i as f64)),
+                ("is_correction", JsonValue::Bool(true)),
+                ("x", JsonValue::Number(x as f64)),
+                ("y", JsonValue::Number(y as f64)),
+                ("neighbors", JsonValue::Array(neighbors)),
+            ]));
+        }
+
+        obj(vec![
+            ("nodes", JsonValue::Array(nodes_json)),
+            ("edges", JsonValue::Array(edges_json)),
+            ("total_vectors", JsonValue::Number(self.acoustic_rag.total_vectors() as f64)),
+        ])
+        .to_string()
+    }
 }
 
 /// Strip common Korean trailing particles from a token to compare stem phonetically.
@@ -528,5 +890,42 @@ mod tests {
         // Valid 2-char Korean correction
         assert!(h.push_away_misheard_prototype(&af, 12, 1024, "팀호", "티모"));
         assert!(h.personal_tt.contains_key("팀호"));
+    }
+
+    #[test]
+    fn state_save_load_roundtrip_and_rag_map() {
+        let mut h = PersonalHarness::new();
+        let af = vec![0.12f32; 16 * 1024];
+        h.learn(
+            &af,
+            16,
+            1024,
+            "Supabase 정책 확인해줘",
+            &["Supabase".to_string()],
+            true,
+            "수파베이스",
+            "com.microsoft.VSCode",
+            "Korean",
+        );
+        assert_eq!(h.acoustic_rag.total_vectors(), 1);
+        assert!(h.fm.updates >= 1);
+
+        let tmp_path = std::env::temp_dir().join("idiolect_harness_roundtrip_test.bin");
+        h.save_state(&tmp_path).expect("save_state");
+
+        let mut h2 = PersonalHarness::new();
+        h2.load_state(&tmp_path).expect("load_state");
+        let _ = std::fs::remove_file(&tmp_path);
+
+        assert_eq!(h2.acoustic_rag.total_vectors(), 1);
+        assert_eq!(h2.unique_term_count(), 1);
+        assert_eq!(h2.fm.updates, h.fm.updates);
+        let map_json = h2.rag_map_json();
+        assert!(map_json.contains("Supabase"));
+        assert!(map_json.contains("\"total_vectors\":1"));
+
+        h2.clear_memory();
+        assert_eq!(h2.acoustic_rag.total_vectors(), 0);
+        assert_eq!(h2.unique_term_count(), 0);
     }
 }

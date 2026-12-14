@@ -85,6 +85,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
     private let lock = NSLock()
     private var config: IdiolectMLXConfig
+    private var nativeEngine: NativeMLXSpeechEngine?
     private var process: Process?
     private var installProcess: Process?
     private var preparedVocab: [String] = []
@@ -243,12 +244,56 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return result
     }
 
+    private func getOrCreateNativeEngine() -> NativeMLXSpeechEngine? {
+        lock.withLock {
+            if let existing = self.nativeEngine {
+                return existing
+            }
+            guard let created = NativeMLXSpeechEngine() else {
+                return nil
+            }
+            self.nativeEngine = created
+            return created
+        }
+    }
+
     func fetchStatus(verifyPython: Bool = false) async -> IdiolectMLXRuntimeStatus {
+        let modelDir = Self.resolveModelDirectory()
+        let cachedLatency = lock.withLock { lastLatencyMs }
+        let modelValid = (modelDir != nil)
+
+        // Fast-path: Zero-Python Native MLX + Rust PersonalHarness
+        if NativeMLXSpeechEngine.isRuntimeAvailable {
+            let native = getOrCreateNativeEngine()
+            let nativeLoaded = (native?.isModelLoaded ?? false) && modelValid
+            let nativeRagTerms = native?.uniqueTermCount ?? 0
+            return IdiolectMLXRuntimeStatus(
+                runtimeInstalled: true,
+                pythonFound: true,
+                pythonPackagesOk: true,
+                scriptFound: true,
+                modelInstalled: modelValid,
+                daemonRunning: true,
+                modelLoaded: nativeLoaded,
+                modelName: modelValid ? (modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-global-v0.8-8bit") : "idiolect-asr-0.6b-global-v0.8-8bit",
+                modelSizeLabel: modelValid ? Self.modelSizeLabel(for: modelDir) : "미설치",
+                lastLatencyMs: cachedLatency,
+                personalSampleCount: nativeRagTerms,
+                personalPendingCount: 0,
+                personalLoraActive: nativeRagTerms > 0,
+                isTrainingPersonal: false,
+                personalTrainStep: 0,
+                personalTrainTotalSteps: 0,
+                personalTrainLoss: 0.0,
+                lastPersonalTrainAt: "",
+                acousticRagCount: nativeRagTerms,
+                diagnosticDetail: nil
+            )
+        }
+
         let py = Self.resolvePythonExecutable()
         let script = Self.resolveDaemonScript()
-        let modelDir = Self.resolveModelDirectory()
         let cfg = lock.withLock { config }
-        let cachedLatency = lock.withLock { lastLatencyMs }
 
         var daemonUp = false
         var daemonModelExists: Bool?
@@ -347,7 +392,6 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
         }
 
-        let modelValid = (modelDir != nil)
         let runtimeReady = (py != nil && pythonPackagesOk && script != nil)
         let daemonPointsElsewhere: Bool = {
             guard daemonUp, let dDir = daemonModelDir, !dDir.isEmpty else { return false }
@@ -390,6 +434,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     func fetchAcousticRAGMap() async -> AcousticRAGMapResponse? {
+        if NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() {
+            return native.ragMap()
+        }
         let cfg = lock.withLock { config }
         if let url = URL(string: "http://127.0.0.1:\(cfg.port)/rag_map") {
             var req = URLRequest(url: url)
@@ -404,6 +451,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     func clearAcousticRAG() async {
+        if NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() {
+            native.clearMemory()
+        }
         let cfg = lock.withLock { config }
         var clearedViaDaemon = false
         if let url = URL(string: "http://127.0.0.1:\(cfg.port)/rag_clear") {
@@ -569,6 +619,29 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         guard let modelDir = Self.resolveModelDirectory() else {
             throw Self.modelMissingError()
         }
+
+        // Fast-path: Zero-Python Native MLX in-process warmup (~60ms)
+        if NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() {
+            if forceRestart {
+                native.unloadModel()
+            }
+            let modelPath = modelDir.path
+            let ok: Bool = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(returning: native.ensureModelLoaded(modelDir: modelPath))
+                }
+            }
+            guard ok else {
+                throw NSError(
+                    domain: "Idiolect.MLX",
+                    code: -4,
+                    userInfo: [NSLocalizedDescriptionKey: "네이티브 MLX 모델 적재 실패: \(modelDir.lastPathComponent)"]
+                )
+            }
+            mlxLogger.info("Native MLX model warm in-process: \(modelDir.lastPathComponent)")
+            return
+        }
+
         let healthURL = URL(string: "http://127.0.0.1:\(cfg.port)/health")!
 
         if forceRestart {
@@ -693,6 +766,9 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     func sleepModel() async {
+        if let native = lock.withLock({ self.nativeEngine }) {
+            native.unloadModel()
+        }
         let cfg = lock.withLock { config }
         guard let url = URL(string: "http://127.0.0.1:\(cfg.port)/sleep") else { return }
         var req = URLRequest(url: url)
@@ -738,10 +814,43 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         sampleKind: String = "correction",
         misheardTerm: String = ""
     ) async {
+        let trimmedText = correctedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard pcm16k.count >= 1600,
-              !correctedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              Self.resolvePythonExecutable() != nil,
-              Self.resolveModelDirectory() != nil else { return }
+              !trimmedText.isEmpty,
+              let modelDir = Self.resolveModelDirectory() else { return }
+
+        // Fast-path: Zero-Python Native MLX + Rust PersonalHarness online learning
+        if NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() {
+            let lowerText = trimmedText.lowercased()
+            let matchedVocab = vocab.filter { term in
+                let t = term.trimmingCharacters(in: .whitespacesAndNewlines)
+                return !t.isEmpty && lowerText.contains(t.lowercased())
+            }
+            let targetTerms = matchedVocab.isEmpty ? Array(vocab.prefix(4)) : matchedVocab
+            let modelPath = modelDir.path
+            let isCorr = (sampleKind == "correction")
+            let misheard = isCorr ? misheardTerm.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global(qos: .utility).async {
+                    if let res = native.learn(
+                        pcm16k: pcm16k,
+                        modelDir: modelPath,
+                        text: trimmedText,
+                        terms: targetTerms,
+                        isCorrection: isCorr,
+                        misheardTerm: misheard,
+                        appBundleId: appBundle,
+                        language: language
+                    ) {
+                        mlxLogger.info("Native Rust harness learned \(sampleKind) (lang=\(language), vectors=\(res.acousticVectors), terms=\(res.uniqueTerms))")
+                    }
+                    continuation.resume()
+                }
+            }
+            return
+        }
+
+        guard Self.resolvePythonExecutable() != nil else { return }
 
         let cfg = lock.withLock { config }
         do {
@@ -805,11 +914,13 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     func shutdown() {
-        let proc = lock.withLock { () -> Process? in
+        let (proc, native) = lock.withLock { () -> (Process?, NativeMLXSpeechEngine?) in
             let p = self.process
             self.process = nil
-            return p
+            let n = self.nativeEngine
+            return (p, n)
         }
+        native?.unloadModel()
         if let proc, proc.isRunning {
             proc.terminate()
         }
@@ -849,6 +960,42 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         let (cfg, vocab, locale, appBundle, style, context) = lock.withLock {
             (self.config, self.preparedVocab, self.preparedLocale, self.preparedAppBundle, self.preparedStyle, self.preparedContext)
         }
+
+        // Fast-path: Zero-Python Native MLX + Rust PersonalHarness in-process transcription
+        if NativeMLXSpeechEngine.isRuntimeAvailable,
+           let modelDir = Self.resolveModelDirectory(),
+           let native = getOrCreateNativeEngine() {
+            let langName = Self.mlxLanguageName(forLocale: locale)
+            let vocabPool = cfg.vocabBiasingEnabled ? vocab : []
+            let modelPath = modelDir.path
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let result = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let out = native.transcribe(
+                        pcm16k: compactedPCM16k,
+                        modelDir: modelPath,
+                        language: langName,
+                        mode: "clean",
+                        vocabPool: vocabPool,
+                        appBundleId: appBundle,
+                        maxTokens: 192
+                    )
+                    continuation.resume(returning: out)
+                }
+            }
+            let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+            guard let res = result else {
+                throw NSError(
+                    domain: "Idiolect.MLX",
+                    code: -4,
+                    userInfo: [NSLocalizedDescriptionKey: "네이티브 MLX 음성 인식에 실패했습니다."]
+                )
+            }
+            lock.withLock { self.lastLatencyMs = elapsedMs }
+            mlxLogger.info("Idiolect-ASR (Native MLX + Rust) finished in \(elapsedMs, format: .fixed(precision: 1))ms (chars=\(res.text.count), rescued=\(res.rescuedCount))")
+            return res.text
+        }
+
         try await ensureDaemonAndWarmup()
 
         let url = URL(string: "http://127.0.0.1:\(cfg.port)/transcribe")!
@@ -1033,133 +1180,128 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return total
     }
 
-    /// Installs the isolated Python MLX runtime (~/.Application Support/Idiolect/runtime/.venv)
-    /// and downloads `Idiolect-ASR 0.6B Global v0.6 (8-bit, ~960 MB)` from Hugging Face.
+    /// Installs the Zero-Python Native MLX runtime (`libmlx.dylib` + `mlx.metallib` + `libidiolect_mlx.dylib`)
+    /// and downloads `Idiolect-ASR 0.6B Global v0.8 (8-bit, ~960 MB)` directly from Hugging Face via `/usr/bin/curl`.
     func installRuntimeAndModel(
         onProgress: @escaping @Sendable (Double, String) -> Void
     ) async throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: Self.runtimeBaseDirectory, withIntermediateDirectories: true)
+        let nativeDir = NativeMLXSpeechEngine.defaultRuntimeDirectory
+        try fm.createDirectory(at: nativeDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: Self.modelsBaseDirectory, withIntermediateDirectories: true)
 
-        // Stop any running/stale daemon before repairing runtime or model files.
-        onProgress(0.05, "기존 데몬 정리 중...")
+        onProgress(0.05, "기존 엔진 정리 중...")
         await stopDaemon()
-
-        // Step 1: Ensure Python MLX runtime
-        var pyURL = Self.resolvePythonExecutable()
-        var runtimeReady = false
-        if let existingPy = pyURL {
-            onProgress(0.08, "런타임 환경 확인 중...")
-            if (try? await runInstallerSubprocess(
-                executable: existingPy.path,
-                arguments: ["-c", "import mlx.core, mlx_audio, mlx_lm, idiolect, soundfile, huggingface_hub"]
-            )) != nil {
-                runtimeReady = true
-            }
+        if let native = lock.withLock({ self.nativeEngine }) {
+            native.unloadModel()
         }
 
-        if !runtimeReady {
-            let venvDir = Self.runtimeBaseDirectory.appendingPathComponent(".venv", isDirectory: true)
-            let venvPy = venvDir.appendingPathComponent("bin/python")
-            var uvURL = Self.resolveUvExecutable()
+        let repoId = lock.withLock { self.config.hfRepoId }
+        let baseURL = "https://huggingface.co/\(repoId)/resolve/main"
 
-            if uvURL == nil {
-                onProgress(0.10, "경량 패키지 관리자(uv) 준비 중...")
-                let runtimeBin = Self.runtimeBaseDirectory.appendingPathComponent("bin", isDirectory: true)
-                try fm.createDirectory(at: runtimeBin, withIntermediateDirectories: true)
-                _ = try? await runInstallerSubprocess(
-                    executable: "/bin/sh",
-                    arguments: ["-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"],
-                    extraEnv: ["UV_UNMANAGED_INSTALL": runtimeBin.path]
-                )
-                uvURL = Self.resolveUvExecutable()
-            }
-
-            let packages = ["mlx-audio", "mlx-lm", "idiolect-core", "soundfile", "huggingface_hub"]
-            if let uv = uvURL {
-                onProgress(0.18, "Python 3.12 격리 환경 생성 중...")
-                if !fm.isExecutableFile(atPath: venvPy.path) {
-                    _ = try await runInstallerSubprocess(
-                        executable: uv.path,
-                        arguments: ["venv", "--python", "3.12", venvDir.path]
-                    )
-                }
-                onProgress(0.28, "MLX · Audio RAG 런타임 패키지 설치 중...")
-                _ = try await runInstallerSubprocess(
-                    executable: uv.path,
-                    arguments: ["pip", "install", "--python", venvPy.path] + packages
-                )
-                pyURL = venvPy
-            } else if let sysPy = Self.resolveSystemPython3() {
-                onProgress(0.18, "Python 격리 환경 생성 중...")
-                if !fm.isExecutableFile(atPath: venvPy.path) {
-                    _ = try await runInstallerSubprocess(
-                        executable: sysPy.path,
-                        arguments: ["-m", "venv", venvDir.path]
-                    )
-                }
-                onProgress(0.28, "MLX · Audio RAG 런타임 패키지 설치 중...")
-                _ = try await runInstallerSubprocess(
-                    executable: venvPy.path,
-                    arguments: ["-m", "pip", "install", "--upgrade", "pip"]
-                )
-                _ = try await runInstallerSubprocess(
-                    executable: venvPy.path,
-                    arguments: ["-m", "pip", "install"] + packages
-                )
-                pyURL = venvPy
-            } else {
-                throw NSError(
-                    domain: "Idiolect.MLXInstall",
-                    code: -10,
-                    userInfo: [NSLocalizedDescriptionKey: "Python 3 또는 uv를 찾을 수 없습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요."]
-                )
-            }
+        // Step 1: Ensure Zero-Python Native MLX runtime (libidiolect_mlx.dylib + libmlx.dylib + mlx.metallib)
+        if let bundledDylib = Bundle.main.resourceURL?.appendingPathComponent("libidiolect_mlx.dylib"),
+           fm.fileExists(atPath: bundledDylib.path) {
+            let dest = nativeDir.appendingPathComponent("libidiolect_mlx.dylib")
+            try? fm.removeItem(at: dest)
+            try? fm.copyItem(at: bundledDylib, to: dest)
         }
 
-        guard let pythonExec = pyURL, fm.isExecutableFile(atPath: pythonExec.path) else {
-            throw NSError(
-                domain: "Idiolect.MLXInstall",
-                code: -11,
-                userInfo: [NSLocalizedDescriptionKey: "Python MLX 런타임 준비에 실패했습니다."]
-            )
-        }
-
-        // Step 2: Download Idiolect-ASR 0.6B Global v0.6 (8-bit, ~960 MB) if the managed copy is missing
-        // (a stray dev/export copy elsewhere must not suppress the download).
-        if !Self.hasManagedModel {
-            let targetDir = Self.targetModelDirectory
-            try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
-            let repoId = lock.withLock { self.config.hfRepoId }
-            onProgress(0.45, "Idiolect-ASR 0.6B 모델 다운로드 시작 (~960 MB)...")
-
-            let expectedBytes: Double = 960.0 * 1024.0 * 1024.0
+        let libmlxPath = nativeDir.appendingPathComponent("libmlx.dylib").path
+        let libjacclPath = nativeDir.appendingPathComponent("libjaccl.dylib").path
+        let metallibPath = nativeDir.appendingPathComponent("mlx.metallib").path
+        if !fm.fileExists(atPath: libmlxPath) || !fm.fileExists(atPath: libjacclPath) || !fm.fileExists(atPath: metallibPath) {
+            onProgress(0.10, "네이티브 MLX Metal 런타임 다운로드 중 (76 MB)...")
+            let archiveURL = nativeDir.appendingPathComponent("mlx-runtime-darwin-arm64.tar.gz.part")
             let monitorTask = Task.detached(priority: .utility) {
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(500))
+                    try? await Task.sleep(for: .milliseconds(350))
                     guard !Task.isCancelled else { break }
-                    let bytes = Self.directoryBytes(targetDir)
-                    let mb = Int(Double(bytes) / (1024.0 * 1024.0))
-                    let frac = min(0.98, Double(bytes) / expectedBytes)
-                    let overall = 0.45 + frac * 0.50
-                    if mb > 0 {
-                        onProgress(overall, "모델 다운로드 중 · \(mb) / 960 MB")
+                    if let attrs = try? FileManager.default.attributesOfItem(atPath: archiveURL.path),
+                       let bytes = attrs[.size] as? Int64 {
+                        let mb = Int(Double(bytes) / (1024.0 * 1024.0))
+                        let frac = min(0.95, Double(bytes) / (76.0 * 1024.0 * 1024.0))
+                        onProgress(0.10 + frac * 0.22, "네이티브 MLX 런타임 다운로드 · \(mb) / 76 MB")
                     }
                 }
             }
             defer { monitorTask.cancel() }
 
-            let downloadScript = """
-            import sys
-            from huggingface_hub import snapshot_download
-            snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])
-            """
             _ = try await runInstallerSubprocess(
-                executable: pythonExec.path,
-                arguments: ["-c", downloadScript, repoId, targetDir.path],
-                extraEnv: ["HF_HUB_DISABLE_XET": "1"]
+                executable: "/usr/bin/curl",
+                arguments: ["-fL", "--retry", "3", "--retry-delay", "2", "-C", "-", "-o", archiveURL.path, "\(baseURL)/runtime/mlx-runtime-darwin-arm64.tar.gz"]
             )
+            monitorTask.cancel()
+
+            onProgress(0.35, "네이티브 MLX 런타임 압축 해제 중...")
+            _ = try await runInstallerSubprocess(
+                executable: "/usr/bin/tar",
+                arguments: ["-xzf", archiveURL.path, "-C", nativeDir.path]
+            )
+            try? fm.removeItem(at: archiveURL)
+        }
+
+        guard NativeMLXSpeechEngine.isRuntimeAvailable else {
+            throw NSError(
+                domain: "Idiolect.MLXInstall",
+                code: -11,
+                userInfo: [NSLocalizedDescriptionKey: "네이티브 MLX 런타임(libmlx.dylib / mlx.metallib) 준비에 실패했습니다."]
+            )
+        }
+
+        // Step 2: Download Idiolect-ASR 0.6B Global v0.8 (8-bit, ~960 MB) directly via curl (zero Python!)
+        if !Self.hasManagedModel {
+            let targetDir = Self.targetModelDirectory
+            try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
+            onProgress(0.40, "Idiolect-ASR 0.6B v0.8 모델 다운로드 시작 (~960 MB)...")
+
+            let smallFiles = [
+                "config.json",
+                "generation_config.json",
+                "preprocessor_config.json",
+                "tokenizer_config.json",
+                "vocab.json",
+                "merges.txt",
+            ]
+            for file in smallFiles {
+                let dest = targetDir.appendingPathComponent(file)
+                if fm.fileExists(atPath: dest.path) { continue }
+                let part = targetDir.appendingPathComponent("\(file).part")
+                _ = try await runInstallerSubprocess(
+                    executable: "/usr/bin/curl",
+                    arguments: ["-fL", "--retry", "3", "--retry-delay", "2", "-o", part.path, "\(baseURL)/\(file)"]
+                )
+                try? fm.removeItem(at: dest)
+                try fm.moveItem(at: part, to: dest)
+            }
+
+            let weightsDest = targetDir.appendingPathComponent("model.safetensors")
+            if !fm.fileExists(atPath: weightsDest.path) {
+                let weightsPart = targetDir.appendingPathComponent("model.safetensors.part")
+                let expectedBytes: Double = 960.0 * 1024.0 * 1024.0
+                let monitorTask = Task.detached(priority: .utility) {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(400))
+                        guard !Task.isCancelled else { break }
+                        let bytes = Self.directoryBytes(targetDir)
+                        let mb = Int(Double(bytes) / (1024.0 * 1024.0))
+                        let frac = min(0.98, Double(bytes) / expectedBytes)
+                        let overall = 0.44 + frac * 0.52
+                        if mb > 0 {
+                            onProgress(overall, "모델 다운로드 중 · \(mb) / 960 MB")
+                        }
+                    }
+                }
+                defer { monitorTask.cancel() }
+
+                _ = try await runInstallerSubprocess(
+                    executable: "/usr/bin/curl",
+                    arguments: ["-fL", "--retry", "3", "--retry-delay", "2", "-C", "-", "-o", weightsPart.path, "\(baseURL)/model.safetensors"]
+                )
+                monitorTask.cancel()
+                try? fm.removeItem(at: weightsDest)
+                try fm.moveItem(at: weightsPart, to: weightsDest)
+            }
         }
 
         guard Self.hasManagedModel || Self.resolveModelDirectory() != nil else {
@@ -1171,6 +1313,6 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         }
 
         lock.withLock { self.cachedPythonVerify = nil }
-        onProgress(0.98, "설치 완료 · 엔진 활성화 중...")
+        onProgress(0.98, "설치 완료 · 네이티브 MLX 엔진 활성화 중...")
     }
 }

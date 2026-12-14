@@ -25,16 +25,18 @@ clang++ -std=c++20 -O3 -shared -fPIC \
     -L"$MLX_ROOT/lib" \
     -Wl,-install_name,@rpath/libidiolect_mlx.dylib \
     -Wl,-rpath,@loader_path \
-    -Wl,-rpath,"$HOME/Library/Application Support/Idiolect/runtime/mlx" \
     -lmlx \
     -o "$OUT_DIR/libidiolect_mlx.dylib"
 
-# Stage native runtime (libmlx.dylib + mlx.metallib + libidiolect_mlx.dylib) in Application Support
+# Stage native runtime (libmlx.dylib + libjaccl.dylib + mlx.metallib + libidiolect_mlx.dylib) in Application Support
 RUNTIME_MLX="$HOME/Library/Application Support/Idiolect/runtime/mlx"
 mkdir -p "$RUNTIME_MLX"
 cp -f "$MLX_ROOT/lib/libmlx.dylib" "$RUNTIME_MLX/libmlx.dylib"
+if [ -f "$MLX_ROOT/lib/libjaccl.dylib" ]; then
+    cp -f "$MLX_ROOT/lib/libjaccl.dylib" "$RUNTIME_MLX/libjaccl.dylib"
+fi
 cp -f "$MLX_ROOT/lib/mlx.metallib" "$RUNTIME_MLX/mlx.metallib"
 cp -f "$OUT_DIR/libidiolect_mlx.dylib" "$RUNTIME_MLX/libidiolect_mlx.dylib"
 
 echo "[Native MLX] Built & staged:"
-ls -lh "$RUNTIME_MLX/libidiolect_mlx.dylib" "$RUNTIME_MLX/libmlx.dylib" "$RUNTIME_MLX/mlx.metallib"
+ls -lh "$RUNTIME_MLX/libidiolect_mlx.dylib" "$RUNTIME_MLX/libmlx.dylib" "$RUNTIME_MLX/libjaccl.dylib" "$RUNTIME_MLX/mlx.metallib"

@@ -164,7 +164,50 @@ private enum SelfTestRunner {
             )
             print("  PASS [8] PostEditWatcher nil-range diff, chat jamo & resilient context verified")
 
-            print("[Idiolect --self-test] ALL 8 CHECKS PASSED")
+            // 9. Zero-Python Rust PersonalHarness persistence + Native MLX engine verification
+            let tmpState = NSTemporaryDirectory() + "idiolect_selftest_harness_\(UUID().uuidString).bin"
+            defer { try? FileManager.default.removeItem(atPath: tmpState) }
+            guard let harnessA = RustPersonalHarnessHandle(twoTowerNPZPath: NativeMLXSpeechEngine.locateTwoTowerNPZPath()) else {
+                throw RustBridgeError.coreError("Failed to create RustPersonalHarnessHandle")
+            }
+            let dummyAF = [Float](repeating: 0.1, count: 16 * 1024)
+            harnessA.learn(
+                audioFeatures: dummyAF,
+                frames: 16,
+                dim: 1024,
+                text: "Supabase 배포 확인",
+                terms: ["Supabase"],
+                isCorrection: true,
+                misheardTerm: "수파베이스",
+                app: "com.microsoft.VSCode",
+                lang: "Korean"
+            )
+            assertOrFail(harnessA.save(to: tmpState), "Expected Rust harness save to succeed")
+            guard let harnessB = RustPersonalHarnessHandle(twoTowerNPZPath: NativeMLXSpeechEngine.locateTwoTowerNPZPath()) else {
+                throw RustBridgeError.coreError("Failed to recreate RustPersonalHarnessHandle")
+            }
+            assertOrFail(harnessB.load(from: tmpState), "Expected Rust harness load to succeed")
+            let stB = harnessB.stats()
+            assertOrFail(
+                stB.acousticVectors == 1 && stB.uniqueTerms >= 1 && stB.fmUpdates >= 1,
+                "Expected persisted harness stats (vectors=1, terms>=1, fm>=1), got \(stB)"
+            )
+            let rescueRes = RustPersonalHarnessHandle.postRescue(text: "오늘 리액트를 설치했어.", audioMatchedHits: ["React"])
+            assertOrFail(rescueRes.text == "오늘 React를 설치했어." && rescueRes.rescued == 1, "Expected postRescue -> React, got \(rescueRes)")
+
+            var nativeStatusNote = "runtime not staged"
+            if NativeMLXSpeechEngine.isRuntimeAvailable,
+               let modelDir = IdiolectMLXSpeechEngine.resolveModelDirectory(),
+               let native = NativeMLXSpeechEngine(statePath: tmpState) {
+                let loaded = native.ensureModelLoaded(modelDir: modelDir.path)
+                assertOrFail(loaded && native.isModelLoaded, "Expected NativeMLXSpeechEngine to load \(modelDir.lastPathComponent)")
+                native.unloadModel()
+                assertOrFail(!native.isModelLoaded, "Expected NativeMLXSpeechEngine unloadModel to release model")
+                nativeStatusNote = "native MLX loaded & unloaded \(modelDir.lastPathComponent)"
+            }
+            print("  PASS [9] Zero-Python Rust harness persistence + Post-Rescue + Native MLX (\(nativeStatusNote))")
+
+            print("[Idiolect --self-test] ALL 9 CHECKS PASSED")
             return 0
         } catch {
             fputs("[Idiolect --self-test] FAILED: \(error.localizedDescription)\n", stderr)
