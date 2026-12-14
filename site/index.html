@@ -314,21 +314,21 @@
               <span class="craft-tab-num">01</span>
               <div class="craft-tab-text">
                 <strong data-i18n="ev_1_t">에어팟 음질 그대로</strong>
-                <span data-i18n="ev_1_p">음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.</span>
+                <span data-i18n="ev_1_short">맥 내장 마이크만 따로 씁니다</span>
               </div>
             </button>
             <button type="button" class="craft-tab" data-craft="1">
               <span class="craft-tab-num">02</span>
               <div class="craft-tab-text">
                 <strong data-i18n="ev_2_t">유튜브·음악 틀고 말해도 OK</strong>
-                <span data-i18n="ev_2_p">맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.</span>
+                <span data-i18n="ev_2_short">스피커 소리만 실시간으로 지웁니다</span>
               </div>
             </button>
             <button type="button" class="craft-tab" data-craft="2">
               <span class="craft-tab-num">03</span>
               <div class="craft-tab-text">
                 <strong data-i18n="ev_3_t">카페 소음도 알아서 정리</strong>
-                <span data-i18n="ev_3_p">조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.</span>
+                <span data-i18n="ev_3_short">시끄러울 때만 배경 잡음을 줄입니다</span>
               </div>
             </button>
           </div>
@@ -337,64 +337,18 @@
             <div class="craft-macbook">
               <div class="craft-mac-lid">
                 <div class="craft-mac-notch"></div>
-                <div class="craft-mac-screen craft-screen-light" id="craft-screen">
-                  <!-- Scene 0: AirPods A2DP Protection -->
-                  <div class="craft-scene active" data-scene="0">
-                    <div class="craft-scene-head">
-                      <span class="craft-scene-pill" data-i18n="cs0_pill">입력과 출력을 따로 씁니다</span>
-                    </div>
-                    <div class="craft-route-grid">
-                      <div class="craft-route-card ok">
-                        <span class="craft-route-label" data-i18n="cs0_out_l">AirPods</span>
-                        <strong data-i18n="cs0_out_v">음악 음질 그대로</strong>
-                      </div>
-                      <div class="craft-route-card ok">
-                        <span class="craft-route-label" data-i18n="cs0_in_l">MacBook 마이크</span>
-                        <strong data-i18n="cs0_in_v">내 목소리만 수음</strong>
-                      </div>
+                <div class="craft-mac-screen craft-screen-dark">
+                  <div class="craft-viz-head">
+                    <span class="craft-viz-title" id="craft-viz-title" data-i18n="cs0_pill">AirPods 출력 · MacBook 마이크 분리</span>
+                    <div class="craft-env-switch dark" id="craft-env-wrap" role="group" aria-label="Environment toggle" style="display:none">
+                      <button type="button" class="craft-env-btn active" id="env-quiet" data-i18n="cs2_quiet">조용한 방</button>
+                      <button type="button" class="craft-env-btn" id="env-cafe" data-i18n="cs2_cafe">카페 · 에어컨</button>
                     </div>
                   </div>
-
-                  <!-- Scene 1: Speaker Echo Cancellation (AEC) -->
-                  <div class="craft-scene" data-scene="1">
-                    <div class="craft-scene-head">
-                      <span class="craft-scene-pill" data-i18n="cs1_pill">스피커 소리만 지웁니다</span>
-                    </div>
-                    <div class="craft-meter-list">
-                      <div class="craft-meter-row muted">
-                        <span class="craft-meter-name" data-i18n="cs1_spk">유튜브 · 음악</span>
-                        <div class="craft-meter-bar"><i style="width: 10%"></i></div>
-                        <span class="craft-meter-val" data-i18n="cs1_spk_v">제거됨</span>
-                      </div>
-                      <div class="craft-meter-row voice">
-                        <span class="craft-meter-name" data-i18n="cs1_mic">내 목소리</span>
-                        <div class="craft-meter-bar"><i style="width: 86%"></i></div>
-                        <span class="craft-meter-val" data-i18n="cs1_mic_v">또렷하게 입력</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Scene 2: Adaptive Cafe Noise Management -->
-                  <div class="craft-scene" data-scene="2">
-                    <div class="craft-scene-head">
-                      <span class="craft-scene-pill" data-i18n="cs2_pill">소음이 커질 때만 작동합니다</span>
-                      <div class="craft-env-switch" role="group" aria-label="Environment toggle">
-                        <button type="button" class="craft-env-btn active" id="env-quiet" data-i18n="cs2_quiet">조용한 방</button>
-                        <button type="button" class="craft-env-btn" id="env-cafe" data-i18n="cs2_cafe">카페 · 에어컨</button>
-                      </div>
-                    </div>
-                    <div class="craft-meter-list">
-                      <div class="craft-meter-row muted" id="craft-noise-row">
-                        <span class="craft-meter-name" id="craft-noise-name" data-i18n="cs2_bg_quiet">주변 소음</span>
-                        <div class="craft-meter-bar"><i id="craft-noise-fill" style="width: 12%"></i></div>
-                        <span class="craft-meter-val" id="craft-noise-val" data-i18n="cs2_bypass">필터 꺼짐</span>
-                      </div>
-                      <div class="craft-meter-row voice">
-                        <span class="craft-meter-name" data-i18n="cs2_voice">내 목소리</span>
-                        <div class="craft-meter-bar"><i style="width: 90%"></i></div>
-                        <span class="craft-meter-val" id="craft-voice-val" data-i18n="cs2_voice_orig">원음 그대로</span>
-                      </div>
-                    </div>
+                  <canvas id="craft-wave-canvas" width="540" height="168"></canvas>
+                  <div class="craft-viz-legend">
+                    <span><i class="leg-dot" id="leg-dot-1"></i><em id="leg-txt-1">AirPods 음악</em></span>
+                    <span><i class="leg-dot" id="leg-dot-2"></i><em id="leg-txt-2">내 목소리</em></span>
                   </div>
                 </div>
               </div>
@@ -639,11 +593,11 @@
         ev_title: '매일 쓰면서 거슬렸던<br />작은 불편까지 고쳤어요',
         ev_sub: '조용한 방이 아니어도, 에어팟을 끼고 있어도, 음악을 틀어놔도 괜찮아요.',
         ev_1_t: '에어팟 음질 그대로',
-        ev_1_p: '음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.',
+        ev_1_short: '맥 내장 마이크만 따로 씁니다',
         ev_2_t: '유튜브·음악 틀고 말해도 OK',
-        ev_2_p: '맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.',
+        ev_2_short: '스피커 소리만 실시간으로 지웁니다',
         ev_3_t: '카페 소음도 알아서 정리',
-        ev_3_p: '조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.',
+        ev_3_short: '시끄러울 때만 배경 잡음을 줄입니다',
         ev_4_t: '100% 내 맥 안에서만',
         ev_4_p: '내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.',
         cs0_pill: '입력과 출력을 따로 씁니다',
@@ -768,11 +722,11 @@
         ev_title: 'All the little annoyances,<br />quietly fixed.',
         ev_sub: 'Keep your AirPods crisp, keep your music playing, keep your voice on your Mac.',
         ev_1_t: 'AirPods stay crystal clear',
-        ev_1_p: 'No more muffled Bluetooth audio when dictating. Idiolect uses your Mac’s built-in mic so your headphones stay in full stereo.',
+        ev_1_short: 'Captures only from your Mac mic',
         ev_2_t: 'Talk over music or YouTube',
-        ev_2_p: 'Built-in echo cancellation removes your Mac’s speaker audio in real time and hears only your voice.',
+        ev_2_short: 'Cancels speaker playback in real time',
         ev_3_t: 'Works in noisy cafés',
-        ev_3_p: 'Stays bit-exact in quiet rooms and automatically suppresses fan or café noise only when needed.',
+        ev_3_short: 'Engages only when background gets loud',
         ev_4_t: '100% offline & private',
         ev_4_p: 'Your voice never leaves your Mac. No accounts, no cloud uploads, no telemetry—even with Wi-Fi off.',
         cs0_pill: 'Input & output stay separate',
@@ -1255,58 +1209,181 @@
     if (reelSection) requestAnimationFrame(reelTick);
 
     // -----------------------------------------------------------------------
-    // Clean, Calm MacBook Audio Craft Visual Cards (#audio-craft)
+    // Calm, Apple-Style Smooth Ribbon & Bar Audio Visualizer (#audio-craft)
     // -----------------------------------------------------------------------
     const craftTabs = Array.from(document.querySelectorAll('.craft-tab'));
-    const craftScenes = Array.from(document.querySelectorAll('.craft-scene'));
+    const craftWaveCanvas = document.getElementById('craft-wave-canvas');
+    const craftVizTitle = document.getElementById('craft-viz-title');
+    const craftEnvWrap = document.getElementById('craft-env-wrap');
     const envQuietBtn = document.getElementById('env-quiet');
     const envCafeBtn = document.getElementById('env-cafe');
-    const craftNoiseName = document.getElementById('craft-noise-name');
-    const craftNoiseFill = document.getElementById('craft-noise-fill');
-    const craftNoiseVal = document.getElementById('craft-noise-val');
-    const craftVoiceVal = document.getElementById('craft-voice-val');
-    const craftNoiseFoot = document.getElementById('craft-noise-foot');
+    const legDot1 = document.getElementById('leg-dot-1');
+    const legDot2 = document.getElementById('leg-dot-2');
+    const legTxt1 = document.getElementById('leg-txt-1');
+    const legTxt2 = document.getElementById('leg-txt-2');
 
     let craftMode = 0;
     let craftEnv = 'quiet';
+    let cafeBlend = 0;
 
-    function updateCraftEnv(env) {
-      craftEnv = env;
-      if (!envQuietBtn || !envCafeBtn) return;
+    function updateCraftLabels() {
       const isKo = (lang === 'ko');
-      const isCafe = (env === 'cafe');
-      envQuietBtn.classList.toggle('active', !isCafe);
-      envCafeBtn.classList.toggle('active', isCafe);
-      if (craftNoiseFill) craftNoiseFill.style.width = isCafe ? '22%' : '12%';
-      if (craftNoiseName) {
-        craftNoiseName.textContent = isCafe
-          ? (isKo ? '카페 · 에어컨' : 'Cafe · Fan')
-          : (isKo ? '주변 소음' : 'Background');
-      }
-      if (craftNoiseVal) {
-        craftNoiseVal.textContent = isCafe
-          ? (isKo ? '자동 억제 중' : 'Suppressed')
-          : (isKo ? '필터 꺼짐' : 'Filter Off');
-      }
-      if (craftVoiceVal) {
-        craftVoiceVal.textContent = isCafe
-          ? (isKo ? '목소리만 보존' : 'Voice kept clear')
-          : (isKo ? '원음 그대로' : 'Untouched');
-      }
+      if (craftEnvWrap) craftEnvWrap.style.display = craftMode === 2 ? 'inline-flex' : 'none';
+      if (envQuietBtn) envQuietBtn.classList.toggle('active', craftEnv === 'quiet');
+      if (envCafeBtn) envCafeBtn.classList.toggle('active', craftEnv === 'cafe');
+
+      const info = [
+        {
+          t: isKo ? 'AirPods 출력 · MacBook 마이크 분리' : 'AirPods Output · Mac Mic Isolated',
+          c1: '#60a5fa', l1: isKo ? 'AirPods 음악 (원음 유지)' : 'AirPods Music (Full Stereo)',
+          c2: '#4ade80', l2: isKo ? '내 목소리 (단독 수음)' : 'Your Voice (Isolated)',
+        },
+        {
+          t: isKo ? '스피커 소리는 지우고 내 목소리만' : 'Speaker Cancelled · Voice Kept',
+          c1: '#fbbf24', l1: isKo ? '유튜브 · 음악 (상쇄됨)' : 'Speaker Audio (Cancelled)',
+          c2: '#4ade80', l2: isKo ? '내 목소리 (또렷하게 통과)' : 'Your Voice (Clear)',
+        },
+        {
+          t: craftEnv === 'cafe'
+            ? (isKo ? '카페 배경 잡음 자동 억제 중' : 'Cafe Background Auto-Suppressed')
+            : (isKo ? '조용한 방 — 필터 꺼짐 (원음 그대로)' : 'Quiet Room — Filter Off (Original)'),
+          c1: '#94a3b8', l1: isKo ? '주변 잡음' : 'Background Noise',
+          c2: '#4ade80', l2: isKo ? '내 목소리' : 'Your Voice',
+        },
+      ][craftMode];
+
+      if (craftVizTitle) craftVizTitle.textContent = info.t;
+      if (legDot1) legDot1.style.background = info.c1;
+      if (legDot2) legDot2.style.background = info.c2;
+      if (legTxt1) legTxt1.textContent = info.l1;
+      if (legTxt2) legTxt2.textContent = info.l2;
     }
 
     function selectCraft(idx) {
       craftMode = idx;
       craftTabs.forEach((b, i) => b.classList.toggle('active', i === idx));
-      craftScenes.forEach((s, i) => s.classList.toggle('active', i === idx));
-      updateCraftEnv(craftEnv);
+      updateCraftLabels();
     }
 
     craftTabs.forEach(btn => {
       btn.addEventListener('click', () => selectCraft(Number(btn.getAttribute('data-craft') || 0)));
     });
-    if (envQuietBtn) envQuietBtn.addEventListener('click', () => updateCraftEnv('quiet'));
-    if (envCafeBtn) envCafeBtn.addEventListener('click', () => updateCraftEnv('cafe'));
+    if (envQuietBtn) envQuietBtn.addEventListener('click', () => { craftEnv = 'quiet'; updateCraftLabels(); });
+    if (envCafeBtn) envCafeBtn.addEventListener('click', () => { craftEnv = 'cafe'; updateCraftLabels(); });
+
+    function drawCalmAudio(now) {
+      if (!craftWaveCanvas) return;
+      const ctx = craftWaveCanvas.getContext('2d');
+      const w = craftWaveCanvas.width;
+      const h = craftWaveCanvas.height;
+      const t = now * 0.0016;
+
+      const targetCafe = (craftMode === 2 && craftEnv === 'cafe') ? 1 : 0;
+      cafeBlend += (targetCafe - cafeBlend) * 0.08;
+
+      ctx.clearRect(0, 0, w, h);
+
+      if (craftMode === 0) {
+        const topY = h * 0.30;
+        const botY = h * 0.72;
+
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 4) {
+          const nx = x / w;
+          const env = Math.sin(nx * Math.PI);
+          const y = topY + Math.sin(nx * 9 - t * 1.4) * 18 * env + Math.sin(nx * 5 + t * 0.9) * 6 * env;
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(96, 165, 250, 0.92)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(24, h * 0.51);
+        ctx.lineTo(w - 24, h * 0.51);
+        ctx.stroke();
+
+        const bars = 36;
+        const gap = (w - 64) / bars;
+        for (let i = 0; i < bars; i++) {
+          const nx = i / (bars - 1);
+          const env = Math.pow(Math.sin(nx * Math.PI), 0.9);
+          const bh = 6 + Math.abs(Math.sin(nx * 10 - t * 2.1 + Math.cos(i * 0.5))) * 30 * env;
+          const bx = 32 + i * gap;
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.88)';
+          ctx.beginPath();
+          ctx.roundRect(bx, botY - bh / 2, 4.5, bh, 3);
+          ctx.fill();
+        }
+      } else if (craftMode === 1) {
+        const midY = h * 0.52;
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.moveTo(w * 0.50, 14);
+        ctx.lineTo(w * 0.50, h - 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 4) {
+          const nx = x / w;
+          const cancel = nx < 0.48 ? 1.0 : Math.max(0.03, 1.0 - (nx - 0.48) * 3.8);
+          const y = midY + (Math.sin(nx * 12 - t * 1.6) * 26 + Math.sin(nx * 6 + t) * 10) * cancel;
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 4) {
+          const nx = x / w;
+          const env = Math.pow(Math.sin(nx * Math.PI), 0.7);
+          const y = midY + Math.sin(nx * 16 - t * 2.0) * 30 * env;
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.95)';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      } else {
+        const bars = 36;
+        const gap = (w - 64) / bars;
+        const baseY = h * 0.78;
+        for (let i = 0; i < bars; i++) {
+          const nx = i / (bars - 1);
+          const bx = 32 + i * gap;
+
+          const voicePeak = Math.exp(-Math.pow((nx - 0.52) / 0.22, 2));
+          const voiceH = 10 + (Math.sin(nx * 8 - t * 1.8) * 0.5 + 0.5) * 72 * voicePeak;
+
+          const rawNoiseH = (12 + Math.sin(i * 1.7 + t * 1.4) * 6) * cafeBlend;
+          if (rawNoiseH > 1) {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.32)';
+            ctx.beginPath();
+            ctx.roundRect(bx, baseY - rawNoiseH, 5, rawNoiseH, 3);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.90)';
+          ctx.beginPath();
+          ctx.roundRect(bx, baseY - voiceH, 5, voiceH, 3);
+          ctx.fill();
+        }
+      }
+
+      requestAnimationFrame(drawCalmAudio);
+    }
+
+    if (craftWaveCanvas) {
+      selectCraft(0);
+      requestAnimationFrame(drawCalmAudio);
+    }
 
     // -----------------------------------------------------------------------
     // Interactive Pronunciation Vector Memory Map (#vec-studio)
