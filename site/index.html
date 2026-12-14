@@ -334,28 +334,79 @@
             </button>
           </div>
 
-          <div class="craft-visual" aria-hidden="true">
-            <div class="craft-hw-row">
-              <div class="craft-macbook">
-                <div class="craft-mac-lid">
-                  <div class="craft-mac-notch"></div>
-                  <div class="craft-mac-screen">
-                    <span class="craft-hw-badge" id="craft-hw-badge">CoreAudio HAL</span>
-                    <canvas id="craft-canvas" width="520" height="170"></canvas>
+          <div class="craft-visual">
+            <div class="craft-macbook">
+              <div class="craft-mac-lid">
+                <div class="craft-mac-notch"></div>
+                <div class="craft-mac-screen craft-screen-light" id="craft-screen">
+                  <!-- Scene 0: AirPods A2DP Protection -->
+                  <div class="craft-scene active" data-scene="0">
+                    <div class="craft-scene-head">
+                      <span class="craft-scene-pill" data-i18n="cs0_pill">입력 · 출력 장치 분리</span>
+                      <span class="craft-scene-tag">CoreAudio HAL</span>
+                    </div>
+                    <div class="craft-route-grid">
+                      <div class="craft-route-card ok">
+                        <span class="craft-route-label" data-i18n="cs0_out_l">출력 · AirPods</span>
+                        <strong data-i18n="cs0_out_v">고음질 스테레오 유지</strong>
+                        <span class="craft-route-sub">A2DP · 48kHz</span>
+                      </div>
+                      <div class="craft-route-card ok">
+                        <span class="craft-route-label" data-i18n="cs0_in_l">입력 · MacBook 내장 마이크</span>
+                        <strong data-i18n="cs0_in_v">내 목소리만 단독 수음</strong>
+                        <span class="craft-route-sub">16kHz · Isolated</span>
+                      </div>
+                    </div>
+                    <p class="craft-scene-foot" data-i18n="cs0_foot">통화 모드(HFP)로 전환되지 않아 음악·영상 음질이 뭉개지지 않습니다.</p>
+                  </div>
+
+                  <!-- Scene 1: Speaker Echo Cancellation (AEC) -->
+                  <div class="craft-scene" data-scene="1">
+                    <div class="craft-scene-head">
+                      <span class="craft-scene-pill" data-i18n="cs1_pill">실시간 스피커 에코 제거</span>
+                      <span class="craft-scene-tag">Rust PBFDAF AEC</span>
+                    </div>
+                    <div class="craft-meter-list">
+                      <div class="craft-meter-row muted">
+                        <span class="craft-meter-name" data-i18n="cs1_spk">맥 스피커 (유튜브·음악)</span>
+                        <div class="craft-meter-bar"><i style="width: 12%"></i></div>
+                        <span class="craft-meter-val" data-i18n="cs1_spk_v">상쇄됨 (-18dB)</span>
+                      </div>
+                      <div class="craft-meter-row voice">
+                        <span class="craft-meter-name" data-i18n="cs1_mic">내 목소리</span>
+                        <div class="craft-meter-bar"><i style="width: 84%"></i></div>
+                        <span class="craft-meter-val" data-i18n="cs1_mic_v">또렷하게 통과</span>
+                      </div>
+                    </div>
+                    <p class="craft-scene-foot" data-i18n="cs1_foot">스피커 출력 신호를 참조해 마이크에 섞인 배경 음악만 실시간으로 지웁니다.</p>
+                  </div>
+
+                  <!-- Scene 2: Adaptive Cafe Noise Management -->
+                  <div class="craft-scene" data-scene="2">
+                    <div class="craft-scene-head">
+                      <span class="craft-scene-pill" data-i18n="cs2_pill">환경 소음 자동 감지</span>
+                      <div class="craft-env-switch" role="group" aria-label="Environment toggle">
+                        <button type="button" class="craft-env-btn active" id="env-quiet" data-i18n="cs2_quiet">조용한 방</button>
+                        <button type="button" class="craft-env-btn" id="env-cafe" data-i18n="cs2_cafe">카페 · 에어컨</button>
+                      </div>
+                    </div>
+                    <div class="craft-meter-list">
+                      <div class="craft-meter-row muted" id="craft-noise-row">
+                        <span class="craft-meter-name" id="craft-noise-name" data-i18n="cs2_bg_quiet">실내 소음 (-54 dBFS)</span>
+                        <div class="craft-meter-bar"><i id="craft-noise-fill" style="width: 12%"></i></div>
+                        <span class="craft-meter-val" id="craft-noise-val" data-i18n="cs2_bypass">무손실 바이패스</span>
+                      </div>
+                      <div class="craft-meter-row voice">
+                        <span class="craft-meter-name" data-i18n="cs2_voice">음성 출력 품질</span>
+                        <div class="craft-meter-bar"><i style="width: 90%"></i></div>
+                        <span class="craft-meter-val" id="craft-voice-val" data-i18n="cs2_voice_orig">원음 그대로 유지</span>
+                      </div>
+                    </div>
+                    <p class="craft-scene-foot" id="craft-noise-foot" data-i18n="cs2_foot_quiet">조용한 환경에서는 필터를 완전히 꺼서 원음 왜곡을 0으로 유지합니다.</p>
                   </div>
                 </div>
-                <div class="craft-mac-base"></div>
               </div>
-            </div>
-            <div class="craft-legend">
-              <div class="craft-legend-item">
-                <i class="dot-in" id="craft-dot-1"></i>
-                <span id="craft-leg-1">AirPods 출력: A2DP 48kHz 스테레오 유지</span>
-              </div>
-              <div class="craft-legend-item">
-                <i class="dot-out" id="craft-dot-2"></i>
-                <span id="craft-leg-2">MacBook 내장 마이크: 음성 입력 단독 수음</span>
-              </div>
+              <div class="craft-mac-base"></div>
             </div>
           </div>
         </div>
@@ -377,8 +428,78 @@
           <p data-i18n="st_sub">방금 말한 문장을 바로 복사하고, 자주 쓰는 단어와 내 발음 적응 상태를 한눈에 관리할 수 있어요.</p>
         </div>
 
-        <div class="studio-frame reveal reveal-d1">
-          <img src="assets/readme/studio-preview.png" onerror="this.onerror=null;this.src='../assets/readme/studio-preview.png'" alt="Idiolect Studio preview" loading="lazy" />
+        <div class="vec-studio reveal reveal-d1" id="vec-studio">
+          <div class="vec-map-card">
+            <div class="vec-map-head">
+              <span class="vec-map-title" data-i18n="vm_title">발음 기억 벡터 공간 (128-dim → 2D)</span>
+              <span class="vec-map-badge" id="vm-status">Two-Tower v0.3 · K=3</span>
+            </div>
+            <svg class="vec-svg" viewBox="0 0 460 270" role="img" aria-label="Pronunciation Vector Map">
+              <!-- Subtle coordinate grid -->
+              <g stroke="rgba(29,29,31,0.06)" stroke-width="1">
+                <line x1="0" y1="68" x2="460" y2="68" />
+                <line x1="0" y1="135" x2="460" y2="135" />
+                <line x1="0" y1="202" x2="460" y2="202" />
+                <line x1="115" y1="0" x2="115" y2="270" />
+                <line x1="230" y1="0" x2="230" y2="270" />
+                <line x1="345" y1="0" x2="345" y2="270" />
+              </g>
+
+              <!-- Dynamic pull/push vector lines -->
+              <line id="vm-pull-line" x1="210" y1="138" x2="148" y2="86" stroke="#15803d" stroke-width="2" stroke-dasharray="4 3" opacity="0.7" />
+              <line id="vm-push-line" x1="210" y1="138" x2="318" y2="188" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 3" opacity="0.55" />
+
+              <!-- Static background lexicon anchors -->
+              <g class="vm-node-muted">
+                <circle cx="358" cy="74" r="5" fill="#d1d5db" />
+                <text x="369" y="78">Kubernetes</text>
+                <circle cx="96" cy="212" r="5" fill="#d1d5db" />
+                <text x="107" y="216">Supabase</text>
+                <circle cx="348" cy="222" r="5" fill="#d1d5db" />
+                <text x="359" y="226">React Query</text>
+              </g>
+
+              <!-- Misheard (Negative Push) node -->
+              <g id="vm-neg-group" class="vm-anim" transform="translate(302, 168)">
+                <circle r="14" fill="rgba(220,38,38,0.08)" />
+                <circle r="5.5" fill="#dc2626" />
+                <text id="vm-neg-label" x="12" y="4" fill="#b91c1c" font-size="12" font-weight="600">팀호 (오인식)</text>
+              </g>
+
+              <!-- Target (Positive Pull) node -->
+              <g id="vm-pos-group" class="vm-anim" transform="translate(152, 92)">
+                <circle r="22" fill="rgba(21,128,61,0.09)" />
+                <circle r="7" fill="#15803d" />
+                <text id="vm-pos-label" x="14" y="4" fill="#15803d" font-size="13" font-weight="700">티모</text>
+              </g>
+
+              <!-- User Spoken Audio Vector -->
+              <g id="vm-voice-group" class="vm-anim" transform="translate(216, 136)">
+                <circle r="10" fill="rgba(0,113,227,0.14)" />
+                <circle r="5" fill="#0071e3" />
+                <text id="vm-voice-label" x="12" y="4" fill="#0051a8" font-size="11.5" font-weight="600">내 발음 벡터</text>
+              </g>
+            </svg>
+            <div class="vec-map-foot" id="vm-caption" data-i18n="vm_cap_0">
+              단순 텍스트 치환이 아니라, 내가 말한 소리 벡터 자체가 정답 단어 쪽으로 가까워지고 오인식 단어는 멀어집니다.
+            </div>
+          </div>
+
+          <div class="vec-controls">
+            <div class="vec-panel-head" data-i18n="vm_try">직접 눌러서 동작 확인하기</div>
+            <button type="button" class="vec-action-btn active" data-vcase="0">
+              <strong data-i18n="vm_b0_t">1. 처음 말했을 때 (기본 상태)</strong>
+              <span data-i18n="vm_b0_p">내 발음 벡터가 ‘티모’와 ‘팀호’ 중간에 애매하게 걸쳐 있어 오인식이 발생할 수 있습니다.</span>
+            </button>
+            <button type="button" class="vec-action-btn" data-vcase="1">
+              <strong data-i18n="vm_b1_t">2. ‘팀호 → 티모’ 한 번 교정 (Pull + Push)</strong>
+              <span data-i18n="vm_b1_p">정답(‘티모’)은 내 발음 쪽으로 당기고, 오인식(‘팀호’)은 반대쪽으로 밀어내 분리 마진을 넓힙니다.</span>
+            </button>
+            <button type="button" class="vec-action-btn" data-vcase="2">
+              <strong data-i18n="vm_b2_t">3. 여러 번 써도 드리프트 없음 (K=3 클러스터)</strong>
+              <span data-i18n="vm_b2_p">단어당 최대 3개 발음 클러스터로 통합하고 표준 음소 앵커로 묶어 오래 써도 정확도가 유지됩니다.</span>
+            </button>
+          </div>
         </div>
 
         <div class="pill-row reveal reveal-d2">
@@ -537,6 +658,35 @@
         ev_3_p: '조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.',
         ev_4_t: '100% 내 맥 안에서만',
         ev_4_p: '내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.',
+        cs0_pill: '입력 · 출력 장치 분리',
+        cs0_out_l: '출력 · AirPods',
+        cs0_out_v: '고음질 스테레오 유지',
+        cs0_in_l: '입력 · MacBook 내장 마이크',
+        cs0_in_v: '내 목소리만 단독 수음',
+        cs0_foot: '통화 모드(HFP)로 전환되지 않아 음악·영상 음질이 뭉개지지 않습니다.',
+        cs1_pill: '실시간 스피커 에코 제거',
+        cs1_spk: '맥 스피커 (유튜브·음악)',
+        cs1_spk_v: '상쇄됨 (-18dB)',
+        cs1_mic: '내 목소리',
+        cs1_mic_v: '또렷하게 통과',
+        cs1_foot: '스피커 출력 신호를 참조해 마이크에 섞인 배경 음악만 실시간으로 지웁니다.',
+        cs2_pill: '환경 소음 자동 감지',
+        cs2_quiet: '조용한 방',
+        cs2_cafe: '카페 · 에어컨',
+        cs2_bg_quiet: '실내 소음 (-54 dBFS)',
+        cs2_bypass: '무손실 바이패스',
+        cs2_voice: '음성 출력 품질',
+        cs2_voice_orig: '원음 그대로 유지',
+        cs2_foot_quiet: '조용한 환경에서는 필터를 완전히 꺼서 원음 왜곡을 0으로 유지합니다.',
+        vm_title: '발음 기억 벡터 공간 (128-dim → 2D)',
+        vm_try: '직접 눌러서 동작 확인하기',
+        vm_b0_t: '1. 처음 말했을 때 (기본 상태)',
+        vm_b0_p: '내 발음 벡터가 ‘티모’와 ‘팀호’ 중간에 애매하게 걸쳐 있어 오인식이 발생할 수 있습니다.',
+        vm_b1_t: '2. ‘팀호 → 티모’ 한 번 교정 (Pull + Push)',
+        vm_b1_p: '정답(‘티모’)은 내 발음 쪽으로 당기고, 오인식(‘팀호’)은 반대쪽으로 밀어내 분리 마진을 넓힙니다.',
+        vm_b2_t: '3. 여러 번 써도 드리프트 없음 (K=3 클러스터)',
+        vm_b2_p: '단어당 최대 3개 발음 클러스터로 통합하고 표준 음소 앵커로 묶어 오래 써도 정확도가 유지됩니다.',
+        vm_cap_0: '단순 텍스트 치환이 아니라, 내가 말한 소리 벡터 자체가 정답 단어 쪽으로 가까워지고 오인식 단어는 멀어집니다.',
         st_title: '최근 기록과 내 단어장을 한곳에서',
         st_sub: '방금 말한 문장을 바로 복사하고, 자주 쓰는 단어와 내 발음 적응 상태를 한눈에 관리할 수 있어요.',
         st_p1: '📋 최근 입력 기록 원클릭 복사',
@@ -640,6 +790,35 @@
         ev_3_p: 'Stays bit-exact in quiet rooms and automatically suppresses fan or café noise only when needed.',
         ev_4_t: '100% offline & private',
         ev_4_p: 'Your voice never leaves your Mac. No accounts, no cloud uploads, no telemetry—even with Wi-Fi off.',
+        cs0_pill: 'Input & Output Decoupled',
+        cs0_out_l: 'Output · AirPods',
+        cs0_out_v: 'Full Stereo Preserved',
+        cs0_in_l: 'Input · MacBook Mic',
+        cs0_in_v: 'Isolated Voice Capture',
+        cs0_foot: 'Never drops Bluetooth into low-bitrate call mode (HFP), keeping music crisp.',
+        cs1_pill: 'Real-Time Echo Cancellation',
+        cs1_spk: 'Mac Speaker (YouTube / Music)',
+        cs1_spk_v: 'Cancelled (-18dB)',
+        cs1_mic: 'Your Voice',
+        cs1_mic_v: 'Passes Cleanly',
+        cs1_foot: 'References system speaker output in real time to strip background playback.',
+        cs2_pill: 'Auto Environment Detection',
+        cs2_quiet: 'Quiet Room',
+        cs2_cafe: 'Cafe / Fan',
+        cs2_bg_quiet: 'Room Floor (-54 dBFS)',
+        cs2_bypass: 'Bit-Exact Bypass',
+        cs2_voice: 'Voice Signal',
+        cs2_voice_orig: 'Untouched Original',
+        cs2_foot_quiet: 'In quiet rooms, the filter stays completely off so your voice has zero distortion.',
+        vm_title: 'Pronunciation Vector Space (128-dim → 2D)',
+        vm_try: 'Click to see how vector memory adapts',
+        vm_b0_t: '1. Before learning (ambiguous boundary)',
+        vm_b0_p: 'Your spoken audio vector sits near both the intended term and a similar-sounding misrecognition.',
+        vm_b1_t: '2. One correction (Empirical Pull + Contrastive Push)',
+        vm_b1_p: 'The intended term pulls toward your voice while the misheard term pushes away to widen the margin.',
+        vm_b2_t: '3. Long-term stability (K=3 clusters + elastic tether)',
+        vm_b2_p: 'Up to 3 accent clusters per term merge smoothly without hard-dropping valid pronunciations.',
+        vm_cap_0: 'Not a brittle text rule—your actual spoken pronunciation vectors adapt cleanly in local memory.',
         st_title: 'Your history & words, in one calm place',
         st_sub: 'Copy recent dictations in one click, review your learned vocabulary, and track how Idiolect adapts to your voice.',
         st_p1: '📋 One-click recent dictations',
@@ -846,10 +1025,13 @@
       scrubHero();
       if (typeof renderReel === 'function') renderReel(reelCurrent, true);
       if (typeof selectCraft === 'function') selectCraft(craftMode);
+      if (typeof selectVecCase === 'function') selectVecCase(vecCase);
     }
 
     // -----------------------------------------------------------------------
-    // 4-Act Apple-Style Scroll-Driven + Mobile Auto-Player Showcase (#showcase)
+    // 4-Act Scene-Triggered Showcase (#showcase)
+    // Scroll selects the active Act; each Act plays cleanly to completion
+    // regardless of scroll speed, with a rock-solid stationary MacBook frame.
     // -----------------------------------------------------------------------
     const reelSection = document.getElementById('showcase');
     const reelDevice = document.getElementById('reel-device');
@@ -873,7 +1055,8 @@
 
     let reelTarget = 0;
     let reelCurrent = 0;
-    let reelLastStateKey = '';
+    let reelActiveAct = -1;
+    let reelActTimer = null;
     let reelAutoPlay = window.matchMedia('(max-width: 860px)').matches;
     let reelLastFrameTs = performance.now();
 
@@ -905,56 +1088,20 @@
       return Math.max(0, Math.min(1, -rect.top / scrollable));
     }
 
-    function renderReel(p, force) {
-      const act = p < 0.25 ? 0 : (p < 0.50 ? 1 : (p < 0.75 ? 2 : 3));
-      const local = (p - act * 0.25) / 0.25;
+    function enterAct(act, force) {
+      if (!force && act === reelActiveAct) return;
+      reelActiveAct = act;
+      if (reelActTimer) {
+        clearTimeout(reelActTimer);
+        reelActTimer = null;
+      }
       const isKo = (lang === 'ko');
-
-      // Continuous physical feedback: timeline bar + subtle 3D tilt/scale + notch width interpolation
-      if (reelScrubFill) reelScrubFill.style.width = (p * 100).toFixed(2) + '%';
-      if (reelScrubCounter) {
-        const pct = Math.round(p * 100);
-        reelScrubCounter.textContent = `0${act + 1} / 04 · ${pct}%`;
-      }
-      if (reelDevice && !isMobileReel()) {
-        const tilt = Math.sin(p * Math.PI * 2) * 1.4;
-        const scale = 0.985 + Math.sin(local * Math.PI) * 0.018;
-        reelDevice.style.transform = `perspective(1200px) rotateX(${tilt.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-      } else if (reelDevice) {
-        reelDevice.style.transform = 'none';
-      }
-
-      reelActCopies.forEach((el, i) => el.classList.toggle('active', i === act));
-      reelStepBtns.forEach((btn, i) => btn.classList.toggle('active', i === act));
-      reelBars.forEach((bar, i) => {
-        if (!bar) return;
-        const fill = i < act ? 100 : (i > act ? 0 : Math.max(4, Math.min(100, local * 100)));
-        bar.style.width = fill.toFixed(1) + '%';
-      });
-
-      const listening = (act === 0) || (act === 3 && local < 0.52);
-      const t = performance.now() * 0.008;
-      reelWaveBars.forEach((bar, i) => {
-        const amp = listening
-          ? (5 + Math.abs(Math.sin(t + i * 0.85 + p * 20)) * 11)
-          : (act === 2 ? (4 + Math.abs(Math.sin(t * 0.7 + i)) * 5) : 3.5);
-        bar.style.height = amp.toFixed(1) + 'px';
-      });
-
-      // Continuous notch breathing width
-      const notchBaseW = act === 2 && local < 0.40 ? 210 : (act === 0 || act === 3 ? 290 + Math.sin(local * Math.PI) * 28 : 276);
-      reelNotch.style.minWidth = `${Math.round(notchBaseW)}px`;
-
-      const sub = Math.min(15, Math.floor(local * 16));
-      const stateKey = `${lang}|${act}|${sub}`;
-      if (!force && stateKey === reelLastStateKey) return;
-      reelLastStateKey = stateKey;
       syncPlayBtn();
-
       reelEditorTitle.textContent = isKo ? '메모 — 개발 노트' : 'Notes — Dev Log';
 
       if (act === 0) {
         reelNotch.className = 'reel-notch expanded';
+        reelNotch.style.minWidth = '286px';
         reelNotchLabel.textContent = isKo ? '노치에서 듣는 중…' : 'Listening in Notch…';
         reelNotchBadge.textContent = '16kHz · AEC';
         reelNotchBadge.className = 'reel-notch-badge show';
@@ -963,98 +1110,103 @@
         reelChip.textContent = isKo ? '말하는 중 — 구어체 그대로 입력' : 'Speaking naturally…';
         reelLine2.classList.remove('show');
         reelLine2.innerHTML = '';
-
-        const rawTokens = isKo
-          ? ['<span class="tok-filler">어</span>', '<span class="tok-filler">음</span>', '내일 ', '파이토치랑 ', '리액트 커리 ', '<span class="tok-filler">어</span>', 'PR 올려둘게']
-          : ['<span class="tok-filler">uh</span>', '<span class="tok-filler">um</span>', 'I will push the ', 'pie torch and ', 'react curry ', '<span class="tok-filler">uh</span>', 'PR tomorrow'];
-        const showCount = Math.max(1, Math.min(rawTokens.length, Math.ceil((local + 0.06) * rawTokens.length)));
-        reelLine1.innerHTML = rawTokens.slice(0, showCount).join('') + '<span class="reel-caret"></span>';
+        reelLine1.innerHTML = isKo
+          ? '<span class="tok-filler">어</span><span class="tok-filler">음</span>내일 파이토치랑 리액트 커리 <span class="tok-filler">어</span>PR 올려둘게<span class="reel-caret"></span>'
+          : '<span class="tok-filler">uh</span><span class="tok-filler">um</span>I will push the pie torch and react curry <span class="tok-filler">uh</span>PR tomorrow<span class="reel-caret"></span>';
 
       } else if (act === 1) {
         reelNotch.className = 'reel-notch expanded';
-        reelNotchLabel.textContent = isKo ? 'Clean 정제 중…' : 'Cleaning in 1 pass…';
-        if (local > 0.65) reelNotchLabel.textContent = isKo ? 'Clean 정제 완료' : 'Cleaned in 1 pass';
+        reelNotch.style.minWidth = '276px';
+        reelNotchLabel.textContent = isKo ? 'Clean 정제 완료' : 'Cleaned in 1 pass';
         reelNotchBadge.textContent = '0.16s · v0.8';
         reelNotchBadge.className = 'reel-notch-badge show';
         reelKeycap.classList.remove('pressed');
         reelChip.className = 'reel-chip accent';
-        reelChip.textContent = isKo ? '추임새 3개 순차 제거 · 영문 표기 정리' : '3 fillers stripped · punctuation fixed';
+        reelChip.textContent = isKo ? '추임새 3개 제거 · 영문 표기 정리' : '3 fillers removed · punctuation fixed';
         reelLine2.classList.remove('show');
         reelLine2.innerHTML = '';
+        reelLine1.innerHTML = isKo
+          ? '<span class="tok-filler striking">어</span><span class="tok-filler striking">음</span>내일 <span class="tok-term">파이토치</span>랑 <span class="tok-term learned">React Query</span> <span class="tok-filler striking">어</span>PR 올려둘게.'
+          : '<span class="tok-filler striking">uh</span><span class="tok-filler striking">um</span>I will push the <span class="tok-term">pie torch</span> and <span class="tok-term learned">React Query</span> <span class="tok-filler striking">uh</span>PR tomorrow.';
 
-        // Sequential staggered filler removal for tangible motion feel
-        const f1 = local < 0.16 ? 'tok-filler striking' : 'tok-filler gone';
-        const f2 = local < 0.24 ? 'tok-filler' : (local < 0.38 ? 'tok-filler striking' : 'tok-filler gone');
-        const f3 = local < 0.44 ? 'tok-filler' : (local < 0.58 ? 'tok-filler striking' : 'tok-filler gone');
-        const rq = local >= 0.62
-          ? '<span class="tok-term learned">React Query</span> '
-          : (isKo ? '리액트 커리 ' : 'react curry ');
-        const dot = local >= 0.78 ? '.' : '';
-
-        if (isKo) {
-          reelLine1.innerHTML =
-            `<span class="${f1}">어</span><span class="${f2}">음</span>내일 ` +
-            `<span class="tok-term">파이토치</span>랑 ${rq}<span class="${f3}">어</span>PR 올려둘게${dot}`;
-        } else {
-          reelLine1.innerHTML =
-            `<span class="${f1}">uh</span><span class="${f2}">um</span>I will push the ` +
-            `<span class="tok-term">pie torch</span> and ${rq}<span class="${f3}">uh</span>PR tomorrow${dot}`;
-        }
+        reelActTimer = setTimeout(() => {
+          if (reelActiveAct !== 1) return;
+          reelLine1.querySelectorAll('.tok-filler').forEach(el => el.classList.add('gone'));
+        }, 320);
 
       } else if (act === 2) {
-        const edited = local >= 0.45;
-        reelNotch.className = edited ? 'reel-notch expanded learning' : 'reel-notch';
-        reelNotchLabel.textContent = edited
-          ? (isKo ? '자동 학습됨 · 파이토치 → PyTorch' : 'Learned · pie torch → PyTorch')
-          : (isKo ? '입력창 수정 감지 대기' : 'Watching post-edit…');
-        reelNotchBadge.textContent = edited ? 'Two-Tower + RAG' : '20s';
-        reelNotchBadge.className = edited ? 'reel-notch-badge show' : 'reel-notch-badge';
+        reelNotch.className = 'reel-notch';
+        reelNotch.style.minWidth = '240px';
+        reelNotchLabel.textContent = isKo ? '입력창 수정 감지' : 'Post-edit detected';
+        reelNotchBadge.textContent = '20s';
+        reelNotchBadge.className = 'reel-notch-badge';
         reelKeycap.classList.remove('pressed');
-        reelChip.className = edited ? 'reel-chip blue' : 'reel-chip';
-        reelChip.textContent = edited
-          ? (isKo ? '발음 벡터 + 단어장 자동 등록 (팝업 없음)' : 'Saved to pronunciation memory & vocab')
-          : (isKo ? '오타 한 단어만 직접 고치면…' : 'Fix one word right in the editor…');
+        reelChip.className = 'reel-chip';
+        reelChip.textContent = isKo ? '오타 한 단어만 직접 고치면…' : 'Fix one word right in the editor…';
         reelLine2.classList.remove('show');
         reelLine2.innerHTML = '';
+        reelLine1.innerHTML = isKo
+          ? '내일 <span class="tok-term selected">파이토치</span>랑 React Query PR 올려둘게.'
+          : 'I will push the <span class="tok-term selected">pie torch</span> and React Query PR tomorrow.';
 
-        const termHtml = edited
-          ? '<span class="tok-term learned">PyTorch</span>'
-          : (isKo ? '<span class="tok-term selected">파이토치</span>' : '<span class="tok-term selected">pie torch</span>');
-
-        if (isKo) {
-          reelLine1.innerHTML = `내일 ${termHtml}랑 React Query PR 올려둘게.`;
-        } else {
-          reelLine1.innerHTML = `I will push the ${termHtml} and React Query PR tomorrow.`;
-        }
+        reelActTimer = setTimeout(() => {
+          if (reelActiveAct !== 2) return;
+          reelNotch.className = 'reel-notch expanded learning';
+          reelNotch.style.minWidth = '312px';
+          reelNotchLabel.textContent = isKo ? '자동 학습됨 · 파이토치 → PyTorch' : 'Learned · pie torch → PyTorch';
+          reelNotchBadge.textContent = 'Two-Tower + RAG';
+          reelNotchBadge.className = 'reel-notch-badge show';
+          reelChip.className = 'reel-chip blue';
+          reelChip.textContent = isKo ? '발음 벡터 + 단어장 자동 등록 (팝업 없음)' : 'Saved to pronunciation memory & vocab';
+          reelLine1.innerHTML = isKo
+            ? '내일 <span class="tok-term learned">PyTorch</span>랑 React Query PR 올려둘게.'
+            : 'I will push the <span class="tok-term learned">PyTorch</span> and React Query PR tomorrow.';
+        }, 380);
 
       } else {
-        const done = local >= 0.48;
         reelNotch.className = 'reel-notch expanded';
-        reelNotchLabel.textContent = done
-          ? (isKo ? '내 단어 적용됨 · PyTorch' : 'Personalized · PyTorch')
-          : (isKo ? '노치에서 듣는 중…' : 'Listening in Notch…');
-        reelNotchBadge.textContent = done ? '0.038ms Rust' : 'Two-Tower v0.3';
+        reelNotch.style.minWidth = '296px';
+        reelNotchLabel.textContent = isKo ? '내 단어 적용됨 · PyTorch' : 'Personalized · PyTorch';
+        reelNotchBadge.textContent = '0.038ms Rust';
         reelNotchBadge.className = 'reel-notch-badge show';
-        reelKeycap.classList.toggle('pressed', !done);
-        reelChip.className = done ? 'reel-chip accent' : 'reel-chip';
-        reelChip.textContent = done
-          ? (isKo ? '수정 없이 첫 시도에 내 표기 그대로 완성' : 'Matched your exact spelling on first try')
-          : (isKo ? '다음 발화: "음 파이토치 빌드 끝났어"' : 'Next dictation: "um pie torch build passed"');
-
-        if (isKo) {
-          reelLine1.innerHTML = `내일 <span class="tok-term">PyTorch</span>랑 React Query PR 올려둘게.`;
-          reelLine2.classList.add('show');
-          reelLine2.innerHTML = done
-            ? `<span class="tok-term learned">PyTorch</span> 빌드 끝났어.<span class="reel-caret"></span>`
-            : `<span class="tok-filler striking">음</span> 파이토치 빌드 끝났어<span class="reel-caret"></span>`;
-        } else {
-          reelLine1.innerHTML = `I will push the <span class="tok-term">PyTorch</span> and React Query PR tomorrow.`;
-          reelLine2.classList.add('show');
-          reelLine2.innerHTML = done
-            ? `<span class="tok-term learned">PyTorch</span> build passed.<span class="reel-caret"></span>`
-            : `<span class="tok-filler striking">um</span> pie torch build passed<span class="reel-caret"></span>`;
-        }
+        reelKeycap.classList.remove('pressed');
+        reelChip.className = 'reel-chip accent';
+        reelChip.textContent = isKo ? '수정 없이 첫 시도에 내 표기 그대로 완성' : 'Matched your exact spelling on first try';
+        reelLine1.innerHTML = isKo
+          ? '내일 <span class="tok-term">PyTorch</span>랑 React Query PR 올려둘게.'
+          : 'I will push the <span class="tok-term">PyTorch</span> and React Query PR tomorrow.';
+        reelLine2.classList.add('show');
+        reelLine2.innerHTML = isKo
+          ? '<span class="tok-term learned">PyTorch</span> 빌드 끝났어.<span class="reel-caret"></span>'
+          : '<span class="tok-term learned">PyTorch</span> build passed.<span class="reel-caret"></span>';
       }
+    }
+
+    function renderReel(p, force) {
+      const act = p < 0.25 ? 0 : (p < 0.50 ? 1 : (p < 0.75 ? 2 : 3));
+      const local = (p - act * 0.25) / 0.25;
+
+      if (reelScrubFill) reelScrubFill.style.width = (p * 100).toFixed(2) + '%';
+      if (reelScrubCounter) reelScrubCounter.textContent = `0${act + 1} / 04`;
+
+      reelActCopies.forEach((el, i) => el.classList.toggle('active', i === act));
+      reelStepBtns.forEach((btn, i) => btn.classList.toggle('active', i === act));
+      reelBars.forEach((bar, i) => {
+        if (!bar) return;
+        const fill = i < act ? 100 : (i > act ? 0 : Math.max(8, Math.min(100, local * 100)));
+        bar.style.width = fill.toFixed(1) + '%';
+      });
+
+      const listening = (act === 0);
+      const t = performance.now() * 0.006;
+      reelWaveBars.forEach((bar, i) => {
+        const amp = listening
+          ? (5 + Math.abs(Math.sin(t + i * 0.85)) * 9)
+          : (act === 2 ? (4 + Math.abs(Math.sin(t * 0.7 + i)) * 3.5) : 3.5);
+        bar.style.height = amp.toFixed(1) + 'px';
+      });
+
+      enterAct(act, force);
     }
 
     function reelTick(now) {
@@ -1062,19 +1214,17 @@
       reelLastFrameTs = now;
 
       if (isMobileReel() || reelAutoPlay) {
-        // Smooth 14-second full 4-act loop on mobile or when Auto Play is ON
-        reelTarget = (reelTarget + dt / 14.0) % 1.0;
+        reelTarget = (reelTarget + dt / 12.0) % 1.0;
         reelCurrent = reelTarget;
       } else {
         reelTarget = computeReelTarget();
-        reelCurrent += (reelTarget - reelCurrent) * 0.16;
+        reelCurrent += (reelTarget - reelCurrent) * 0.22;
         if (Math.abs(reelTarget - reelCurrent) < 0.0005) reelCurrent = reelTarget;
       }
       renderReel(reelCurrent, false);
       requestAnimationFrame(reelTick);
     }
 
-    // Chapter buttons: jump scroll on desktop, jump act immediately on mobile/autoplay
     reelStepBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-jump') || 0);
@@ -1085,13 +1235,12 @@
           renderReel(reelCurrent, true);
         } else {
           const scrollable = Math.max(1, reelSection.offsetHeight - window.innerHeight);
-          const targetY = reelSection.offsetTop + scrollable * (idx * 0.25 + 0.12);
+          const targetY = reelSection.offsetTop + scrollable * (idx * 0.25 + 0.10);
           window.scrollTo({ top: targetY, behavior: 'smooth' });
         }
       });
     });
 
-    // Touch swipe support on mobile device mockup
     if (reelDevice) {
       let touchStartX = 0;
       reelDevice.addEventListener('touchstart', e => {
@@ -1113,134 +1262,129 @@
     if (reelSection) requestAnimationFrame(reelTick);
 
     // -----------------------------------------------------------------------
-    // Interactive MacBook + Live Audio DSP Waveform Stage (#audio-craft)
+    // Clean, Calm MacBook Audio Craft Visual Cards (#audio-craft)
     // -----------------------------------------------------------------------
-    const craftCanvas = document.getElementById('craft-canvas');
     const craftTabs = Array.from(document.querySelectorAll('.craft-tab'));
-    const craftBadge = document.getElementById('craft-hw-badge');
-    const craftLeg1 = document.getElementById('craft-leg-1');
-    const craftLeg2 = document.getElementById('craft-leg-2');
-    const craftDot1 = document.getElementById('craft-dot-1');
-    const craftDot2 = document.getElementById('craft-dot-2');
+    const craftScenes = Array.from(document.querySelectorAll('.craft-scene'));
+    const envQuietBtn = document.getElementById('env-quiet');
+    const envCafeBtn = document.getElementById('env-cafe');
+    const craftNoiseName = document.getElementById('craft-noise-name');
+    const craftNoiseFill = document.getElementById('craft-noise-fill');
+    const craftNoiseVal = document.getElementById('craft-noise-val');
+    const craftVoiceVal = document.getElementById('craft-voice-val');
+    const craftNoiseFoot = document.getElementById('craft-noise-foot');
 
     let craftMode = 0;
-    let craftUserInteracted = false;
+    let craftEnv = 'quiet';
 
-    const CRAFT_META = {
-      ko: [
-        { badge: 'CoreAudio HAL · A2DP 보호', l1: 'AirPods 출력: A2DP 48kHz 스테레오 그대로 유지', l2: 'MacBook 내장 마이크: 내 목소리만 분리 수음', c1: '#60a5fa', c2: '#4ade80' },
-        { badge: 'Rust PBFDAF AEC · 실시간 에코 제거', l1: '스피커 출력(유튜브·음악): 위상 반전으로 상쇄', l2: '정제된 마이크 입력: 내 목소리 파형만 통과', c1: '#f59e0b', c2: '#4ade80' },
-        { badge: 'Adaptive Wiener · 무음 자동 바이패스', l1: '카페·에어컨 배경 잡음: 80Hz HPF + 적응형 억제', l2: '출력 음성: 잡음 바닥 제거 · 조용한 방은 무손실 통과', c1: '#9ca3af', c2: '#4ade80' },
-      ],
-      en: [
-        { badge: 'CoreAudio HAL · A2DP Protected', l1: 'AirPods Output: Full 48kHz stereo music untouched', l2: 'MacBook Built-in Mic: Isolated voice capture only', c1: '#60a5fa', c2: '#4ade80' },
-        { badge: 'Rust PBFDAF AEC · Live Echo Cancel', l1: 'Speaker Output (YouTube/Music): Cancelled in real time', l2: 'Cleaned Mic Feed: Only your voice passes through', c1: '#f59e0b', c2: '#4ade80' },
-        { badge: 'Adaptive Wiener · Quiet-Room Bypass', l1: 'Cafe / Fan Noise: 80Hz HPF + adaptive suppression', l2: 'Cleaned Speech: Noise floor stripped, bit-exact when quiet', c1: '#9ca3af', c2: '#4ade80' },
-      ],
-    };
+    function updateCraftEnv(env) {
+      craftEnv = env;
+      if (!envQuietBtn || !envCafeBtn) return;
+      const isKo = (lang === 'ko');
+      const isCafe = (env === 'cafe');
+      envQuietBtn.classList.toggle('active', !isCafe);
+      envCafeBtn.classList.toggle('active', isCafe);
+      if (craftNoiseFill) craftNoiseFill.style.width = isCafe ? '22%' : '12%';
+      if (craftNoiseName) {
+        craftNoiseName.textContent = isCafe
+          ? (isKo ? '카페·에어컨 잡음 (-28 dBFS)' : 'Cafe / Fan Noise (-28 dBFS)')
+          : (isKo ? '실내 소음 (-54 dBFS)' : 'Room Floor (-54 dBFS)');
+      }
+      if (craftNoiseVal) {
+        craftNoiseVal.textContent = isCafe
+          ? (isKo ? '자동 억제 활성화' : 'Auto-Suppressed')
+          : (isKo ? '무손실 바이패스' : 'Bit-Exact Bypass');
+      }
+      if (craftVoiceVal) {
+        craftVoiceVal.textContent = isCafe
+          ? (isKo ? '목소리만 또렷하게 보존' : 'Speech Preserved Cleanly')
+          : (isKo ? '원음 그대로 유지' : 'Untouched Original');
+      }
+      if (craftNoiseFoot) {
+        craftNoiseFoot.textContent = isCafe
+          ? (isKo ? '80Hz 하이패스 + 적응형 Wiener 필터가 자동으로 켜져 배경 소음만 줄입니다.' : '80Hz HPF + adaptive Wiener filter engages automatically to lower background noise.')
+          : (isKo ? '조용한 환경에서는 필터를 완전히 꺼서 원음 왜곡을 0으로 유지합니다.' : 'In quiet rooms, the filter stays completely off so your voice has zero distortion.');
+      }
+    }
 
     function selectCraft(idx) {
       craftMode = idx;
       craftTabs.forEach((b, i) => b.classList.toggle('active', i === idx));
-      const m = (CRAFT_META[lang] || CRAFT_META.ko)[idx];
-      if (craftBadge) craftBadge.textContent = m.badge;
-      if (craftLeg1) craftLeg1.textContent = m.l1;
-      if (craftLeg2) craftLeg2.textContent = m.l2;
-      if (craftDot1) craftDot1.style.background = m.c1;
-      if (craftDot2) craftDot2.style.background = m.c2;
+      craftScenes.forEach((s, i) => s.classList.toggle('active', i === idx));
+      updateCraftEnv(craftEnv);
     }
 
     craftTabs.forEach(btn => {
-      btn.addEventListener('click', () => {
-        craftUserInteracted = true;
-        selectCraft(Number(btn.getAttribute('data-craft') || 0));
-      });
+      btn.addEventListener('click', () => selectCraft(Number(btn.getAttribute('data-craft') || 0)));
     });
+    if (envQuietBtn) envQuietBtn.addEventListener('click', () => updateCraftEnv('quiet'));
+    if (envCafeBtn) envCafeBtn.addEventListener('click', () => updateCraftEnv('cafe'));
 
-    // Gentle auto-cycle every 5.5s until user picks a tab
-    setInterval(() => {
-      if (!craftUserInteracted) selectCraft((craftMode + 1) % 3);
-    }, 5500);
+    // -----------------------------------------------------------------------
+    // Interactive Pronunciation Vector Memory Map (#vec-studio)
+    // -----------------------------------------------------------------------
+    const vecBtns = Array.from(document.querySelectorAll('.vec-action-btn'));
+    const vmPos = document.getElementById('vm-pos-group');
+    const vmNeg = document.getElementById('vm-neg-group');
+    const vmVoice = document.getElementById('vm-voice-group');
+    const vmPullLine = document.getElementById('vm-pull-line');
+    const vmPushLine = document.getElementById('vm-push-line');
+    const vmStatus = document.getElementById('vm-status');
+    const vmCaption = document.getElementById('vm-caption');
+    const vmPosLabel = document.getElementById('vm-pos-label');
+    const vmNegLabel = document.getElementById('vm-neg-label');
+    const vmVoiceLabel = document.getElementById('vm-voice-label');
 
-    function drawCraftWave(now) {
-      if (!craftCanvas) return;
-      const ctx = craftCanvas.getContext('2d');
-      const w = craftCanvas.width;
-      const h = craftCanvas.height;
-      const t = now * 0.0032;
+    let vecCase = 0;
 
-      ctx.clearRect(0, 0, w, h);
+    function selectVecCase(idx) {
+      vecCase = idx;
+      vecBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
+      if (!vmPos || !vmNeg || !vmVoice) return;
+      const isKo = (lang === 'ko');
+      vmPosLabel.textContent = isKo ? '티모' : 'PyTorch';
+      vmNegLabel.textContent = isKo ? '팀호 (오인식)' : 'pie torch (misheard)';
+      vmVoiceLabel.textContent = isKo ? '내 발음 벡터' : 'Your voice vector';
 
-      // Subtle center divider grid
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, h * 0.34);
-      ctx.lineTo(w, h * 0.34);
-      ctx.moveTo(0, h * 0.70);
-      ctx.lineTo(w, h * 0.70);
-      ctx.stroke();
-
-      // Track 1 (Top: AirPods / Speaker music / Cafe noise)
-      ctx.beginPath();
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = craftMode === 0 ? '#60a5fa' : (craftMode === 1 ? '#f59e0b' : 'rgba(156,163,175,0.85)');
-      for (let x = 0; x <= w; x += 3) {
-        const nx = x / w;
-        let y = h * 0.34;
-        if (craftMode === 0) {
-          // Smooth hi-fi stereo music wave
-          y += Math.sin(nx * 14 - t * 2.2) * 18 * (0.6 + 0.4 * Math.sin(nx * 4 + t));
-        } else if (craftMode === 1) {
-          // Speaker echo wave cancelled on the right half
-          const fade = nx < 0.52 ? 1.0 : Math.max(0.04, 1.0 - (nx - 0.52) * 4.2);
-          y += (Math.sin(nx * 18 - t * 2.6) * 16 + Math.cos(nx * 9 + t) * 7) * fade;
-        } else {
-          // High-frequency cafe hiss suppressed on the right half
-          const fade = nx < 0.52 ? 1.0 : Math.max(0.05, 1.0 - (nx - 0.52) * 4.5);
-          const hiss = Math.sin(nx * 90 + t * 9) * 10 + Math.cos(nx * 140 - t * 7) * 7;
-          y += hiss * fade;
-        }
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-
-      // Center DSP Gate line for AEC & Denoise modes
-      if (craftMode !== 0) {
-        ctx.save();
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(w * 0.52, 14);
-        ctx.lineTo(w * 0.52, h - 14);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Track 2 (Bottom: Clean user voice passing cleanly to Idiolect)
-      ctx.beginPath();
-      ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#4ade80';
-      for (let x = 0; x <= w; x += 3) {
-        const nx = x / w;
-        const env = Math.pow(Math.max(0, Math.sin(nx * Math.PI)), 0.7);
-        const voice = (Math.sin(nx * 22 - t * 3.1) * 16 + Math.sin(nx * 11 - t * 1.9) * 9) * env;
-        const y = h * 0.70 + voice;
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-
-      requestAnimationFrame(drawCraftWave);
+      const states = [
+        {
+          pos: [152, 92], neg: [286, 152], voice: [216, 132],
+          status: 'Before · Margin +0.02',
+          capKo: '처음엔 내 발음 벡터가 정답과 오인식 단어 사이에 애매하게 위치합니다.',
+          capEn: 'Initially, your voice vector sits ambiguously between the intended term and misrecognition.',
+        },
+        {
+          pos: [188, 118], neg: [344, 184], voice: [204, 126],
+          status: 'Pull + Push · Margin +0.34',
+          capKo: '한 번 고치면 정답은 당겨지고(Empirical Pull) 오인식은 멀어져(Contrastive Push) 다음엔 정확히 잡힙니다.',
+          capEn: 'One fix pulls the target closer and pushes the misheard prototype away, widening the margin.',
+        },
+        {
+          pos: [194, 122], neg: [350, 188], voice: [202, 125],
+          status: 'K=3 Online K-Means · Stable',
+          capKo: '단어당 최대 3개 발음 클러스터로 통합하고 표준 음소 앵커로 묶어 300회 이상 써도 드리프트가 없습니다.',
+          capEn: 'Up to 3 accent clusters per term merge with an elastic phoneme tether—zero long-term drift.',
+        },
+      ];
+      const st = states[idx] || states[0];
+      vmPos.setAttribute('transform', `translate(${st.pos[0]}, ${st.pos[1]})`);
+      vmNeg.setAttribute('transform', `translate(${st.neg[0]}, ${st.neg[1]})`);
+      vmVoice.setAttribute('transform', `translate(${st.voice[0]}, ${st.voice[1]})`);
+      vmPullLine.setAttribute('x1', st.voice[0]); vmPullLine.setAttribute('y1', st.voice[1]);
+      vmPullLine.setAttribute('x2', st.pos[0]);   vmPullLine.setAttribute('y2', st.pos[1]);
+      vmPushLine.setAttribute('x1', st.voice[0]); vmPushLine.setAttribute('y1', st.voice[1]);
+      vmPushLine.setAttribute('x2', st.neg[0]);   vmPushLine.setAttribute('y2', st.neg[1]);
+      if (vmStatus) vmStatus.textContent = st.status;
+      if (vmCaption) vmCaption.textContent = isKo ? st.capKo : st.capEn;
     }
 
-    if (craftCanvas) {
-      selectCraft(0);
-      requestAnimationFrame(drawCraftWave);
-    }
+    vecBtns.forEach(btn => {
+      btn.addEventListener('click', () => selectVecCase(Number(btn.getAttribute('data-vcase') || 0)));
+    });
 
     setLang(lang);
     selectCraft(craftMode);
+    selectVecCase(vecCase);
     window.addEventListener('load', scrubHero);
   </script>
 </body>
