@@ -489,7 +489,14 @@ final class DictationCoordinator {
         let savedGlobalEndingTone = UserDefaults.standard.string(forKey: "idiolect.global_ending_tone")
             .flatMap(EndingTone.init(rawValue:)) ?? .preserve
 
-        let mlxCfg: IdiolectMLXConfig = Self.loadJSON(key: "idiolect.mlx_config") ?? .defaultConfig
+        var mlxCfg: IdiolectMLXConfig = Self.loadJSON(key: "idiolect.mlx_config") ?? .defaultConfig
+        if mlxCfg.hfRepoId.hasPrefix("lCREEl/idiolect-asr-0.6b-"),
+           mlxCfg.hfRepoId != IdiolectMLXSpeechEngine.huggingFaceRepoID {
+            mlxCfg.hfRepoId = IdiolectMLXSpeechEngine.huggingFaceRepoID
+            if let data = try? JSONEncoder().encode(mlxCfg) {
+                UserDefaults.standard.set(data, forKey: "idiolect.mlx_config")
+            }
+        }
         let savedRecVocab: [RecognitionVocabEntry] = {
             if let existing: [RecognitionVocabEntry] = Self.loadJSON(key: "idiolect.recognition_vocab") {
                 return existing
@@ -768,8 +775,12 @@ final class DictationCoordinator {
     private var lastMLXMissingPromptAt: Date = .distantPast
 
     private static func isMLXRuntimeMissing() -> Bool {
-        !IdiolectMLXSpeechEngine.hasManagedModel && IdiolectMLXSpeechEngine.resolveModelDirectory() == nil
-            || IdiolectMLXSpeechEngine.resolvePythonExecutable() == nil
+        let hasModel = IdiolectMLXSpeechEngine.hasManagedModel || IdiolectMLXSpeechEngine.resolveModelDirectory() != nil
+        guard hasModel else { return true }
+        if NativeMLXSpeechEngine.isRuntimeAvailable {
+            return false
+        }
+        return IdiolectMLXSpeechEngine.resolvePythonExecutable() == nil
             || IdiolectMLXSpeechEngine.resolveDaemonScript() == nil
     }
 

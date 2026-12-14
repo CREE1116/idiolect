@@ -83,8 +83,11 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         let fm = FileManager.default
         let runtimeDir = defaultRuntimeDirectory
         let libmlxInRuntime = runtimeDir.appendingPathComponent("libmlx.dylib").path
+        let libjacclInRuntime = runtimeDir.appendingPathComponent("libjaccl.dylib").path
         let metallibInRuntime = runtimeDir.appendingPathComponent("mlx.metallib").path
-        guard fm.fileExists(atPath: libmlxInRuntime), fm.fileExists(atPath: metallibInRuntime) else {
+        guard fm.fileExists(atPath: libmlxInRuntime),
+              fm.fileExists(atPath: libjacclInRuntime),
+              fm.fileExists(atPath: metallibInRuntime) else {
             return nil
         }
 

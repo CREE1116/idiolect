@@ -1222,7 +1222,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             native.unloadModel()
         }
 
-        let repoId = lock.withLock { self.config.hfRepoId }
+        let repoId = Self.huggingFaceRepoID
         let baseURL = "https://huggingface.co/\(repoId)/resolve/main"
 
         // Step 1: Ensure Zero-Python Native MLX runtime (libidiolect_mlx.dylib + libmlx.dylib + mlx.metallib)

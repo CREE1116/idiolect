@@ -14,6 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.1",
+            date: "2026-12-15",
+            headline: "Zero-Python 네이티브 MLX 런타임 감지 및 업그레이드 마이그레이션 핫픽스",
+            highlights: [
+                "단축키 시작 시 런타임 검사(isMLXRuntimeMissing)가 Python(.venv) 대신 네이티브 MLX 런타임(libmlx.dylib · libjaccl.dylib · mlx.metallib)을 우선 인식하도록 수정했습니다",
+                "v0.5.x에서 업그레이드한 환경의 구버전 모델 저장소 설정(v0.6-8bit)을 v0.8-8bit로 자동 마이그레이션해 네이티브 런타임 다운로드 404 실패를 방지합니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.0",
             date: "2026-12-14",
             headline: "Zero-Python 네이티브 MLX + Rust 엔진 · v0.8 모델 · 추임새 자동 정리 ON/OFF · 스튜디오 개편",
