@@ -14,14 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
-            version: "0.6.0-preview",
+            version: "0.6.0",
             date: "2026-12-14",
-            headline: "적응형 개인화 하네스 v0.3 · 문체 전용 탭 및 UI 전면 개편 (Preview)",
+            headline: "Zero-Python 네이티브 MLX + Rust 엔진 · v0.8 모델 · 추임새 자동 정리 ON/OFF · 스튜디오 개편",
             highlights: [
-                "멀티스케일 Two-Tower v0.3(윈도우 4/6/9 + Z-score 피크 가드)와 음절 비례 가변 오디오 슬라이싱을 적용해 고유명사 검색 정확도와 발음 기억 품질을 대폭 끌어올렸습니다",
-                "오인식 밀어내기(Contrastive Push), Empirical Bayes 횟수 적응형 Pull, 탄성 표준 발음 테더, Zero Hard-Drop K=3 온라인 K-means 통합 및 Self-Verify 롤백 게이트로 장기 사용 드리프트를 방지합니다",
-                "오디오·음소 이중 검증 Post-Rescue, 한국어 2글자 교정 단어 자동 학습, Lexical/ProseMirror 리치 에디터(Muse 등) AX 앵커 탐색과 PCM 버퍼 25초 연장을 반영했습니다",
-                "스튜디오에 '문체 · 문장부호' 전용 탭을 신설하고 단어장·입력·모델·개인정보 설정 화면을 전면 정리했으며, HUD '메뉴바만' 모드와 4개국어 단축키 라벨을 추가했습니다"
+                "Python 데몬과 가상환경 없이 앱 단일 프로세스 안에서 C++20 MLX Metal GPU와 Rust 개인화 하네스가 직접 동작합니다 (모델 로드 ~61ms · 문장 인식 ~80–95ms, 원클릭 설치 시 Python/uv 불필요)",
+                "Idiolect-ASR 0.6B Global v0.8 (8-bit MLX) 모델로 업그레이드해 한국어·영어·일본어·중국어 인식과 고유명사 복원 정확도를 크게 높였습니다",
+                "문체 · 문장부호에 '추임새 자동 정리' ON/OFF 스위치를 추가했습니다 — 끄면 4.6 MB 경량 Verbatim LoRA가 모델 재로딩 없이 즉시 전환되어 말한 그대로 받아씁니다",
+                "Rust 개인화 하네스(Two-Tower v0.3 · AcousticRAG K=3 · Contrastive Push · 오디오-음소 이중 검증 Post-Rescue)가 발음 기억을 로컬에 영구 저장하며 쓸수록 정확해집니다",
+                "스튜디오에 '문체 · 문장부호' 전용 탭을 신설하고 HUD '메뉴바만' 모드, 4개국어 단축키 라벨, 리치 에디터(Muse 등) AX 앵커 탐색과 PCM 버퍼 25초 연장을 반영했습니다"
             ]
         ),
         ReleaseNoteEntry(
