@@ -1359,3 +1359,491 @@ footer a:hover {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Apple-Style 4-Act Scroll-Driven Motion Graphics Showcase (#showcase)
+   ========================================================================== */
+.reel-section {
+  position: relative;
+  height: 380vh;
+  background: linear-gradient(180deg, #ffffff 0%, #f7f5f0 14%, #f7f5f0 86%, #ffffff 100%);
+  border-top: 1px solid var(--line);
+}
+
+.reel-sticky {
+  position: sticky;
+  top: 54px;
+  height: calc(100vh - 54px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 20px 22px;
+}
+
+.reel-shell {
+  width: 100%;
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 44px;
+  align-items: center;
+}
+
+/* Left narrative rail */
+.reel-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.reel-kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.reel-acts {
+  position: relative;
+  min-height: 176px;
+}
+
+.reel-act-copy {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.reel-act-copy.active {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.reel-act-copy h2 {
+  margin: 0 0 12px;
+  font-size: clamp(24px, 2.8vw, 34px);
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.reel-act-copy p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+/* Progress chapter pills */
+.reel-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reel-step-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.reel-step-btn:hover {
+  background: rgba(29, 29, 31, 0.05);
+  color: var(--ink);
+}
+
+.reel-step-btn.active {
+  background: rgba(29, 29, 31, 0.06);
+  color: var(--ink);
+}
+
+.reel-step-bar {
+  width: 24px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(29, 29, 31, 0.14);
+  overflow: hidden;
+  flex: none;
+}
+
+.reel-step-bar > i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--ink);
+  border-radius: 99px;
+}
+
+.reel-step-btn.active .reel-step-bar > i {
+  background: var(--accent);
+}
+
+/* Right cinematic MacBook display */
+.reel-device {
+  position: relative;
+  border-radius: 24px;
+  background: #141416;
+  padding: 12px 12px 14px;
+  box-shadow:
+    0 42px 90px -28px rgba(15, 15, 18, 0.36),
+    0 0 0 1px rgba(255, 255, 255, 0.09) inset,
+    0 0 0 1px rgba(20, 20, 22, 0.14);
+}
+
+.reel-screen {
+  position: relative;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #faf9f5 0%, #f3f1ea 100%);
+  height: 410px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* macOS menu bar strip + Dynamic Notch */
+.reel-menubar {
+  position: relative;
+  height: 34px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(29, 29, 31, 0.65);
+  z-index: 4;
+}
+
+.reel-menubar-left,
+.reel-menubar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reel-notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 158px;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 0 0 16px 16px;
+  background: #0c0c0e;
+  color: #f5f5f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.55);
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              background 0.25s ease;
+  z-index: 6;
+  white-space: nowrap;
+}
+
+.reel-notch.expanded {
+  height: 40px;
+  border-radius: 0 0 20px 20px;
+  padding: 0 18px;
+}
+
+.reel-notch-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+}
+
+.reel-notch-wave span {
+  display: block;
+  width: 2.5px;
+  height: 5px;
+  border-radius: 99px;
+  background: #4ade80;
+  transition: height 0.08s linear, background 0.2s ease;
+}
+
+.reel-notch.learning .reel-notch-wave span {
+  background: #60a5fa;
+}
+
+.reel-notch-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.reel-notch-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.reel-notch-badge.show {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.reel-notch.learning .reel-notch-badge {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+/* Editor window inside MacBook */
+.reel-editor {
+  flex: 1;
+  margin: 18px 22px 20px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(29, 29, 31, 0.08);
+  box-shadow: 0 16px 36px -20px rgba(20, 20, 19, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.reel-editor-bar {
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(29, 29, 31, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fcfbf9;
+}
+
+.reel-editor-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.reel-editor-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(29, 29, 31, 0.16);
+}
+
+.reel-editor-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.reel-editor-body {
+  flex: 1;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.reel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.reel-line {
+  font-size: clamp(17px, 1.8vw, 21px);
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  min-height: 34px;
+}
+
+.reel-line.second {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.reel-line.second.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Inline animated tokens */
+.tok-filler {
+  display: inline-block;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.12);
+  border-radius: 5px;
+  padding: 0 4px;
+  margin-right: 3px;
+  transition: opacity 0.28s ease, max-width 0.34s ease, padding 0.34s ease, margin 0.34s ease, transform 0.28s ease;
+  max-width: 60px;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.tok-filler.striking {
+  text-decoration: line-through;
+  opacity: 0.45;
+  color: #9ca3af;
+  background: rgba(156, 163, 175, 0.12);
+}
+
+.tok-filler.gone {
+  opacity: 0;
+  max-width: 0;
+  padding: 0;
+  margin: 0;
+  transform: scale(0.8);
+}
+
+.tok-term {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 0 5px;
+  transition: background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.tok-term.selected {
+  background: rgba(0, 113, 227, 0.16);
+  color: #0051a8;
+  box-shadow: 0 0 0 1px rgba(0, 113, 227, 0.28);
+}
+
+.tok-term.learned {
+  background: rgba(21, 128, 61, 0.12);
+  color: #15803d;
+  box-shadow: 0 0 0 1px rgba(21, 128, 61, 0.24);
+}
+
+.reel-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  background: var(--blue);
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  animation: caretBlink 1s steps(2, end) infinite;
+}
+
+@keyframes caretBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Bottom status strip inside editor */
+.reel-meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(29, 29, 31, 0.07);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.reel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: var(--subtle-bg);
+  font-weight: 600;
+  color: var(--ink);
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+.reel-chip.accent {
+  background: rgba(21, 128, 61, 0.11);
+  color: #15803d;
+}
+
+.reel-chip.blue {
+  background: rgba(0, 113, 227, 0.11);
+  color: #0051a8;
+}
+
+.reel-keycap {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(29, 29, 31, 0.16);
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 1px 0 rgba(29, 29, 31, 0.1);
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.reel-keycap.pressed {
+  transform: translateY(1px);
+  background: var(--ink);
+  color: #ffffff;
+}
+
+@media (max-width: 860px) {
+  .reel-section {
+    height: auto;
+    padding: 56px 0;
+  }
+  .reel-sticky {
+    position: relative;
+    top: 0;
+    height: auto;
+  }
+  .reel-shell {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .reel-acts {
+    min-height: 112px;
+  }
+  .reel-steps {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .reel-screen {
+    height: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-section {
+    height: auto;
+    padding: 56px 0;
+  }
+  .reel-sticky {
+    position: relative;
+    top: 0;
+    height: auto;
+  }
+}

@@ -197,6 +197,96 @@
       </div>
     </section>
 
+    <!-- 1.5. Apple-Style 4-Act Scroll-Driven Motion Graphics Showcase -->
+    <section class="reel-section" id="showcase" aria-label="Idiolect Workflow Motion Showcase">
+      <div class="reel-sticky">
+        <div class="reel-shell">
+          <div class="reel-rail">
+            <p class="reel-kicker" data-i18n="reel_kicker">ON-DEVICE FLOW · 0.16s</p>
+            <div class="reel-acts">
+              <div class="reel-act-copy active" data-act="0">
+                <h2 data-i18n="reel_a1_t">노치에서 바로<br />자연스럽게 받아쓰기</h2>
+                <p data-i18n="reel_a1_p">어느 앱에서든 오른쪽 Option 키를 누르고 평소처럼 말하세요. 상단 노치가 펼쳐지며 실시간으로 음성을 듣습니다.</p>
+              </div>
+              <div class="reel-act-copy" data-act="1">
+                <h2 data-i18n="reel_a2_t">추임새는 덜어내고<br />한 번에 Clean 정제</h2>
+                <p data-i18n="reel_a2_p">‘어’, ‘음’ 같은 간투사와 말더듬을 지우고, 문장부호와 한영 전문용어를 깔끔하게 정리해 입력합니다.</p>
+              </div>
+              <div class="reel-act-copy" data-act="2">
+                <h2 data-i18n="reel_a3_t">수정한 단어를<br />조용히 자동 인식</h2>
+                <p data-i18n="reel_a3_p">오타를 딱 한 번 고치면 팝업도 설정창도 없이, 고친 표기와 방금 말한 소리 특징을 맥 안에서 자동 학습합니다.</p>
+              </div>
+              <div class="reel-act-copy" data-act="3">
+                <h2 data-i18n="reel_a4_t">다음 발화부터는<br />내 언어 그대로</h2>
+                <p data-i18n="reel_a4_p">비슷한 발음으로 말해도 Rust 개인화 하네스가 즉시 힌트를 찾아 처음부터 원하는 표기로 깔끔하게 입력합니다.</p>
+              </div>
+            </div>
+
+            <div class="reel-steps" role="tablist" aria-label="Showcase steps">
+              <button type="button" class="reel-step-btn active" data-jump="0">
+                <span class="reel-step-bar"><i id="reel-bar-0"></i></span>
+                <span data-i18n="reel_s1">01 · 노치 받아쓰기</span>
+              </button>
+              <button type="button" class="reel-step-btn" data-jump="1">
+                <span class="reel-step-bar"><i id="reel-bar-1"></i></span>
+                <span data-i18n="reel_s2">02 · Clean 정제</span>
+              </button>
+              <button type="button" class="reel-step-btn" data-jump="2">
+                <span class="reel-step-bar"><i id="reel-bar-2"></i></span>
+                <span data-i18n="reel_s3">03 · 수정 자동 학습</span>
+              </button>
+              <button type="button" class="reel-step-btn" data-jump="3">
+                <span class="reel-step-bar"><i id="reel-bar-3"></i></span>
+                <span data-i18n="reel_s4">04 · 개인화 적용</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="reel-device" aria-hidden="true">
+            <div class="reel-screen">
+              <div class="reel-menubar">
+                <div class="reel-menubar-left">
+                  <span></span>
+                  <span>Notes</span>
+                  <span>File</span>
+                  <span>Edit</span>
+                </div>
+                <div class="reel-notch" id="reel-notch">
+                  <span class="reel-notch-wave" id="reel-wave">
+                    <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  </span>
+                  <span class="reel-notch-label" id="reel-notch-label">듣는 중…</span>
+                  <span class="reel-notch-badge" id="reel-notch-badge">v0.8</span>
+                </div>
+                <div class="reel-menubar-right">
+                  <span>100%</span>
+                  <span>9:41</span>
+                </div>
+              </div>
+
+              <div class="reel-editor">
+                <div class="reel-editor-bar">
+                  <div class="reel-editor-dots"><i></i><i></i><i></i></div>
+                  <span class="reel-editor-title" id="reel-editor-title">메모 — 개발 노트</span>
+                  <span style="width:36px"></span>
+                </div>
+                <div class="reel-editor-body">
+                  <div class="reel-lines">
+                    <div class="reel-line" id="reel-line-1"></div>
+                    <div class="reel-line second" id="reel-line-2"></div>
+                  </div>
+                  <div class="reel-meta-strip">
+                    <span class="reel-chip" id="reel-chip">⌥ Option 누르고 말하기</span>
+                    <span class="reel-keycap" id="reel-keycap">Right ⌥ Option</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 2. Cleanup Demo -->
     <section class="chapter alt" id="clean">
       <div class="stage">
@@ -414,6 +504,19 @@
         nav_download: '다운로드',
         dog_idle: '100% 로컬 · 무료 & 오픈소스',
         scroll_hint: '스크롤해서 살펴보기',
+        reel_kicker: 'ON-DEVICE FLOW · 0.16s',
+        reel_a1_t: '노치에서 바로<br />자연스럽게 받아쓰기',
+        reel_a1_p: '어느 앱에서든 오른쪽 Option 키를 누르고 평소처럼 말하세요. 상단 노치가 펼쳐지며 실시간으로 음성을 듣습니다.',
+        reel_a2_t: '추임새는 덜어내고<br />한 번에 Clean 정제',
+        reel_a2_p: '‘어’, ‘음’ 같은 간투사와 말더듬을 지우고, 문장부호와 한영 전문용어를 깔끔하게 정리해 입력합니다.',
+        reel_a3_t: '수정한 단어를<br />조용히 자동 인식',
+        reel_a3_p: '오타를 딱 한 번 고치면 팝업도 설정창도 없이, 고친 표기와 방금 말한 소리 특징을 맥 안에서 자동 학습합니다.',
+        reel_a4_t: '다음 발화부터는<br />내 언어 그대로',
+        reel_a4_p: '비슷한 발음으로 말해도 Rust 개인화 하네스가 즉시 힌트를 찾아 처음부터 원하는 표기로 깔끔하게 입력합니다.',
+        reel_s1: '01 · 노치 받아쓰기',
+        reel_s2: '02 · Clean 정제',
+        reel_s3: '03 · 수정 자동 학습',
+        reel_s4: '04 · 개인화 적용',
         hero_title: '쓸수록 정확해지는 Mac 음성 입력',
         hero_sub: '구독료도, 클라우드 전송도 없이. 내 단어와 발음 습관을 맥 안에서 조용히 배웁니다.',
         cta_download: 'Mac용 무료 다운로드',
@@ -504,6 +607,19 @@
         nav_download: 'Download',
         dog_idle: '100% Local · Free & Open Source',
         scroll_hint: 'Scroll to explore',
+        reel_kicker: 'ON-DEVICE FLOW · 0.16s',
+        reel_a1_t: 'Dictate naturally<br />right from the Notch',
+        reel_a1_p: 'Hold Right Option in any Mac app and speak at your normal pace. The Dynamic Notch expands as Idiolect listens.',
+        reel_a2_t: 'Fillers stripped,<br />cleaned in one pass',
+        reel_a2_p: 'Spoken fillers and stutters collapse away automatically while punctuation and bilingual terms snap into place.',
+        reel_a3_t: 'One quick edit,<br />learned silently',
+        reel_a3_p: 'Fix a typo once—no popups, no settings. Idiolect captures your spelling and spoken acoustics automatically on-device.',
+        reel_a4_t: 'Next time, it writes<br />your language first try',
+        reel_a4_p: 'Our zero-dependency Rust harness matches your voice in under a millisecond and outputs your exact term immediately.',
+        reel_s1: '01 · Notch Dictation',
+        reel_s2: '02 · Clean Refinement',
+        reel_s3: '03 · Silent Post-Edit',
+        reel_s4: '04 · Personalized Recall',
         hero_title: 'Voice typing for Mac<br />that learns as you use it',
         hero_sub: '100% local, free, and open-source. Quietly adapts to your words and pronunciation on your Mac.',
         cta_download: 'Download Free for Mac',
@@ -763,7 +879,185 @@
       });
       playCase(activeCase);
       scrubHero();
+      if (typeof renderReel === 'function') renderReel(reelCurrent, true);
     }
+
+    // -----------------------------------------------------------------------
+    // 4-Act Apple-Style Scroll-Driven Motion Graphics Timeline (#showcase)
+    // -----------------------------------------------------------------------
+    const reelSection = document.getElementById('showcase');
+    const reelNotch = document.getElementById('reel-notch');
+    const reelNotchLabel = document.getElementById('reel-notch-label');
+    const reelNotchBadge = document.getElementById('reel-notch-badge');
+    const reelWaveBars = Array.from(document.querySelectorAll('#reel-wave span'));
+    const reelLine1 = document.getElementById('reel-line-1');
+    const reelLine2 = document.getElementById('reel-line-2');
+    const reelChip = document.getElementById('reel-chip');
+    const reelKeycap = document.getElementById('reel-keycap');
+    const reelEditorTitle = document.getElementById('reel-editor-title');
+    const reelActCopies = Array.from(document.querySelectorAll('.reel-act-copy'));
+    const reelStepBtns = Array.from(document.querySelectorAll('.reel-step-btn'));
+    const reelBars = [0, 1, 2, 3].map(i => document.getElementById('reel-bar-' + i));
+
+    let reelTarget = 0;
+    let reelCurrent = 0;
+    let reelLastStateKey = '';
+
+    function computeReelTarget() {
+      if (!reelSection) return 0;
+      const rect = reelSection.getBoundingClientRect();
+      const scrollable = Math.max(1, reelSection.offsetHeight - window.innerHeight);
+      return Math.max(0, Math.min(1, -rect.top / scrollable));
+    }
+
+    function renderReel(p, force) {
+      const act = p < 0.25 ? 0 : (p < 0.50 ? 1 : (p < 0.75 ? 2 : 3));
+      const local = (p - act * 0.25) / 0.25;
+      const isKo = (lang === 'ko');
+
+      reelActCopies.forEach((el, i) => el.classList.toggle('active', i === act));
+      reelStepBtns.forEach((btn, i) => btn.classList.toggle('active', i === act));
+      reelBars.forEach((bar, i) => {
+        if (!bar) return;
+        const fill = i < act ? 100 : (i > act ? 0 : Math.max(6, Math.min(100, local * 100)));
+        bar.style.width = fill.toFixed(1) + '%';
+      });
+
+      const listening = (act === 0) || (act === 3 && local < 0.52);
+      const t = performance.now() * 0.008;
+      reelWaveBars.forEach((bar, i) => {
+        const amp = listening
+          ? (5 + Math.abs(Math.sin(t + i * 0.85 + p * 18)) * 10)
+          : (act === 2 ? (4 + Math.abs(Math.sin(t * 0.7 + i)) * 5) : 3.5);
+        bar.style.height = amp.toFixed(1) + 'px';
+      });
+
+      const sub = Math.min(9, Math.floor(local * 10));
+      const stateKey = `${lang}|${act}|${sub}`;
+      if (!force && stateKey === reelLastStateKey) return;
+      reelLastStateKey = stateKey;
+
+      reelEditorTitle.textContent = isKo ? '메모 — 개발 노트' : 'Notes — Dev Log';
+
+      if (act === 0) {
+        reelNotch.className = 'reel-notch expanded';
+        reelNotchLabel.textContent = isKo ? '노치에서 듣는 중…' : 'Listening in Notch…';
+        reelNotchBadge.textContent = '16kHz · AEC';
+        reelNotchBadge.className = 'reel-notch-badge show';
+        reelKeycap.classList.add('pressed');
+        reelChip.className = 'reel-chip';
+        reelChip.textContent = isKo ? '말하는 중 — 구어체 그대로 입력' : 'Speaking naturally…';
+        reelLine2.classList.remove('show');
+        reelLine2.innerHTML = '';
+
+        const rawTokens = isKo
+          ? ['<span class="tok-filler">어</span>', '<span class="tok-filler">음</span>', '내일 ', '파이토치랑 ', '리액트 커리 ', '<span class="tok-filler">어</span>', 'PR 올려둘게']
+          : ['<span class="tok-filler">uh</span>', '<span class="tok-filler">um</span>', 'I will push the ', 'pie torch and ', 'react curry ', '<span class="tok-filler">uh</span>', 'PR tomorrow'];
+        const showCount = Math.max(1, Math.min(rawTokens.length, Math.ceil((local + 0.08) * rawTokens.length)));
+        reelLine1.innerHTML = rawTokens.slice(0, showCount).join('') + '<span class="reel-caret"></span>';
+
+      } else if (act === 1) {
+        reelNotch.className = 'reel-notch expanded';
+        reelNotchLabel.textContent = isKo ? 'Clean 정제 완료' : 'Cleaned in 1 pass';
+        reelNotchBadge.textContent = '0.16s · v0.8';
+        reelNotchBadge.className = 'reel-notch-badge show';
+        reelKeycap.classList.remove('pressed');
+        reelChip.className = 'reel-chip accent';
+        reelChip.textContent = isKo ? '추임새 3개 제거 · 영문 표기 정리' : '3 fillers removed · punctuation fixed';
+        reelLine2.classList.remove('show');
+        reelLine2.innerHTML = '';
+
+        const fClass = local < 0.35 ? 'tok-filler striking' : 'tok-filler gone';
+        const rq = local >= 0.45
+          ? '<span class="tok-term learned">React Query</span> '
+          : (isKo ? '리액트 커리 ' : 'react curry ');
+        const dot = local >= 0.60 ? '.' : '';
+
+        if (isKo) {
+          reelLine1.innerHTML =
+            `<span class="${fClass}">어</span><span class="${fClass}">음</span>내일 ` +
+            `<span class="tok-term">파이토치</span>랑 ${rq}<span class="${fClass}">어</span>PR 올려둘게${dot}`;
+        } else {
+          reelLine1.innerHTML =
+            `<span class="${fClass}">uh</span><span class="${fClass}">um</span>I will push the ` +
+            `<span class="tok-term">pie torch</span> and ${rq}<span class="${fClass}">uh</span>PR tomorrow${dot}`;
+        }
+
+      } else if (act === 2) {
+        const edited = local >= 0.45;
+        reelNotch.className = edited ? 'reel-notch expanded learning' : 'reel-notch';
+        reelNotchLabel.textContent = edited
+          ? (isKo ? '자동 학습됨 · 파이토치 → PyTorch' : 'Learned · pie torch → PyTorch')
+          : (isKo ? '입력창 수정 감지 대기' : 'Watching post-edit…');
+        reelNotchBadge.textContent = edited ? 'Two-Tower + RAG' : '20s';
+        reelNotchBadge.className = edited ? 'reel-notch-badge show' : 'reel-notch-badge';
+        reelKeycap.classList.remove('pressed');
+        reelChip.className = edited ? 'reel-chip blue' : 'reel-chip';
+        reelChip.textContent = edited
+          ? (isKo ? '발음 벡터 + 단어장 자동 등록 (팝업 없음)' : 'Saved to pronunciation memory & vocab')
+          : (isKo ? '오타 한 단어만 직접 고치면…' : 'Fix one word right in the editor…');
+        reelLine2.classList.remove('show');
+        reelLine2.innerHTML = '';
+
+        const termHtml = edited
+          ? '<span class="tok-term learned">PyTorch</span>'
+          : (isKo ? '<span class="tok-term selected">파이토치</span>' : '<span class="tok-term selected">pie torch</span>');
+
+        if (isKo) {
+          reelLine1.innerHTML = `내일 ${termHtml}랑 React Query PR 올려둘게.`;
+        } else {
+          reelLine1.innerHTML = `I will push the ${termHtml} and React Query PR tomorrow.`;
+        }
+
+      } else {
+        const done = local >= 0.48;
+        reelNotch.className = 'reel-notch expanded';
+        reelNotchLabel.textContent = done
+          ? (isKo ? '내 단어 적용됨 · PyTorch' : 'Personalized · PyTorch')
+          : (isKo ? '노치에서 듣는 중…' : 'Listening in Notch…');
+        reelNotchBadge.textContent = done ? '0.038ms Rust' : 'Two-Tower v0.3';
+        reelNotchBadge.className = 'reel-notch-badge show';
+        reelKeycap.classList.toggle('pressed', !done);
+        reelChip.className = done ? 'reel-chip accent' : 'reel-chip';
+        reelChip.textContent = done
+          ? (isKo ? '수정 없이 첫 시도에 내 표기 그대로 완성' : 'Matched your exact spelling on first try')
+          : (isKo ? '다음 발화: "음 파이토치 빌드 끝났어"' : 'Next dictation: "um pie torch build passed"');
+
+        if (isKo) {
+          reelLine1.innerHTML = `내일 <span class="tok-term">PyTorch</span>랑 React Query PR 올려둘게.`;
+          reelLine2.classList.add('show');
+          reelLine2.innerHTML = done
+            ? `<span class="tok-term learned">PyTorch</span> 빌드 끝났어.<span class="reel-caret"></span>`
+            : `<span class="tok-filler striking">음</span> 파이토치 빌드 끝났어<span class="reel-caret"></span>`;
+        } else {
+          reelLine1.innerHTML = `I will push the <span class="tok-term">PyTorch</span> and React Query PR tomorrow.`;
+          reelLine2.classList.add('show');
+          reelLine2.innerHTML = done
+            ? `<span class="tok-term learned">PyTorch</span> build passed.<span class="reel-caret"></span>`
+            : `<span class="tok-filler striking">um</span> pie torch build passed<span class="reel-caret"></span>`;
+        }
+      }
+    }
+
+    function reelTick() {
+      reelTarget = computeReelTarget();
+      reelCurrent += (reelTarget - reelCurrent) * 0.14;
+      if (Math.abs(reelTarget - reelCurrent) < 0.0005) reelCurrent = reelTarget;
+      renderReel(reelCurrent, false);
+      requestAnimationFrame(reelTick);
+    }
+
+    reelStepBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-jump') || 0);
+        if (!reelSection) return;
+        const scrollable = Math.max(1, reelSection.offsetHeight - window.innerHeight);
+        const targetY = reelSection.offsetTop + scrollable * (idx * 0.25 + 0.14);
+        window.scrollTo({ top: targetY, behavior: 'smooth' });
+      });
+    });
+
+    if (reelSection) requestAnimationFrame(reelTick);
 
     setLang(lang);
     window.addEventListener('load', scrubHero);
