@@ -60,7 +60,7 @@ struct VoiceAdaptationView: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(coordinator.t("내 발음·말투 적응 (Personal LoRA)", "Personal Voice Adaptation (LoRA)", ja: "発音・話し方適応 (Personal LoRA)", zh: "个人发音与表达适应 (Personal LoRA)"))
+                        Text(coordinator.t("내 발음 · 말투 자동 학습", "Automatic Voice Adaptation", ja: "発音・話し方の自動学習", zh: "自动适应你的发音与表达"))
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(IdiolectTheme.textPrimary)
 
@@ -68,10 +68,10 @@ struct VoiceAdaptationView: View {
                     }
 
                     Text(coordinator.t(
-                        "평소처럼 말하고 오타를 고치면 음성 특징만 추출해 나만의 소형 어댑터(r=4)를 자동으로 업데이트합니다.",
-                        "As you dictate and fix typos, acoustic features update your lightweight personal adapter (r=4) locally.",
-                        ja: "普段通り話して誤字を直すだけで、特徴量から専用アダプター(r=4)をローカルで自動更新します。",
-                        zh: "日常听写和修正错字时，仅提取声学特征在本地自动更新你的专属轻量适配器 (r=4)。"
+                        "단어를 고치면 바로 기억하고, Mac을 쓰지 않는 빈 시간에 내 발음과 말투에 맞춰 자동으로 다듬습니다.",
+                        "Remembers edits right away, then quietly refines recognition to your voice while your Mac is idle.",
+                        ja: "修正をすぐ記憶し、Mac を使っていない空き時間に発音や話し方へ自動で馴染ませます。",
+                        zh: "修正错词后立刻记住，并在 Mac 空闲时自动微调以贴合你的发音与表达习惯。"
                     ))
                     .font(.system(size: 11.5))
                     .foregroundStyle(IdiolectTheme.textSecondary)
@@ -84,7 +84,7 @@ struct VoiceAdaptationView: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.mini)
-                        Text(coordinator.t("학습 중...", "Training...", ja: "学習中...", zh: "训练中..."))
+                        Text(coordinator.t("반영 중...", "Updating...", ja: "反映中...", zh: "更新中..."))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(IdiolectTheme.statusEmerald)
                     }
@@ -107,9 +107,9 @@ struct VoiceAdaptationView: View {
                     }
                 } else {
                     IdiolectPrimaryButton(
-                        title: coordinator.t("지금 학습하기", "Train Now", ja: "今すぐ学習", zh: "立即训练"),
-                        systemImage: "wand.and.stars",
-                        isDisabled: status.personalSampleCount == 0
+                        title: coordinator.t("지금 반영하기", "Update Now", ja: "今すぐ反映", zh: "立即更新"),
+                        systemImage: "sparkles",
+                        isDisabled: status.personalPendingCount == 0
                     ) {
                         Task { await coordinator.triggerPersonalLoRATraining() }
                     }
@@ -122,10 +122,10 @@ struct VoiceAdaptationView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(IdiolectTheme.statusAmber)
                     Text(coordinator.t(
-                        "Personal LoRA 적응은 전용 MLX 엔진(Idiolect-ASR 0.6B)에서 동작합니다. 음성 · 엔진 메뉴에서 모델을 확인하세요.",
-                        "Personal LoRA requires the dedicated Idiolect-ASR 0.6B MLX engine. Configure it in Speech & Engine.",
-                        ja: "Personal LoRA は専用 MLX エンジン (Idiolect-ASR 0.6B) で動作します。音声・エンジン設定をご確認ください。",
-                        zh: "Personal LoRA 需要专属 MLX 引擎 (Idiolect-ASR 0.6B)。请前往「语音与引擎」确认模型。"
+                        "맞춤 목소리 학습은 전용 음성 엔진에서 동작합니다. 음성 · 엔진 메뉴에서 모델을 확인하세요.",
+                        "Voice adaptation requires the dedicated on-device engine. Configure it in Speech & Engine.",
+                        ja: "声の学習は専用エンジンで動作します。音声・エンジン設定をご確認ください。",
+                        zh: "个性化声音学习需要专属本地引擎，请前往「语音与引擎」确认模型。"
                     ))
                     .font(.system(size: 11.5))
                     .foregroundStyle(IdiolectTheme.textSecondary)
@@ -181,10 +181,10 @@ struct VoiceAdaptationView: View {
                             ProgressView()
                                 .controlSize(.mini)
                             Text(coordinator.t(
-                                "로컬 Personal LoRA 학습 진행 중",
-                                "Training Personal LoRA locally",
-                                ja: "ローカル Personal LoRA 学習中",
-                                zh: "正在本地训练 Personal LoRA"
+                                "내 목소리 패턴을 정리하고 반영하는 중",
+                                "Refining recognition to your voice",
+                                ja: "声のパターンを整理・反映中",
+                                zh: "正在整理并应用你的声音特征"
                             ))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(IdiolectTheme.statusEmerald)
@@ -255,6 +255,47 @@ struct VoiceAdaptationView: View {
                 )
             }
 
+            // Auto-Update Schedule Picker
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(coordinator.t("자동 학습 시점", "Auto-Update Schedule", ja: "自動反映のタイミング", zh: "自动更新时机"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    Text(dreamPolicySubtitle(coordinator.dreamPolicy))
+                        .font(.system(size: 11))
+                        .foregroundStyle(IdiolectTheme.textMuted)
+                }
+
+                Spacer(minLength: 10)
+
+                Picker("", selection: $coordinator.dreamPolicy) {
+                    Text(coordinator.t("빈 시간에 자동", "When Idle", ja: "空き時間に自動", zh: "空闲时自动")).tag(DreamPolicy.smartAuto)
+                    Text(coordinator.t("충전 중만", "Charging", ja: "充電中のみ", zh: "仅充电时")).tag(DreamPolicy.chargingOnly)
+                    Text(coordinator.t("직접 누를 때만", "Manual", ja: "手動のみ", zh: "仅手动")).tag(DreamPolicy.manual)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 255)
+            }
+
+            if !coordinator.lastDreamSummary.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(IdiolectTheme.textMuted)
+                    Text(coordinator.lastDreamSummary)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(IdiolectTheme.textSecondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: IdiolectTheme.cornerRadiusControl, style: .continuous)
+                        .fill(IdiolectTheme.surfaceInput)
+                )
+            }
+
             Divider().overlay(IdiolectTheme.borderHairline)
 
             // Sample accumulation progress & metrics
@@ -303,6 +344,14 @@ struct VoiceAdaptationView: View {
                             : status.lastPersonalTrainAt
                     )
                     Spacer()
+                    if status.personalLoraActive {
+                        IdiolectGhostButton(
+                            title: coordinator.t("학습 초기화", "Reset", ja: "学習をリセット", zh: "重置学习"),
+                            systemImage: "arrow.counterclockwise"
+                        ) {
+                            Task { await coordinator.resetPersonalLoRA() }
+                        }
+                    }
                     IdiolectGhostButton(
                         title: coordinator.t("새로고침", "Refresh", ja: "更新", zh: "刷新"),
                         systemImage: "arrow.clockwise"
@@ -315,14 +364,40 @@ struct VoiceAdaptationView: View {
         .obsidianCard(padding: 18)
     }
 
+    private func dreamPolicySubtitle(_ policy: DreamPolicy) -> String {
+        switch policy {
+        case .smartAuto:
+            return coordinator.t(
+                "5분 이상 자리를 비우고 수정 기록이 3건 이상 쌓이면 조용히 반영합니다 (받아쓰기 시 즉시 멈춤)",
+                "Quietly updates when idle 5m+ with 3+ edits (pauses immediately when you dictate)",
+                ja: "5分以上の空き時間と修正3件以上で自動反映します（入力時はすぐ中断）",
+                zh: "空闲 5 分钟以上且累积 3 条纠错时静默更新（开始听写时立即暂停）"
+            )
+        case .chargingOnly:
+            return coordinator.t(
+                "전원이 연결되어 있고 3분 이상 사용하지 않을 때만 자동으로 반영합니다",
+                "Updates automatically only while plugged in and idle for 3+ minutes",
+                ja: "電源接続かつ3分以上未使用のときだけ自動反映します",
+                zh: "仅在连接电源且空闲 3 分钟以上时自动更新"
+            )
+        case .manual:
+            return coordinator.t(
+                "자동 반영 꺼짐 · 위 '지금 반영하기' 버튼을 누를 때만 반영합니다",
+                "Auto-update off · runs only when you click 'Update Now'",
+                ja: "自動反映オフ・「今すぐ反映」を押した時のみ実行します",
+                zh: "已关闭自动更新，仅在点击「立即更新」时运行"
+            )
+        }
+    }
+
     @ViewBuilder
     private var loraStatusBadge: some View {
         if coordinator.isPersonalTrainingActive {
-            IdiolectBadge(text: coordinator.t("학습 중", "Training", ja: "学習中", zh: "训练中"), tone: .active)
+            IdiolectBadge(text: coordinator.t("반영 중", "Updating", ja: "反映中", zh: "更新中"), tone: .active)
         } else if status.personalLoraActive {
-            IdiolectBadge(text: coordinator.t("적응됨 (r=4)", "Active (r=4)", ja: "適応済み (r=4)", zh: "已适应 (r=4)"), tone: .active)
+            IdiolectBadge(text: coordinator.t("맞춤 적용됨", "Personalized", ja: "適用済み", zh: "已生效"), tone: .active)
         } else if !mlxReady {
-            IdiolectBadge(text: coordinator.t("MLX 필요", "MLX Required", ja: "MLX 必要", zh: "需 MLX"), tone: .warning)
+            IdiolectBadge(text: coordinator.t("전용 엔진 필요", "Engine Required", ja: "専用エンジン必要", zh: "需专属引擎"), tone: .warning)
         } else {
             IdiolectBadge(text: coordinator.t("수집 대기", "Collecting", ja: "収集中", zh: "收集中"), tone: .muted)
         }
@@ -441,6 +516,47 @@ struct VoiceAdaptationView: View {
                 RoundedRectangle(cornerRadius: IdiolectTheme.cornerRadiusControl, style: .continuous)
                     .fill(IdiolectTheme.surfaceInput)
             )
+
+            // Auto-Update Schedule Picker
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(coordinator.t("자동 학습 시점", "Auto-Update Schedule", ja: "自動反映のタイミング", zh: "自动更新时机"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    Text(dreamPolicySubtitle(coordinator.dreamPolicy))
+                        .font(.system(size: 11))
+                        .foregroundStyle(IdiolectTheme.textMuted)
+                }
+
+                Spacer(minLength: 10)
+
+                Picker("", selection: $coordinator.dreamPolicy) {
+                    Text(coordinator.t("빈 시간에 자동", "When Idle", ja: "空き時間に自動", zh: "空闲时自动")).tag(DreamPolicy.smartAuto)
+                    Text(coordinator.t("충전 중만", "Charging", ja: "充電中のみ", zh: "仅充电时")).tag(DreamPolicy.chargingOnly)
+                    Text(coordinator.t("직접 누를 때만", "Manual", ja: "手動のみ", zh: "仅手动")).tag(DreamPolicy.manual)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 255)
+            }
+
+            if !coordinator.lastDreamSummary.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "moon.stars.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(IdiolectTheme.textMuted)
+                    Text(coordinator.lastDreamSummary)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(IdiolectTheme.textSecondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(
+                    RoundedRectangle(cornerRadius: IdiolectTheme.cornerRadiusControl, style: .continuous)
+                        .fill(IdiolectTheme.surfaceInput)
+                )
+            }
 
             Divider().overlay(IdiolectTheme.borderHairline)
 

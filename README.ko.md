@@ -121,9 +121,21 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.8`](htt
 | **오디오·음소 이중 검증 Post-Rescue** | `2.040 ms` | **`0.038 ms`** | **53.7배 빠름** |
 | **프로세스 Peak RSS 메모리** | `37.0 MB` | **`6.06 MB`** | **6.1배 메모리 절감** |
 
-> **런타임 현황**: 정식 `v0.6.0`부터 Python 런타임 없이 동작합니다. 앱 단일 프로세스 안에서 C++20 MLX Metal GPU 추론(모델 로드 `~61ms`, 문장 인식 `~80–95ms`)과 외부 의존성 0개 Rust 개인화 하네스(`crates/idiolect-core`, Swift FFI)가 함께 돌고, 추임새 자동 정리는 내장 Verbatim LoRA(`4.6 MB`)로 `< 5ms` 안에 Clean ↔ Verbatim 전환됩니다.
+> **런타임 현황**: 정식 `v0.6.0`부터 **Python 런타임 없이** 동작합니다. 단일 `16 MB` 앱 프로세스 안에서 C++20 MLX Metal GPU 추론(`libidiolect_mlx.dylib`, 모델 로드 `~61ms`, 문장 인식 `~80–95ms`)과 외부 의존성 0개 Rust 개인화 하네스(`crates/idiolect-core`, 단위 테스트 `33`개, Swift FFI)가 함께 동작합니다.
 
-### 3. 정식 개인화 하네스 벤치마크 (`real_self_v1` 1-Shot & `public_v0`, [`bench/run.py`](bench/README.md))
+### 3. 네이티브 C++20 MLX · 이중 LoRA · 유휴 시간 자동 학습 실측 성능 (Apple Silicon Metal GPU)
+
+| 구성 요소 | 크기 / 메모리 | 실측 속도 | 핵심 특징 |
+| :--- | :---: | :---: | :--- |
+| **네이티브 MLX ASR (`Idiolect-ASR 0.6B v0.8 8-bit`)** | `960 MB` 가중치 (`425 KB` dylib) | **`~61ms` 로드 · `~80–95ms` 추론** | Python `mlx_audio`와 100% 동일 출력, 사후 문자열 치환 없는 순수 신경망 디코딩 |
+| **추임새 Clean ↔ Verbatim 핫스왑 (`verbatim_lora`)** | `4.6 MB` (`r=8`, 4개국어 `bf16`) | **`< 5 ms`** | 베이스 모델 재로드 없이 스타일 슬롯만 즉시 전환 |
+| **Rust 개인화 하네스 (`crates/idiolect-core`)** | `6.06 MB` RSS (외부 크레이트 `0`개) | **`1.185ms` 검색** | 멀티스케일 `Two-Tower v0.3` (Pull/Push) + Zero Hard-Drop `K=3` K-Means `AcousticRAG` + `OnlineFM` |
+| **드리밍 · 1단계 (Rust 프루닝 & 클러스터링)** | `rust_harness_state.bin` | **`< 2 ms`** | 오래된 클러스터 감쇠(`0.95`), 저가중치 노이즈 프루닝(확정어 보호), 전역 `K=3` K-Means 재클러스터링, 탄성 음소 앵커(`+0.04`) |
+| **드리밍 · 2A단계 (인코더 18층 LayerNorm)** | `137 KB` (`74`개 텐서, `66K` 파라미터) | **`~3.0초` (12스텝 AdamW)** | `h0`(`[T, 896]` `fp16`) 기반 `mx::value_and_grad`, L2 Anchor(`λ=2.0`, 앵커 드리프트 `+0.0003`) + Keep/Discard 게이트 |
+| **드리밍 · 2B단계 (디코더 상위 10층 LoRA)** | `646 KB` (`layers 18..27`, `q/v/o`, `r=4`) | **`~1.3초` (20스텝 AdamW)** | `af`(`[T, 1024]` `fp16`) 기반 `mx::value_and_grad`, 60:40 앵커 리플레이 + Keep/Discard 게이트, 단축키 입력 시 `<200ms` 즉시 양보 |
+| **선택형 한국어 신경망 맞춤법 보정 (GEC)** | `124 MB` (`kogrammar-distil` 8-bit, MIT) | **`~27–32 ms` / 문장** | 네이티브 C++20 MLX 6-enc/3-dec BART, 영문·코드 토큰 보호 + GEC 원복 감지 가드레일 |
+
+### 4. 정식 개인화 하네스 벤치마크 (`real_self_v1` 1-Shot & `public_v0`, [`bench/run.py`](bench/README.md))
 
 | 평가 지표 | Handy (`Whisper-v3-Turbo`, 1.61GB) | Idiolect 기존 (`QwenV06Routed`) | **Idiolect 현재 (`Audio RAG V5`, 0.96GB)** |
 | :--- | :---: | :---: | :---: |
@@ -146,10 +158,10 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.8`](htt
   <img src="assets/readme/architecture-figure-ko.svg" alt="Idiolect 전체 아키텍처 구조도" width="100%" />
 </p>
 
-- **1. 목소리 정돈해서 듣기**: Rust DSP로 스피커 에코 제거(AEC) → 배경 소음 억제 → 긴 침묵 압축을 거친 뒤, 내 목소리에 적응된 `audio_tower` 18-layer LayerNorm(`personal_audio_ln`)이 내 발성·억양을 표준 소리 특징(`[T, 1024]`)으로 정렬합니다.
-- **2. 해석 직전, 이전 목소리 + 단어 매칭으로 힌트 고르기 (`<1ms`)**: 멀티스케일(`4/6/9`) `Two-Tower v0.3` + Z-score 피크 가드(카운트 기반 Pull · 오인식 Contrastive Push · 탄성 표준음소 앵커)와 가변 음절 슬라이싱 AcousticRAG(Zero Hard-Drop `K=3` 온라인 K-means)를 동시에 조회하고, `OnlineFMReranker` + 자동 조절 `rank_w` + 음소 NMS로 상위 `vocab=` 힌트를 추립니다.
-- **3. 힌트 기반 해석 + 이중 검증 보정**: `Idiolect-ASR 0.6B` 디코더가 `mode=clean | vocab=...` 힌트와 소리 특징을 함께 보고 문장을 생성한 뒤, 오디오·음소 이중 검증 Post-Rescue(일반 한국어 오탐 `0건`)와 Rust 앱별 스타일·치환 사전을 적용해 입력합니다.
-- **4. 입력 후 조용한 학습 루프**: `PostEditWatcher`가 주입 후 ~20초간 입력창을 지켜보다가(25초 PCM 유지, 중첩 에디터 2단계 AX 읽기) 오인식을 고치면 치환 사전 + 가변 슬라이싱 AcousticRAG + Two-Tower Pull/Push + 온라인 `rank_w`/FM에 즉시 반영합니다. 샘플이 쌓이면 백그라운드에서 Audio-Tower LayerNorm을 재학습하고 Joint Co-Adaptation · `K=3` 병합 · Self-Verify 롤백 게이트로 안전하게 재동기화합니다.
+- **1. 목소리 정돈 + 개인화 음향 인코딩**: Rust DSP로 스피커 에코 제거(AEC) → 배경 소음 억제 → 긴 침묵 압축을 거친 뒤, 개인화된 18층 `audio_tower` LayerNorm(`personal_audio_ln.safetensors`, `137 KB`)이 내 발음·억양·마이크 톤을 표준 음향 특징(`[T, 1024]`)으로 정렬합니다.
+- **2. 해석 직전, 이전 목소리 + 단어 매칭으로 힌트 고르기 (`<1.2ms`)**: Rust `PersonalHarness`가 멀티스케일(`4/6/9`) `Two-Tower v0.3` + Z-score 피크 가드(Empirical Bayes Pull · Contrastive Push · 탄성 표준음소 앵커)와 가변 음절 슬라이싱 `AcousticRAG`(Zero Hard-Drop `K=3` 온라인 K-Means 클러스터링)를 동시에 조회하고, `OnlineFMReranker` + 온라인 `rank_w`로 상위 `vocab=` 힌트를 추립니다.
+- **3. 이중 LoRA 순수 신경망 해석 + 선택형 GEC**: `Idiolect-ASR 0.6B` 디코더가 `style_lora`(Clean/Verbatim)와 `personal_lora`(내 어휘·표기·말투)를 독립 가산 합성해 `vocab=` 힌트만으로 직접 문장을 생성합니다(MLX 경로 사후 치환 `Post-Rescue` 없음). 선택형 한국어 BART GEC(`~28ms`)는 영문·코드 토큰 보호 및 원복 감지 가드레일 아래에서만 한국어 맞춤법을 보정합니다.
+- **4. Wake → Dream 자동 개인화 루프 (프루닝 · 클러스터링 · 이중 신경망 학습)**: `PostEditWatcher`가 주입 후 ~20초간 입력창을 지켜보다가 오인식을 고치면 Rust 하네스에 **즉시 반영(`<2ms`)**하고 원본 음성 없이 `h0`(`[T, 896]` `fp16`) + `af`(`[T, 1024]` `fp16`) 특징만 저장합니다. 이후 Mac 유휴 시간(빈 시간에 자동 / 충전 중만 / 직접 누를 때만, 받아쓰기 시 `<200ms` 즉시 중단)에 **드리밍 3단계**가 돌며: **(1) Rust 클러스터 감쇠(`0.95`)·노이즈 프루닝·전역 `K=3` K-Means 재클러스터링**, **(2A) C++ MLX 18층 인코더 LayerNorm 학습(`137 KB`, `~3.0초`, L2 Anchor `λ=2.0`)**, **(2B) 상위 10층 디코더 Personal LoRA 학습(`646 KB`, `r=4`, `~1.3초`, 60:40 리플레이)**을 각각 Keep/Discard 안전 게이트로 검증해 커밋합니다.
 
 <p align="center">
   <img src="assets/readme/pipeline-diagram-ko.svg" alt="Idiolect 온디바이스 실시간 음성 파이프라인" width="100%" />
@@ -170,7 +182,7 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.8`](htt
 git clone https://github.com/CREE1116/idiolect.git
 cd idiolect
 
-cargo test --workspace            # Rust 코어 테스트 (31개 — DSP + 개인화 하네스)
+cargo test --workspace            # Rust 코어 테스트 (33개 — DSP + 개인화 하네스 + 드리밍)
 ./scripts/build_app.sh            # dist/Idiolect.app 빌드
 ./scripts/build_dmg.sh            # dist/Idiolect-macos-arm64.dmg 패키징
 open dist/Idiolect.app

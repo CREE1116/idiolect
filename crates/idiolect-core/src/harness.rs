@@ -747,6 +747,57 @@ impl PersonalHarness {
         ])
         .to_string()
     }
+
+    /// Dreaming Phase 1 (Episodic Hygiene):
+    /// Gently decays stale cluster weights, prunes ultra-low-weight noise clusters while
+    /// preserving confirmed terms (`confirm >= 2`), runs global K=3 K-means consolidation,
+    /// and applies a soft elastic phoneme tether on `personal_tt` to prevent long-term drift.
+    pub fn dream_consolidate(&mut self, decay: f32, min_weight: f32) -> (usize, usize) {
+        let d = decay.clamp(0.75, 0.995);
+        let floor = min_weight.clamp(0.05, 1.0);
+        let mut pruned = 0usize;
+
+        let keys: Vec<String> = self.acoustic_rag.clusters.keys().cloned().collect();
+        for k in keys {
+            let confirmed = *self.confirm.get(&k).unwrap_or(&0);
+            if let Some(entries) = self.acoustic_rag.clusters.get_mut(&k) {
+                for ent in entries.iter_mut() {
+                    ent.weight *= d;
+                }
+                if confirmed < 2 {
+                    let before = entries.len();
+                    entries.retain(|e| e.weight >= floor);
+                    pruned += before.saturating_sub(entries.len());
+                } else if entries.len() > 1 {
+                    let before = entries.len();
+                    entries.retain(|e| e.weight >= floor * 0.5);
+                    if entries.is_empty() {
+                        // Should never happen when confirmed >= 2, but keep safe
+                    }
+                    pruned += before.saturating_sub(entries.len());
+                }
+            }
+            if self.acoustic_rag.clusters.get(&k).is_some_and(|v| v.is_empty()) {
+                self.acoustic_rag.clusters.remove(&k);
+            }
+        }
+
+        self.acoustic_rag.consolidate(3);
+
+        if let Some(tt) = self.two_tower.as_mut() {
+            for (k, vec) in self.personal_tt.iter_mut() {
+                let std_v = tt.encode_term(k);
+                if std_v.len() == vec.len() {
+                    for i in 0..vec.len() {
+                        vec[i] = 0.96 * vec[i] + 0.04 * std_v[i];
+                    }
+                    l2_normalize_in_place(vec);
+                }
+            }
+        }
+
+        (pruned, self.acoustic_rag.total_vectors())
+    }
 }
 
 /// Strip common Korean trailing particles from a token to compare stem phonetically.
@@ -864,6 +915,11 @@ mod tests {
         assert_eq!(n2, 1);
         assert_eq!(out2, "TypeScript를 쓰고 있어.");
 
+        // 2-word split loanword span ("수파 베이스로" -> "Supabase로")
+        let (out3, n3) = audio_verified_post_rescue("수파 베이스로 512MB 배포할게요.", &hits, 0.72);
+        assert_eq!(n3, 1, "expected Supabase rescue, got: {out3}");
+        assert_eq!(out3, "Supabase로 512MB 배포할게요.");
+
         // Non-matching Korean sentence must have 0 false positives
         let (clean_out, clean_n) =
             audio_verified_post_rescue("오늘 저녁 약속은 다음 주로 미루자.", &hits, 0.72);
@@ -927,5 +983,19 @@ mod tests {
         h2.clear_memory();
         assert_eq!(h2.acoustic_rag.total_vectors(), 0);
         assert_eq!(h2.unique_term_count(), 0);
+    }
+
+    #[test]
+    fn dream_consolidate_decays_noise_while_preserving_confirmed_terms() {
+        let mut h = PersonalHarness::new();
+        h.acoustic_rag.add_vector("NoiseTerm", vec![1.0, 0.0, 0.0, 0.0], 0.25);
+        h.acoustic_rag.add_vector("Supabase", vec![0.0, 1.0, 0.0, 0.0], 2.0);
+        h.confirm.insert("supabase".to_string(), 3);
+
+        let (pruned, remaining) = h.dream_consolidate(0.90, 0.25);
+        assert_eq!(pruned, 1);
+        assert_eq!(remaining, 1);
+        assert!(!h.acoustic_rag.clusters.contains_key("noiseterm"));
+        assert!(h.acoustic_rag.clusters.contains_key("supabase"));
     }
 }

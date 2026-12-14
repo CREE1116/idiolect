@@ -1,6 +1,8 @@
 import AppKit
 @preconcurrency import AVFoundation
+import CoreGraphics
 import Foundation
+import IOKit.ps
 import OSLog
 import SwiftUI
 
@@ -241,6 +243,15 @@ final class DictationCoordinator {
 
     private var personalTrainingPollTask: Task<Void, Never>?
     private var personalTrainingCompletionTask: Task<Void, Never>?
+    private var dreamSchedulerTask: Task<Void, Never>?
+    private var lastDictationFinishedAt: Date = .distantPast
+
+    var dreamPolicy: DreamPolicy {
+        didSet {
+            UserDefaults.standard.set(dreamPolicy.rawValue, forKey: "idiolect.dream_policy")
+        }
+    }
+    var lastDreamSummary: String = ""
 
     var hasAllRequiredPermissions: Bool {
         accessibilityTrusted && microphoneGranted && speechGranted
@@ -260,7 +271,7 @@ final class DictationCoordinator {
         return min(1.0, max(0.0, Double(mlxRuntimeStatus.personalTrainStep) / Double(total)))
     }
 
-    static let personalAutoTrainThreshold: Int = 8
+    static let personalAutoTrainThreshold: Int = 3
 
     // Short-lived (15s max) in-memory PCM buffer for silent Personal LoRA feature extraction on user edit.
     private var transientLastPCM: [Float] = []
@@ -488,6 +499,8 @@ final class DictationCoordinator {
         let savedGlobalSmartPunct = UserDefaults.standard.object(forKey: "idiolect.global_smart_punctuation") as? Bool ?? true
         let savedGlobalEndingTone = UserDefaults.standard.string(forKey: "idiolect.global_ending_tone")
             .flatMap(EndingTone.init(rawValue:)) ?? .preserve
+        let savedDreamPolicy = UserDefaults.standard.string(forKey: "idiolect.dream_policy")
+            .flatMap(DreamPolicy.init(rawValue:)) ?? .smartAuto
 
         var mlxCfg: IdiolectMLXConfig = Self.loadJSON(key: "idiolect.mlx_config") ?? .defaultConfig
         if mlxCfg.hfRepoId.hasPrefix("lCREEl/idiolect-asr-0.6b-"),
@@ -516,6 +529,7 @@ final class DictationCoordinator {
         self.globalAppendPeriod = savedGlobalAppendPeriod
         self.globalSmartPunctuation = savedGlobalSmartPunct
         self.globalEndingTone = savedGlobalEndingTone
+        self.dreamPolicy = savedDreamPolicy
         self.speechEngineKind = savedSpeech
         self.refinementEngineKind = savedRefine
         self.refinementTimeoutMs = savedTimeout
@@ -562,6 +576,8 @@ final class DictationCoordinator {
             wireHotkeyCallbacks()
             refreshPermissions()
             _ = startHotkeyMonitoring()
+            self.lastDreamSummary = idiolectMLXSpeech.lastDreamMeta()?.lastSummary ?? ""
+            startDreamScheduler()
         }
     }
 
@@ -834,6 +850,7 @@ final class DictationCoordinator {
         startSessionTask?.cancel()
         audioStartTask?.cancel()
         postEditWatcher.flushAndCancel()
+        idiolectMLXSpeech.cancelDreamIfRunning()
 
         let sessionId = UUID()
         activeSessionId = sessionId
@@ -1059,7 +1076,12 @@ final class DictationCoordinator {
                         .joined(separator: " ")
                     self.appleSpeech.cancel()
                     let routedVocab: [String]
-                    if !liveDraft.isEmpty && !self.transientLastVocab.isEmpty {
+                    if NativeMLXSpeechEngine.isRuntimeAvailable {
+                        // Native Rust PersonalHarness (`Two-Tower v0.3` + `AcousticRAG K=3` + `OnlineFM`)
+                        // searches up to 120+ terms directly from Metal audio features in <1.2ms,
+                        // so never drop candidates via Apple Speech's noisy liveDraft text filter!
+                        routedVocab = Array(self.transientLastVocab.prefix(120))
+                    } else if !liveDraft.isEmpty && !self.transientLastVocab.isEmpty {
                         routedVocab = (try? self.bridge.selectRelevantVocab(
                             draftText: liveDraft,
                             candidates: self.transientLastVocab,
@@ -1173,6 +1195,7 @@ final class DictationCoordinator {
                     usedFallback: refRes.usedFallback
                 )
                 self.lastDictation = summary
+                self.lastDictationFinishedAt = Date()
                 self.lastContextText = String(finalText.prefix(80))
                 self.lastContextBundleId = anchor.bundleId ?? ""
                 self.lastContextAt = Date()
@@ -1668,30 +1691,110 @@ final class DictationCoordinator {
         mlxInstallStatusText = ""
     }
 
-    func triggerPersonalLoRATraining() async {
+    func triggerPersonalLoRATraining(isAutomatic: Bool = false) async {
         guard !isPersonalTrainingActive else { return }
+        if isAutomatic && phase != .idle { return }
         isStartingPersonalTraining = true
         recentlyCompletedPersonalTraining = false
         personalTrainingCompletionTask?.cancel()
         mlxLastError = nil
         defer { isStartingPersonalTraining = false }
         do {
-            try await idiolectMLXSpeech.triggerPersonalTraining()
+            let outcome = try await idiolectMLXSpeech.triggerPersonalTraining(maxSteps: isAutomatic ? 24 : 28)
             await refreshMLXStatus()
-            if NativeMLXSpeechEngine.isRuntimeAvailable {
-                recentlyCompletedPersonalTraining = true
-                personalTrainingCompletionTask?.cancel()
-                personalTrainingCompletionTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(6000))
-                    guard let self, !Task.isCancelled else { return }
-                    self.recentlyCompletedPersonalTraining = false
+            if let outcome {
+                lastDreamSummary = outcome.summary
+                if outcome.status == .committed || outcome.status == .memoryOnly {
+                    recentlyCompletedPersonalTraining = true
+                    personalTrainingCompletionTask?.cancel()
+                    personalTrainingCompletionTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .milliseconds(6000))
+                        guard let self, !Task.isCancelled else { return }
+                        self.recentlyCompletedPersonalTraining = false
+                    }
                 }
-            } else {
+            } else if !NativeMLXSpeechEngine.isRuntimeAvailable {
                 ensurePersonalTrainingPolling()
             }
         } catch {
-            mlxLastError = error.localizedDescription
+            if !isAutomatic {
+                mlxLastError = error.localizedDescription
+            }
         }
+    }
+
+    func resetPersonalLoRA() async {
+        guard !isPersonalTrainingActive else { return }
+        await idiolectMLXSpeech.resetPersonalLoRA()
+        lastDreamSummary = ""
+        await refreshMLXStatus()
+        statusBanner = t("목소리 맞춤 학습을 초기화했습니다.", "Voice adaptation reset.")
+    }
+
+    // MARK: - Smart Idle Dream Scheduler
+
+    private func startDreamScheduler() {
+        dreamSchedulerTask?.cancel()
+        dreamSchedulerTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self, !Task.isCancelled else { break }
+                await self.evaluateDreamTriggerIfIdle()
+            }
+        }
+    }
+
+    private func evaluateDreamTriggerIfIdle() async {
+        guard dreamPolicy != .manual else { return }
+        guard phase == .idle, !isPersonalTrainingActive else { return }
+        guard speechEngineKind == .idiolectMLX, NativeMLXSpeechEngine.isRuntimeAvailable else { return }
+        guard Date().timeIntervalSince(lastDictationFinishedAt) >= 60 else { return }
+
+        let anyInputType = CGEventType(rawValue: ~0) ?? .keyDown
+        let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInputType)
+        let power = Self.currentPowerInfo()
+
+        switch dreamPolicy {
+        case .smartAuto:
+            guard idleSeconds >= 300 else { return } // 5+ min idle
+            guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+            guard power.onAC || power.batteryPercent >= 30 else { return }
+        case .chargingOnly:
+            guard idleSeconds >= 180 else { return } // 3+ min idle
+            guard power.onAC else { return }
+        case .manual:
+            return
+        }
+
+        let status = await idiolectMLXSpeech.fetchStatus(verifyPython: false)
+        let pending = status.personalPendingCount
+        guard pending > 0 else { return }
+
+        let lastDreamAt = idiolectMLXSpeech.lastDreamMeta()?.lastDreamAt ?? 0
+        let hoursSinceLast = (Date().timeIntervalSince1970 - lastDreamAt) / 3600.0
+        let shouldRun = (pending >= Self.personalAutoTrainThreshold) || (pending >= 1 && hoursSinceLast >= 24.0)
+        guard shouldRun else { return }
+
+        dictationLogger.info("Auto-Dreaming triggered (policy=\(self.dreamPolicy.rawValue), pending=\(pending), idle=\(Int(idleSeconds))s)")
+        await triggerPersonalLoRATraining(isAutomatic: true)
+    }
+
+    private static func currentPowerInfo() -> (onAC: Bool, batteryPercent: Int) {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else {
+            return (true, 100) // Desktop Mac
+        }
+        if list.isEmpty { return (true, 100) }
+        for ps in list {
+            guard let desc = IOPSGetPowerSourceDescription(blob, ps)?.takeUnretainedValue() as? [String: Any] else { continue }
+            let state = desc[kIOPSPowerSourceStateKey] as? String ?? ""
+            let onAC = (state == kIOPSACPowerValue)
+            let cur = desc[kIOPSCurrentCapacityKey] as? Int ?? 100
+            let maxCap = max(1, desc[kIOPSMaxCapacityKey] as? Int ?? 100)
+            let pct = Int((Double(cur) / Double(maxCap)) * 100.0)
+            return (onAC, pct)
+        }
+        return (true, 100)
     }
 
     // MARK: - Onboarding Voice Calibration (5-sentence Cadence + Initial Personal LoRA)

@@ -131,6 +131,10 @@ char* idiolect_harness_stats(PersonalHarness* h);
 /// Returns 2D-projected AcousticRAG memory map JSON (caller frees with `idiolect_free_str`).
 char* idiolect_harness_rag_map(PersonalHarness* h);
 
+/// Dreaming Phase 1: decays stale clusters, prunes noise, re-consolidates K=3 K-means, and tethers prototypes.
+/// Returns JSON `{"pruned": N, "remaining": M}` (caller frees with `idiolect_free_str`).
+char* idiolect_harness_dream_consolidate(PersonalHarness* h, float decay, float min_weight);
+
 #ifdef __cplusplus
 }
 #endif

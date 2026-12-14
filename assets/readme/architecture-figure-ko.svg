@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 924" width="1220" height="924">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 790" width="1220" height="790">
   <defs>
     <marker id="arrowInk" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1F2937"/>
@@ -20,259 +20,213 @@
     </filter>
   </defs>
 
-  <!-- Crisp Academic Paper Background -->
-  <rect x="0" y="0" width="1220" height="924" rx="14" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>
+  <rect x="0" y="0" width="1220" height="790" rx="14" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>
 
   <!-- Header -->
-  <g transform="translate(40, 28)">
-    <text x="0" y="10" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="10.5" letter-spacing="1.1" fill="#6B7280">FIGURE 1 · IDIOLECT ARCHITECTURE</text>
-    <text x="0" y="34" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="19.5" fill="#111827">Idiolect: 1-Pass 온디바이스 음성 인식 · Audio RAG V5 · 18층 LayerNorm 공동 적응</text>
-    <text x="0" y="54" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#4B5563">28층 LLM 디코더 100% 동결 · Audio-Tower 18층 LayerNorm만 적응 (132 KB) · 순수 NumPy Audio RAG V5 (&lt;1ms)</text>
+  <g transform="translate(40, 26)">
+    <text x="0" y="10" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="10.5" letter-spacing="1.1" fill="#6B7280">FIGURE 1 · ZERO-PYTHON SINGLE-PROCESS ARCHITECTURE (v0.6+)</text>
+    <text x="0" y="34" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="19" fill="#111827">Idiolect: C++20 MLX Metal GPU · Rust 개인화 하네스 · 이중 신경망 적응</text>
+    <text x="0" y="54" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="11.5" fill="#4B5563">Python 런타임 0% · 16 MB 단일 프로세스 · 순수 신경망 디코딩(MLX 경로 사후 치환 없음) · 인코더 18층 LN(137 KB) + 디코더 상위 10층 LoRA(646 KB)</text>
 
-    <!-- Legend pills -->
+    <!-- Legend -->
     <g transform="translate(0, 68)">
       <rect x="0" y="0" width="13" height="13" rx="3" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.2"/>
-      <text x="19" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#374151">동결 가중치 (Frozen)</text>
+      <text x="19" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#374151">동결 가중치 (Frozen)</text>
 
-      <rect x="165" y="0" width="13" height="13" rx="3" fill="#FDE68A" stroke="#D97706" stroke-width="1.4"/>
-      <text x="184" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="10.5" fill="#92400E">학습 가능 (Trainable · 66K)</text>
+      <rect x="155" y="0" width="13" height="13" rx="3" fill="#FDE68A" stroke="#D97706" stroke-width="1.4"/>
+      <text x="174" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="10.5" fill="#92400E">온디바이스 학습 (LN 137KB + LoRA 646KB)</text>
 
-      <rect x="372" y="0" width="13" height="13" rx="3" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.2"/>
-      <text x="391" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#166534">Audio RAG V5 (&lt;1ms, NumPy)</text>
+      <rect x="440" y="0" width="13" height="13" rx="3" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.2"/>
+      <text x="459" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">Rust 코어 (0 crates · 6.06 MB RSS)</text>
 
-      <rect x="598" y="0" width="13" height="13" rx="3" fill="#FFEDD5" stroke="#EA580C" stroke-width="1.2"/>
-      <text x="617" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#9A3412">무음 피드백 · 공동 적응</text>
+      <rect x="688" y="0" width="13" height="13" rx="3" fill="#F3E8FF" stroke="#7C3AED" stroke-width="1.2"/>
+      <text x="707" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#5B21B6">핫스왑 / 선택 모듈</text>
+
+      <rect x="838" y="0" width="13" height="13" rx="3" fill="#FFEDD5" stroke="#EA580C" stroke-width="1.2"/>
+      <text x="857" y="10.5" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9A3412">Wake → Dream 피드백</text>
     </g>
   </g>
-  <line x1="40" y1="118" x2="1180" y2="118" stroke="#E5E7EB" stroke-width="1"/>
+  <line x1="40" y1="116" x2="1180" y2="116" stroke="#E5E7EB" stroke-width="1"/>
 
-  <!-- Column Headers (well above all boxes) -->
-  <text x="234" y="142" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="11" letter-spacing="0.3" fill="#374151">1. 음향 인코더 &amp; 발음 적응</text>
-  <text x="612" y="142" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="11" letter-spacing="0.3" fill="#15803D">2. Audio RAG V5 (packages/idiolect · &lt;1ms)</text>
-  <text x="996" y="142" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="11" letter-spacing="0.3" fill="#374151">3. 1-Pass LLM 디코더 (100% 동결)</text>
+  <!-- Column Headers -->
+  <text x="220" y="140" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="700" font-size="11" fill="#374151">1. Rust DSP &amp; 18층 음향 인코더 (Metal)</text>
+  <text x="610" y="140" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="700" font-size="11" fill="#15803D">2. Rust 개인화 하네스 (1.18ms · 0 crates)</text>
+  <text x="1000" y="140" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="700" font-size="11" fill="#374151">3. 28층 순수 신경망 디코더 (~85ms)</text>
 
   <!-- ======================================================================= -->
-  <!-- COLUMN 1 (LEFT): ACOUSTIC ENCODER (BOTTOM -> TOP, TRANSFORMER STYLE)    -->
+  <!-- COLUMN 1: RUST DSP & AUDIO ENCODER                                      -->
   <!-- ======================================================================= -->
+  <g filter="url(#softShadow)">
+    <!-- PCM Input -->
+    <rect x="52" y="156" width="336" height="50" rx="8" fill="#FFE4E6" stroke="#E11D48" stroke-width="1.3"/>
+    <text x="220" y="177" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#111827">16kHz PCM 내장 마이크 (CoreAudio HAL)</text>
+    <text x="220" y="195" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9F1239">Bluetooth A2DP 스테레오 보호 · 250ms 프리롤 버퍼</text>
 
-  <!-- Bottom Input: 16kHz PCM -->
-  <rect x="102" y="646" width="264" height="44" rx="7" fill="#FFE4E6" stroke="#E11D48" stroke-width="1.35"/>
-  <text x="234.0" y="664.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">16kHz PCM 마이크 입력</text>
-  <text x="234.0" y="680.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.3" fill="#4B5563">CoreAudio HAL · A2DP 보호 · RAM 전용</text>
-  <path d="M 234 646 L 234 623" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
+    <!-- Rust DSP -->
+    <rect x="52" y="228" width="336" height="62" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.3"/>
+    <text x="220" y="249" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#14532D">Rust DSP 전처리 (aec · denoise · cadence)</text>
+    <text x="220" y="267" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">실시간 스피커 에코 제거(AEC) → 소음 억제(무음 시 바이패스)</text>
+    <text x="220" y="282" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#15803D">긴 침묵 압축 + 발화 호흡(EWMA) 적응</text>
 
-  <!-- Rust DSP -->
-  <rect x="102" y="575" width="264" height="44" rx="7" fill="#FFE4E6" stroke="#E11D48" stroke-width="1.35"/>
-  <text x="234.0" y="593.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">Rust DSP 전처리</text>
-  <text x="234.0" y="609.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.3" fill="#4B5563">AEC · 자동 소음 억제 · 호흡 압축 (&lt;0.3ms)</text>
-  <path d="M 234 575 L 234 552" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
+    <!-- Conv2d + h0 -->
+    <rect x="52" y="312" width="336" height="62" rx="8" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.3"/>
+    <text x="220" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#1E3A8A">Whisper 128-Mel → 3× Conv2d + PE (동결)</text>
+    <text x="220" y="351" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="10.5" fill="#1D4ED8">출력 h0: [T, 896] (교정 시 fp16 캐시 → 인코더 LN 학습용)</text>
+    <text x="220" y="366" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#3B82F6">원본 음성은 즉시 폐기 · h0만 링버퍼 보관</text>
 
-  <!-- Mel + 2D Conv -->
-  <rect x="102" y="504" width="264" height="44" rx="7" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.35"/>
-  <text x="234.0" y="522.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">Mel 스펙트로그램 + 2D Conv</text>
-  <text x="234.0" y="538.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.3" fill="#4B5563">서브샘플링 → 전단 특징 h₀</text>
-  <path d="M 234 504 L 234 467" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <text x="244" y="489" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="10.5" fill="#4B5563">h₀</text>
+    <!-- 18-Layer Audio Tower -->
+    <rect x="52" y="396" width="336" height="118" rx="9" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.4"/>
+    <text x="220" y="418" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="12.5" fill="#1E3A8A">18-Layer Audio-Tower (Metal GPU)</text>
+    <text x="220" y="436" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#1E40AF">Self-Attention &amp; FFN 가중치 100% 동결</text>
 
-  <!-- 18x Audio-Tower Grey Stack Box -->
-  <rect x="94" y="268" width="280" height="198" rx="14" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.3" filter="url(#softShadow)"/>
+    <!-- Trainable LN pill inside -->
+    <rect x="72" y="448" width="296" height="52" rx="7" fill="#FDE68A" stroke="#D97706" stroke-width="1.6"/>
+    <text x="220" y="467" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="11.5" fill="#92400E">★ 18층 LayerNorm + ln_post (학습 가능 · 137 KB)</text>
+    <text x="220" y="484" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#78350F">74개 텐서(66K) · L2 Anchor(λ=2.0) · 발음/억양/마이크 톤 정렬</text>
+    <text x="220" y="496" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="9.5" fill="#92400E">personal_audio_ln.safetensors (pron_k30 CER -36.8%)</text>
 
-  <!-- 18x label clearly separated from left feedback rail -->
-  <text x="64" y="364" text-anchor="middle" font-family="'Georgia', 'Times New Roman', 'AppleMyungjo', serif" font-weight="700" font-size="18" fill="#111827">18×</text>
-  <text x="64" y="379" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="8.2" fill="#6B7280">Audio-Tower</text>
-
-  <!-- Inside 18x Stack (Bottom -> Top): Attn -> LN1 -> FFN -> LN2 -->
-  <path d="M 234 456 L 114 456 L 114 391 L 130 391" fill="none" stroke="#6B7280" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="136" y="418" width="212" height="32" rx="7" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.35"/>
-  <text x="242.0" y="438.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Multi-Head Self-Attention</text>
-  <rect x="316" y="410" width="26" height="16" rx="8" fill="#3B82F6"/>
-  <text x="329.0" y="421" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="9" fill="#FFFFFF">❄</text>
-  <path d="M 242 418 L 242 407" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="136" y="377" width="212" height="28" rx="7" fill="#FDE68A" stroke="#D97706" stroke-width="1.8"/>
-  <text x="242.0" y="395.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Add &amp; LayerNorm ★</text>
-
-  <path d="M 242 377 L 242 362" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-
-  <path d="M 242 369 L 114 369 L 114 296 L 130 296" fill="none" stroke="#6B7280" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="136" y="326" width="212" height="32" rx="7" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.35"/>
-  <text x="242.0" y="346.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Feed-Forward Network</text>
-  <rect x="316" y="318" width="26" height="16" rx="8" fill="#0284C7"/>
-  <text x="329.0" y="329" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="9" fill="#FFFFFF">❄</text>
-  <path d="M 242 326 L 242 315" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="136" y="282" width="212" height="28" rx="7" fill="#FDE68A" stroke="#D97706" stroke-width="1.8"/>
-  <text x="242.0" y="300.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Add &amp; LayerNorm ★</text>
-
-  <!-- Arrow 18x Stack -> Projector -->
-  <path d="M 242 268 L 242 243" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-
-  <!-- Audio Projector -->
-  <rect x="102" y="195" width="264" height="44" rx="7" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.35"/>
-  <text x="234.0" y="213.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">Audio Projector (proj₁, proj₂)</text>
-  <text x="234.0" y="229.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.3" fill="#4B5563">1024차원 음향 토큰 투영</text>
-  <rect x="334" y="187" width="26" height="16" rx="8" fill="#7C3AED"/>
-  <text x="347.0" y="198" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="9" fill="#FFFFFF">❄</text>
-
-  <!-- Loss / L2 Anchor Callout -->
-  <g transform="translate(410, 560)">
-    <rect x="0" y="0" width="302" height="72" rx="10" fill="#FFFBEB" stroke="#D97706" stroke-width="1.4" stroke-dasharray="4 2.5"/>
-    <text x="151" y="19" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11" fill="#92400E">★ 18층 Audio-Tower LN-Only 발음 적응</text>
-    <text x="151" y="40" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="11.5" fill="#111827">L = L_CE + λ · ‖af − af₀‖₂²  (λ=2.0)</text>
-    <text x="151" y="59" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#78350F">66,304 params (132 KB) · ~8초 · 타 화자 회귀 0%</text>
+    <!-- Projector -> af -->
+    <rect x="52" y="536" width="336" height="54" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.3"/>
+    <text x="220" y="557" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#1E3A8A">Projector (proj1 + GELU + proj2)</text>
+    <text x="220" y="576" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="700" font-size="11" fill="#1D4ED8">정렬된 음향 특징 af: [T, 1024] bf16</text>
   </g>
-  <path d="M 410 596 L 390 596 L 390 391 L 378 391" fill="none" stroke="#D97706" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3.5" marker-end="url(#arrowAmber)"/>
 
-  <!-- Local Feature Cache (h0, af0) -->
-  <g transform="translate(410, 646)">
-    <rect x="0" y="0" width="302" height="44" rx="7" fill="#F9FAFB" stroke="#9CA3AF" stroke-width="1.2" stroke-dasharray="4 3"/>
-    <text x="151" y="19" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11" fill="#374151">로컬 특징 캐시 (0600)</text>
-    <text x="151" y="35" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" fill="#6B7280">h₀, af₀만 보관 (원본 PCM 저장 안 함)</text>
+  <!-- Vertical arrows Col 1 -->
+  <line x1="220" y1="206" x2="220" y2="226" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+  <line x1="220" y1="290" x2="220" y2="310" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+  <line x1="220" y1="374" x2="220" y2="394" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+  <line x1="220" y1="514" x2="220" y2="534" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+
+  <!-- ======================================================================= -->
+  <!-- COLUMN 2: RUST PERSONALIZATION HARNESS                                  -->
+  <!-- ======================================================================= -->
+  <g filter="url(#softShadow)">
+    <rect x="436" y="156" width="348" height="434" rx="11" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.6"/>
+    <text x="610" y="180" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="700" font-size="11.5" fill="#15803D">PersonalHarness (rust_harness_state.bin)</text>
+    <text x="610" y="197" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">전체 단어장 풀(최대 120개)을 Apple 초안 필터 없이 음향으로 직접 검색</text>
+
+    <!-- Two-Tower v0.3 -->
+    <rect x="454" y="212" width="312" height="96" rx="8" fill="#FFFFFF" stroke="#22C55E" stroke-width="1.3"/>
+    <text x="610" y="232" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#14532D">A. Multiscale Two-Tower v0.3 (0.71 MB .npz)</text>
+    <text x="610" y="250" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#374151">멀티스케일 윈도우(4/6/9) + Z-score 피크 가드</text>
+    <text x="610" y="267" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">• Empirical Bayes Positive Pull (관측 횟수 적응)</text>
+    <text x="610" y="283" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#B45309">• Contrastive Push (오인식 밀어내기) + 탄성 앵커(+0.08)</text>
+    <text x="610" y="299" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="9.5" fill="#6B7280">1.22ms 로드 (Python 대비 4.1× 빠름)</text>
+
+    <!-- AcousticRAG K=3 -->
+    <rect x="454" y="322" width="312" height="90" rx="8" fill="#FFFFFF" stroke="#22C55E" stroke-width="1.3"/>
+    <text x="610" y="342" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#14532D">B. AcousticRAG (Zero Hard-Drop K=3 K-Means)</text>
+    <text x="610" y="360" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#374151">가변 음절 슬라이싱으로 단어 구간 오디오 벡터 추출</text>
+    <text x="610" y="377" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">• 단어당 최대 3개 다중 발음 클러스터 보존 (아웃라이어 삭제 X)</text>
+    <text x="610" y="394" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">• 드리밍 시 감쇠(×0.95) · 노이즈 프루닝 · 전역 K=3 재병합</text>
+
+    <!-- Online FM Reranker -->
+    <rect x="454" y="426" width="312" height="72" rx="8" fill="#FFFFFF" stroke="#22C55E" stroke-width="1.3"/>
+    <text x="610" y="446" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#14532D">C. Online Wide+FM Reranker (8192-bucket)</text>
+    <text x="610" y="464" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#374151">현재 앱 · 언어 · 직전 맥락 + 온라인 로지스틱 rank_w 융합</text>
+    <text x="610" y="481" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#166534">오인식 교정 시 네거티브 1-step 동시 적용</text>
+
+    <!-- Output Pill -->
+    <rect x="454" y="512" width="312" height="62" rx="8" fill="#DCFCE7" stroke="#15803D" stroke-width="1.5"/>
+    <text x="610" y="534" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="800" font-size="11.5" fill="#14532D">Top-4 vocab= 힌트 프롬프트 생성</text>
+    <text x="610" y="553" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="10.5" fill="#166534">"mode=clean | vocab=Supabase, PyTorch, ..."</text>
+    <text x="610" y="567" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="9.5" fill="#15803D">총 검색 지연 1.185ms (N=200 기준)</text>
   </g>
-  <path d="M 366 526 L 398 526 L 398 668 L 407 668" fill="none" stroke="#6B7280" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3.5" marker-end="url(#arrowInk)"/>
+
+  <!-- Arrow Col 1 af -> Col 2 -->
+  <path d="M 388 563 L 414 563 L 414 360 L 434 360" fill="none" stroke="#16A34A" stroke-width="1.8" marker-end="url(#arrowMint)"/>
+  <text x="412" y="466" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="700" font-size="9.5" fill="#15803D" transform="rotate(-90 412 466)">af [T, 1024]</text>
 
   <!-- ======================================================================= -->
-  <!-- BRIDGE: af ∈ R^(T x 1024) FROM ENCODER TO BOTH RAG V5 AND DECODER       -->
+  <!-- COLUMN 3: 28-LAYER PURE NEURAL DECODER + DUAL LORA + OPTIONAL GEC       -->
   <!-- ======================================================================= -->
-  <path d="M 366 217 L 414 217" fill="none" stroke="#1F2937" stroke-width="1.8"/>
-  <rect x="414" y="204" width="128" height="26" rx="13" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.3"/>
-  <text x="478" y="221" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="10.5" fill="#5B21B6">af ∈ ℝ^(T × 1024)</text>
+  <g filter="url(#softShadow)">
+    <!-- Prompt Splice -->
+    <rect x="832" y="156" width="348" height="54" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.3"/>
+    <text x="1006" y="177" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="12" fill="#1E3A8A">프롬프트 결합 (af + vocab= 힌트)</text>
+    <text x="1006" y="196" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="10" fill="#1D4ED8">&lt;|audio_pad|&gt; ← af [T, 1024] + mode/vocab 토큰</text>
 
-  <!-- Direct acoustic path to Decoder Prompt Assembly -->
-  <path d="M 542 217 L 826 217 L 826 598 L 856 598" fill="none" stroke="#7C3AED" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowPurple)"/>
-  <!-- Branch down into Audio RAG V5 -->
-  <path d="M 478 230 L 478 256" fill="none" stroke="#16A34A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
+    <!-- Frozen Lower 0..17 -->
+    <rect x="832" y="228" width="348" height="62" rx="8" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.4"/>
+    <text x="1006" y="249" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="12" fill="#1E3A8A">디코더 하위 0~17층 (8-bit · 100% 동결)</text>
+    <text x="1006" y="267" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#1E40AF">4개국어(한/영/일/중) 기본 음운·문법·ITN 보존</text>
+    <text x="1006" y="282" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="9.5" fill="#3B82F6">학습 시 출력 h18 캐싱 → 3× 빠른 역전파</text>
 
-  <!-- ======================================================================= -->
-  <!-- COLUMN 2 (MIDDLE): AUDIO RAG V5 (3-STAGE PURE-NUMPY RETRIEVAL)          -->
-  <!-- ======================================================================= -->
-  <rect x="410" y="260" width="402" height="278" rx="14" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.5" filter="url(#softShadow)"/>
+    <!-- Upper 18..27 + Dual LoRA -->
+    <rect x="832" y="308" width="348" height="148" rx="9" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.4"/>
+    <text x="1006" y="330" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="12.5" fill="#1E3A8A">디코더 상위 18~27층 + 이중 LoRA 슬롯</text>
+    <text x="1006" y="347" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="10" fill="#1E40AF">y = qlinear(x) + Δ_style + Δ_personal</text>
 
-  <!-- Stage 1: 3 Parallel Retrieval Sources (122px wide each, plenty of padding!) -->
-  <rect x="422" y="274" width="122" height="54" rx="7" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.35"/>
-  <text x="483.0" y="297.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="10.5" fill="#111827">Two-Tower v0.3</text>
-  <text x="483.0" y="313.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.4" fill="#4B5563">4/6/9 · Z-Score · Pull/Push</text>
-  <rect x="550" y="274" width="122" height="54" rx="7" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.35"/>
-  <text x="611.0" y="297.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="10.5" fill="#111827">Variable Acoustic RAG</text>
-  <text x="611.0" y="313.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.4" fill="#4B5563">음절 슬라이싱 · K=3 K-Means</text>
-  <rect x="678" y="274" width="122" height="54" rx="7" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.35"/>
-  <text x="739.0" y="297.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="10.5" fill="#111827">개인 사전 + 초안</text>
-  <text x="739.0" y="313.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.4" fill="#4B5563">앱 TF-IDF · 음소 매칭</text>
+    <!-- Slot 1: Verbatim Style LoRA -->
+    <rect x="848" y="357" width="316" height="40" rx="6" fill="#F3E8FF" stroke="#7C3AED" stroke-width="1.3"/>
+    <text x="1006" y="373" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="11" fill="#5B21B6">Slot 1 · 스타일 LoRA (verbatim_lora · 4.6 MB)</text>
+    <text x="1006" y="389" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#6D28D9">추임새 자동 정리 ON/OFF &lt;5ms 핫스왑 (4개국어 r=8)</text>
 
-  <!-- Converging arrows to Stage 2 -->
-  <path d="M 483 328 L 483 341 L 611 341 L 611 352" fill="none" stroke="#16A34A" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
-  <path d="M 611 328 L 611 352" fill="none" stroke="#16A34A" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
-  <path d="M 739 328 L 739 341 L 611 341 L 611 352" fill="none" stroke="#16A34A" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
+    <!-- Slot 2: Personal LoRA -->
+    <rect x="848" y="405" width="316" height="42" rx="6" fill="#FDE68A" stroke="#D97706" stroke-width="1.6"/>
+    <text x="1006" y="422" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="11" fill="#92400E">★ Slot 2 · 개인 LoRA (personal_lora · 646 KB)</text>
+    <text x="1006" y="438" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#78350F">q/v/o_proj r=4 · 고유명사·한영 표기·말투 직접 적응</text>
 
-  <!-- Stage 2: Confirmed-Only Phonetic NMS -->
-  <rect x="428" y="356" width="366" height="46" rx="7" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.35"/>
-  <text x="611.0" y="375.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Confirmed-Only Phonetic NMS</text>
-  <text x="611.0" y="391.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.7" fill="#4B5563">발음 유사도 ≥ 0.70 충돌 시 확정 이력 우선 (Superbase → Supabase)</text>
-  <path d="M 611 402 L 611 424" fill="none" stroke="#16A34A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
+    <!-- Pure Output (No Post-Rescue) -->
+    <rect x="832" y="474" width="348" height="44" rx="8" fill="#F9FAFB" stroke="#6B7280" stroke-width="1.3"/>
+    <text x="1006" y="493" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="11.5" fill="#111827">순수 신경망 디코딩 출력 (~80–95ms)</text>
+    <text x="1006" y="509" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#4B5563">MLX 경로 Post-Rescue 사후 문자열 치환 없음</text>
 
-  <!-- Stage 3: Online Wide + FM Reranker -->
-  <rect x="428" y="428" width="366" height="46" rx="7" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.35"/>
-  <text x="611.0" y="447.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Online Wide + FM · 자동 rank_w</text>
-  <text x="611.0" y="463.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.7" fill="#4B5563">(app × term, ctx × term, lang × term) 온라인 가중치 자동 학습</text>
-  <path d="M 611 474 L 611 490" fill="none" stroke="#16A34A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
+    <!-- Optional GEC -->
+    <rect x="832" y="534" width="348" height="56" rx="8" fill="#F3E8FF" stroke="#7C3AED" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <text x="1006" y="554" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="11.5" fill="#5B21B6">(선택) 한국어 BART GEC (kogrammar-distil · ~28ms)</text>
+    <text x="1006" y="571" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#6D28D9">영문·코드 토큰 불변 가드레일 + GEC 원복 감지 보호</text>
+    <text x="1006" y="584" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="9.5" fill="#7C3AED">→ 원위치 AX 주입 (TextInjector)</text>
+  </g>
 
-  <!-- Output pill of Audio RAG V5 -->
-  <rect x="491" y="492" width="240" height="28" rx="14" fill="#14532D"/>
-  <text x="611" y="510" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="10.5" fill="#FFFFFF">vocab ≤ 8 · audio_hits (Post-Rescue)</text>
-
-  <!-- Arrow from Audio RAG V5 output -> Decoder Prompt Assembly -->
-  <path d="M 731 506 L 838 506 L 838 614 L 856 614" fill="none" stroke="#16A34A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowMint)"/>
+  <!-- Arrows Col 2 -> Col 3 & within Col 3 -->
+  <path d="M 784 543 L 808 543 L 808 183 L 830 183" fill="none" stroke="#16A34A" stroke-width="1.8" marker-end="url(#arrowMint)"/>
+  <line x1="1006" y1="210" x2="1006" y2="226" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+  <line x1="1006" y1="290" x2="1006" y2="306" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+  <line x1="1006" y1="456" x2="1006" y2="472" stroke="#1F2937" stroke-width="1.5" marker-end="url(#arrowInk)"/>
+  <line x1="1006" y1="518" x2="1006" y2="532" stroke="#7C3AED" stroke-width="1.5" marker-end="url(#arrowPurple)"/>
 
   <!-- ======================================================================= -->
-  <!-- COLUMN 3 (RIGHT): 28x FROZEN LLM DECODER (BOTTOM -> TOP) & OUTPUT       -->
+  <!-- BOTTOM BAND: WAKE -> DREAM FEEDBACK LOOP                                -->
   <!-- ======================================================================= -->
+  <g filter="url(#softShadow)">
+    <rect x="40" y="622" width="1140" height="142" rx="11" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.5"/>
+    <text x="64" y="646" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-weight="800" font-size="11.5" fill="#C2410C">4. WAKE → DREAM 폐루프 개인화 (상세 구조는 Figure 2 참조)</text>
 
-  <!-- Bottom: 1-Pass Prompt Assembly -->
-  <rect x="860" y="582" width="272" height="48" rx="7" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.35"/>
-  <text x="996.0" y="602.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">1-Pass 프롬프트 조합</text>
-  <text x="996.0" y="618.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.9" fill="#4B5563">mode=clean | style=casual | vocab=… | ctx=…</text>
-  <path d="M 996 582 L 996 554" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
+    <!-- Box 1: PostEditWatcher -->
+    <rect x="64" y="660" width="260" height="86" rx="8" fill="#FFFFFF" stroke="#F97316" stroke-width="1.3"/>
+    <text x="194" y="681" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="11.5" fill="#9A3412">Wake · 사후 수정 감지 (20s)</text>
+    <text x="194" y="699" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#374151">PostEditWatcher + Anti-Poisoning</text>
+    <text x="194" y="715" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#374151">오타 교정만 통과 (내용 변경 기각)</text>
+    <text x="194" y="731" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#C2410C">Rust 하네스 즉시 반영 (&lt;2ms)</text>
 
-  <!-- 28x Frozen LLM Decoder Grey Stack Box -->
-  <rect x="852" y="352" width="288" height="200" rx="14" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.3" filter="url(#softShadow)"/>
+    <!-- Box 2: Ring Buffer -->
+    <rect x="350" y="660" width="248" height="86" rx="8" fill="#FFFFFF" stroke="#F97316" stroke-width="1.3"/>
+    <text x="474" y="681" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="700" font-size="11.5" fill="#9A3412">경량 특징 링버퍼 (최대 120건)</text>
+    <text x="474" y="699" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace" font-size="10" fill="#374151">h0.f16 [T,896] + af.f16 [T,1024]</text>
+    <text x="474" y="715" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#374151">원본 WAV 오디오 0% 저장</text>
+    <text x="474" y="731" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#C2410C">GEC 원복 시 오학습 자동 스킵</text>
 
-  <!-- 28x label on right of stack -->
-  <text x="1164" y="448" text-anchor="middle" font-family="'Georgia', 'Times New Roman', 'AppleMyungjo', serif" font-weight="700" font-size="18" fill="#111827">28×</text>
-  <text x="1164" y="464" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="8.2" fill="#6B7280">Frozen LLM</text>
+    <!-- Box 3: Dream Stage 1 + 2A + 2B -->
+    <rect x="624" y="660" width="286" height="86" rx="8" fill="#FDE68A" stroke="#D97706" stroke-width="1.5"/>
+    <text x="767" y="681" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="11.5" fill="#92400E">Dream · 유휴 3단계 자동 정리·학습</text>
+    <text x="767" y="699" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#78350F">① Rust 감쇠·프루닝·전역 K=3 (&lt;2ms)</text>
+    <text x="767" y="715" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#78350F">② 인코더 18층 LN (137KB, ~3.0s)</text>
+    <text x="767" y="731" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#78350F">③ 디코더 상위 10층 LoRA (646KB, ~1.3s)</text>
 
-  <!-- Inside 28x Decoder Stack (Bottom -> Top) -->
-  <path d="M 996 542 L 874 542 L 874 475 L 890 475" fill="none" stroke="#6B7280" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="896" y="502" width="214" height="32" rx="7" fill="#DCEBFA" stroke="#3B82F6" stroke-width="1.35"/>
-  <text x="1003.0" y="522.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Causal Self-Attention</text>
-  <rect x="1078" y="494" width="26" height="16" rx="8" fill="#3B82F6"/>
-  <text x="1091.0" y="505" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="9" fill="#FFFFFF">❄</text>
-  <path d="M 1003 502 L 1003 491" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="896" y="461" width="214" height="28" rx="7" fill="#F1F5F9" stroke="#64748B" stroke-width="1.35"/>
-  <text x="1003.0" y="479.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.2" fill="#111827">Add &amp; RMSNorm</text>
+    <!-- Box 4: Safety Gate -->
+    <rect x="936" y="660" width="222" height="86" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.5"/>
+    <text x="1047" y="681" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-weight="800" font-size="11.5" fill="#15803D">Keep / Discard 안전 게이트</text>
+    <text x="1047" y="699" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#374151">교정 손실 개선 + 앵커 회귀 ≤+0.05</text>
+    <text x="1047" y="715" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10.2" fill="#166534">통과 시 원자적 교체 · 미통과 시 롤백</text>
+    <text x="1047" y="731" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', sans-serif" font-size="10" fill="#15803D">받아쓰기 시작 시 &lt;200ms 즉시 양보</text>
+  </g>
 
-  <path d="M 1003 461 L 1003 446" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
+  <!-- Horizontal arrows in bottom band -->
+  <line x1="324" y1="703" x2="348" y2="703" stroke="#EA580C" stroke-width="1.6" marker-end="url(#arrowOrange)"/>
+  <line x1="598" y1="703" x2="622" y2="703" stroke="#EA580C" stroke-width="1.6" marker-end="url(#arrowOrange)"/>
+  <line x1="910" y1="703" x2="934" y2="703" stroke="#D97706" stroke-width="1.6" marker-end="url(#arrowAmber)"/>
 
-  <path d="M 1003 453 L 874 453 L 874 380 L 890 380" fill="none" stroke="#6B7280" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="896" y="410" width="214" height="32" rx="7" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.35"/>
-  <text x="1003.0" y="430.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">SwiGLU Feed-Forward</text>
-  <rect x="1078" y="402" width="26" height="16" rx="8" fill="#0284C7"/>
-  <text x="1091.0" y="413" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="9" fill="#FFFFFF">❄</text>
-  <path d="M 1003 410 L 1003 399" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-  <rect x="896" y="366" width="214" height="28" rx="7" fill="#F1F5F9" stroke="#64748B" stroke-width="1.35"/>
-  <text x="1003.0" y="384.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.2" fill="#111827">Add &amp; RMSNorm</text>
-
-  <!-- Arrow 28x Decoder -> Linear & Softmax -->
-  <path d="M 996 352 L 996 328" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-
-  <!-- Linear & Softmax -->
-  <rect x="860" y="280" width="272" height="44" rx="7" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.35"/>
-  <text x="996.0" y="298.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">Linear &amp; Softmax + Post-Rescue</text>
-  <text x="996.0" y="314.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.9" fill="#4B5563">8-bit MLX (~158ms) · 오디오·음소 이중 검증 구제</text>
-  <path d="M 996 280 L 996 258" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-
-  <!-- Origin-Anchored Injection -->
-  <rect x="860" y="210" width="272" height="44" rx="7" fill="#FFFFFF" stroke="#1F2937" stroke-width="1.5"/>
-  <text x="996.0" y="228.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="12" fill="#111827">원위치 커서 주입</text>
-  <text x="996.0" y="244.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="8.9" fill="#4B5563">OriginTargetAnchor · 중첩 AX / 클립보드 복원</text>
-  <path d="M 996 210 L 996 190" fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowInk)"/>
-
-  <!-- Final Output Pill (well below column header y=142) -->
-  <rect x="893" y="160" width="206" height="26" rx="13" fill="#111827"/>
-  <text x="996" y="177" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11" fill="#FFFFFF">✓ 최종 정제 문장 출력</text>
-
-  <!-- ======================================================================= -->
-  <!-- BOTTOM ROW: SILENT POST-EDIT FEEDBACK & JOINT CO-ADAPTATION LOOP        -->
-  <!-- ======================================================================= -->
-  <rect x="40" y="724" width="1140" height="106" rx="14" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.4"/>
-  <text x="60" y="746" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-weight="700" font-size="10.5" letter-spacing="0.4" fill="#9A3412">↻ 무음 사후 수정 감지 &amp; 공동 적응 루프 (Joint Co-Adaptation)</text>
-
-  <!-- 4 Feedback Boxes (Right -> Left flow) -->
-  <rect x="900" y="760" width="258" height="52" rx="7" fill="#FFFFFF" stroke="#EA580C" stroke-width="1.35"/>
-  <text x="1029.0" y="782.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Post-Edit Watcher</text>
-  <text x="1029.0" y="798.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" fill="#4B5563">20초 · 25s PCM · 중첩 AX</text>
-  <rect x="620" y="760" width="250" height="52" rx="7" fill="#FFFFFF" stroke="#EA580C" stroke-width="1.35"/>
-  <text x="745.0" y="782.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">Anti-Poisoning 분류기</text>
-  <text x="745.0" y="798.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" fill="#4B5563">오타 교정 vs 의도 변경 분리</text>
-  <rect x="342" y="760" width="248" height="52" rx="7" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.35"/>
-  <text x="466.0" y="782.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">즉시 메모리 갱신 (&lt;1ms)</text>
-  <text x="466.0" y="798.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" fill="#4B5563">Pull/Push · 가변 RAG · FM/rank_w</text>
-  <rect x="60" y="760" width="252" height="52" rx="7" fill="#FDE68A" stroke="#D97706" stroke-width="1.6"/>
-  <text x="186.0" y="782.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="11.5" fill="#111827">백그라운드 공동 적응 (~8초)</text>
-  <text x="186.0" y="798.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Helvetica Neue', Arial, sans-serif" font-size="9.0" fill="#4B5563">LN → af' → K=3 병합 · Self-Verify</text>
-
-  <path d="M 900 786 L 873 786" fill="none" stroke="#EA580C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowOrange)"/>
-  <path d="M 620 786 L 593 786" fill="none" stroke="#EA580C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowOrange)"/>
-  <path d="M 342 786 L 315 786" fill="none" stroke="#D97706" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowAmber)"/>
-
-  <!-- Feedback entry arrow from Cursor Injection down right margin into Post-Edit Watcher -->
-  <path d="M 1132 232 L 1196 232 L 1196 786 L 1161 786" fill="none" stroke="#EA580C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3.5" marker-end="url(#arrowOrange)"/>
-
-  <!-- Feedback return 1: Instant Memory Update -> Audio RAG V5 -->
-  <path d="M 466 760 L 466 708 L 786 708 L 786 542" fill="none" stroke="#16A34A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3.5" marker-end="url(#arrowMint)"/>
-
-  <!-- Feedback return 2: Background Co-Adaptation -> 18x Audio-Tower LN (clean left rail x=18) -->
-  <path d="M 60 786 L 18 786 L 18 332 L 90 332" fill="none" stroke="#D97706" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3.5" marker-end="url(#arrowAmber)"/>
-
-  <!-- Academic Paper Caption (2 crisp centered lines) -->
-  <text x="610" y="856" text-anchor="middle" font-family="'Georgia', 'Times New Roman', 'AppleMyungjo', serif" font-size="11.8" fill="#374151">그림 1. Idiolect 전체 아키텍처. 28층 LLM 디코더를 100% 동결해 다국어·한영 혼용 능력을 보존하면서,</text>
-  <text x="610" y="875" text-anchor="middle" font-family="'Georgia', 'Times New Roman', 'AppleMyungjo', serif" font-size="11.8" fill="#374151">Audio-Tower 18층 LayerNorm(132 KB)과 순수 NumPy Audio RAG V5(&lt;1ms)가 사용자 수정 이력으로 함께 적응(Joint Co-Adaptation)합니다.</text>
-  <text x="610" y="902" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#9CA3AF">Idiolect v0.5.0 · github.com/CREE1116/idiolect · huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit</text>
+  <!-- Feedback arrow from Col 3 Output down to Wake -->
+  <path d="M 1006 590 L 1006 608 L 194 608 L 194 658" fill="none" stroke="#EA580C" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrowOrange)"/>
 </svg>

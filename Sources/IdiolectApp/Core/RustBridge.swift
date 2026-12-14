@@ -599,4 +599,17 @@ final class RustPersonalHarnessHandle: @unchecked Sendable {
         }
         return raw.data(using: .utf8)
     }
+
+    @discardableResult
+    func dreamConsolidate(decay: Float = 0.95, minWeight: Float = 0.25) -> (pruned: Int, remaining: Int) {
+        let raw: String = lock.withLock {
+            guard let cOut = idiolect_harness_dream_consolidate(handle, decay, minWeight) else { return "" }
+            defer { idiolect_free_str(cOut) }
+            return String(cString: cOut)
+        }
+        guard let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return (0, 0) }
+        return (obj["pruned"] as? Int ?? 0, obj["remaining"] as? Int ?? 0)
+    }
 }

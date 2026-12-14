@@ -62,6 +62,97 @@ void idiolect_mlx_free_str(char* ptr);
 /// Pass NULL or "" to disable LoRA (pure Clean mode). Returns 1 on success, 0 on failure.
 int32_t idiolect_mlx_set_lora(IdiolectMlxEngine* engine, const char* lora_safetensors_utf8, float scale);
 
+/// Dynamically loads or clears the Personal LoRA adapter (`personal_lora.safetensors`).
+/// Composes additively with the style LoRA (`idiolect_mlx_set_lora`), so toggling Clean/Verbatim
+/// never discards personal voice adaptation. Pass NULL or "" to clear. Returns 1 on success.
+int32_t idiolect_mlx_set_personal_lora(IdiolectMlxEngine* engine, const char* lora_safetensors_utf8, float scale);
+
+/// Requests immediate preemption/cancellation of an in-flight `idiolect_mlx_train_personal_lora` call.
+/// Safe to call from any thread (atomic flag checked every training step).
+void idiolect_mlx_cancel_personal_train(IdiolectMlxEngine* engine);
+
+typedef struct IdiolectTrainSample {
+    const float* audio_features;
+    size_t num_frames;
+    const char* language_utf8;
+    const char* system_prompt_utf8;
+    const char* target_text_utf8;
+    int32_t is_anchor;
+} IdiolectTrainSample;
+
+typedef struct IdiolectPersonalTrainResult {
+    int32_t status; // 1 = committed, 0 = discarded (gate), -1 = cancelled, -2 = error
+    int32_t steps_run;
+    float corr_loss_before;
+    float corr_loss_after;
+    float anchor_loss_before;
+    float anchor_loss_after;
+} IdiolectPersonalTrainResult;
+
+/// Trains upper-layer (layers 18..27, q/v/o_proj, r=4) Personal LoRA on Metal GPU
+/// with Keep/Discard safety gating and atomic safetensors persistence.
+IdiolectPersonalTrainResult idiolect_mlx_train_personal_lora(
+    IdiolectMlxEngine* engine,
+    const IdiolectTrainSample* samples,
+    size_t num_samples,
+    const char* existing_lora_utf8,
+    const char* output_lora_utf8,
+    int32_t max_steps,
+    float learning_rate
+);
+
+/// Pure primitive-pointer C-ABI wrapper for Swift `dlsym` `@convention(c)` callers.
+/// Writes `[corr_before, corr_after, anchor_before, anchor_after]` into `out_metrics_4`.
+int32_t idiolect_mlx_train_personal_lora_flat(
+    IdiolectMlxEngine* engine,
+    const float* const* audio_features_list,
+    const size_t* num_frames_list,
+    const char* const* language_list,
+    const char* const* system_prompt_list,
+    const char* const* target_text_list,
+    const int32_t* is_anchor_list,
+    size_t num_samples,
+    const char* existing_lora_utf8,
+    const char* output_lora_utf8,
+    int32_t max_steps,
+    float learning_rate,
+    int32_t* out_steps_run,
+    float* out_metrics_4
+);
+
+/// Dynamically loads or clears 18-layer Audio-Tower LayerNorm weights (`personal_audio_ln.safetensors`, 132 KB).
+/// Pass NULL or "" to reset to base audio encoder LayerNorms. Returns 1 on success.
+int32_t idiolect_mlx_set_personal_audio_ln(IdiolectMlxEngine* engine, const char* ln_safetensors_utf8);
+
+/// Runs 16kHz PCM through Conv2d + 18-layer AudioEncoder in a single pass, returning `[out_frames * 1024]`
+/// audio features AND writing pre-encoder Conv output `[out_frames * 896]` into `*out_h0` (caller frees both
+/// with `idiolect_mlx_free_floats`).
+float* idiolect_mlx_encode_audio_with_h0(
+    IdiolectMlxEngine* engine,
+    const float* pcm_16k,
+    size_t num_samples,
+    size_t* out_frames,
+    float** out_h0
+);
+
+/// Trains 18-layer Audio-Tower LayerNorm (`74` tensors = `66,304` params = `132 KB`) from pre-encoder
+/// `h0` (`[T, 896]`) with Audio-Feature L2 Anchor (`lambda=2.0`) and Keep/Discard safety gating.
+int32_t idiolect_mlx_train_personal_audio_ln_flat(
+    IdiolectMlxEngine* engine,
+    const float* const* h0_list,
+    const size_t* num_frames_list,
+    const char* const* language_list,
+    const char* const* system_prompt_list,
+    const char* const* target_text_list,
+    const int32_t* is_anchor_list,
+    size_t num_samples,
+    const char* output_ln_utf8,
+    int32_t max_steps,
+    float learning_rate,
+    int32_t* out_steps_run,
+    float* out_metrics_4
+);
+
 typedef struct IdiolectGecEngine IdiolectGecEngine;
 
 /// Loads 8-bit MLX Korean BART GEC model (`model.safetensors`, `vocab.json`, `merges.txt`) on Metal GPU.

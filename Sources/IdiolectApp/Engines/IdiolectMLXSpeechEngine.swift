@@ -292,12 +292,16 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         let cachedLatency = lock.withLock { lastLatencyMs }
         let modelValid = (modelDir != nil)
 
-        // Fast-path: Zero-Python Native MLX + Rust PersonalHarness
+        // Fast-path: Zero-Python Native MLX + Rust PersonalHarness + Native Personal LoRA
         if NativeMLXSpeechEngine.isRuntimeAvailable {
             let native = getOrCreateNativeEngine()
             let nativeLoaded = (native?.isModelLoaded ?? false) && modelValid
             let nativeRagTerms = native?.uniqueTermCount ?? 0
-            let lastAdapted = native?.lastAdaptedAtLabel ?? ""
+            let epStats = native?.episodeStats() ?? (total: 0, pendingCorrections: 0, totalCorrections: 0)
+            let dreamMeta = native?.loadDreamMeta()
+            let lastAdapted = dreamMeta?.lastDreamLabel ?? (native?.lastAdaptedAtLabel ?? "")
+            let hasLora = native?.hasPersonalLoRA ?? false
+            let running = native?.isDreamRunning ?? false
             return IdiolectMLXRuntimeStatus(
                 runtimeInstalled: true,
                 pythonFound: true,
@@ -309,12 +313,12 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 modelName: modelValid ? (modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-global-v0.8-8bit") : "idiolect-asr-0.6b-global-v0.8-8bit",
                 modelSizeLabel: modelValid ? Self.modelSizeLabel(for: modelDir) : "미설치",
                 lastLatencyMs: cachedLatency,
-                personalSampleCount: nativeRagTerms,
-                personalPendingCount: 0,
-                personalLoraActive: nativeRagTerms > 0,
-                isTrainingPersonal: false,
+                personalSampleCount: epStats.totalCorrections,
+                personalPendingCount: epStats.pendingCorrections,
+                personalLoraActive: hasLora,
+                isTrainingPersonal: running,
                 personalTrainStep: 0,
-                personalTrainTotalSteps: 0,
+                personalTrainTotalSteps: 24,
                 personalTrainLoss: 0.0,
                 lastPersonalTrainAt: lastAdapted,
                 acousticRagCount: nativeRagTerms,
@@ -922,13 +926,44 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         }
     }
 
-    func triggerPersonalTraining() async throws {
-        // Zero-Python Native MLX + Rust PersonalHarness learns continuously online in real time;
-        // sync and persist the harness state directly in-process without any HTTP daemon.
-        if NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() {
-            let ts = native.syncPersonalMemory()
-            mlxLogger.info("Native Rust personal memory synced in-process at \(ts)")
-            return
+    func cancelDreamIfRunning() {
+        if let native = lock.withLock({ self.nativeEngine }) {
+            native.cancelActiveDream()
+        }
+    }
+
+    func lastDreamMeta() -> DreamMeta? {
+        getOrCreateNativeEngine()?.loadDreamMeta()
+    }
+
+    func resetPersonalLoRA() async {
+        guard NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() else { return }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                native.resetPersonalLoRA()
+                continuation.resume()
+            }
+        }
+    }
+
+    @discardableResult
+    func triggerPersonalTraining(maxSteps: Int = 24) async throws -> DreamOutcome? {
+        // Zero-Python Native MLX + Rust Dreaming Cycle:
+        //   1. Rust Episodic Hygiene (decay, prune, K=3 K-means, phoneme tether)
+        //   2. C++ MLX Personal LoRA Training (layers 18..27, r=4, 60/40 replay mix, Keep/Discard gate)
+        //   3. Atomic hot-swap & metadata persistence
+        if NativeMLXSpeechEngine.isRuntimeAvailable,
+           let modelDir = Self.resolveModelDirectory(),
+           let native = getOrCreateNativeEngine() {
+            let modelPath = modelDir.path
+            let outcome: DreamOutcome = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    let res = native.runDreamCycle(modelDir: modelPath, maxSteps: maxSteps, learningRate: 1.2e-4)
+                    continuation.resume(returning: res)
+                }
+            }
+            mlxLogger.info("Native Dreaming finished: status=\(outcome.status.rawValue), summary=\(outcome.summary)")
+            return outcome
         }
 
         let cfg = lock.withLock { config }
@@ -950,6 +985,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 throw NSError(domain: "Idiolect.MLX", code: -6, userInfo: [NSLocalizedDescriptionKey: msg])
             }
         }
+        return nil
     }
 
     func shutdown() {
@@ -968,6 +1004,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     // MARK: - SpeechEngine Conformance
 
     func prepare(contextualTerms: [String], localeIdentifier: String) async throws {
+        cancelDreamIfRunning()
         lock.withLock {
             self.preparedVocab = contextualTerms
             self.preparedLocale = localeIdentifier
@@ -1004,6 +1041,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         if NativeMLXSpeechEngine.isRuntimeAvailable,
            let modelDir = Self.resolveModelDirectory(),
            let native = getOrCreateNativeEngine() {
+            native.cancelActiveDream()
             let langName = Self.mlxLanguageName(forLocale: locale)
             let modeName = cfg.removeFillersEnabled ? "clean" : "verbatim"
             let vocabPool = cfg.vocabBiasingEnabled ? vocab : []

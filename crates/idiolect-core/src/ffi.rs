@@ -427,3 +427,17 @@ pub extern "C" fn idiolect_harness_rag_map(h: *mut PersonalHarness) -> *mut c_ch
     let harness = unsafe { &*h };
     into_raw_c_string(harness.rag_map_json())
 }
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_dream_consolidate(
+    h: *mut PersonalHarness,
+    decay: f32,
+    min_weight: f32,
+) -> *mut c_char {
+    if h.is_null() {
+        return into_raw_c_string(r#"{"pruned":0,"remaining":0}"#.to_string());
+    }
+    let harness = unsafe { &mut *h };
+    let (pruned, remaining) = harness.dream_consolidate(decay, min_weight);
+    into_raw_c_string(format!(r#"{{"pruned":{},"remaining":{}}}"#, pruned, remaining))
+}
