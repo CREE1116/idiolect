@@ -85,6 +85,9 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private typealias FnDecode = @convention(c) (OpaquePointer?, UnsafePointer<Float>?, Int, UnsafePointer<CChar>?, UnsafePointer<CChar>?, Int32) -> UnsafeMutablePointer<CChar>?
     private typealias FnFreeStr = @convention(c) (UnsafeMutablePointer<CChar>?) -> Void
     private typealias FnSetLora = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, Float) -> Int32
+    private typealias FnGecLoad = @convention(c) (UnsafePointer<CChar>?) -> OpaquePointer?
+    private typealias FnGecFree = @convention(c) (OpaquePointer?) -> Void
+    private typealias FnGecRefine = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, Int32) -> UnsafeMutablePointer<CChar>?
 
     private let dylibHandle: UnsafeMutableRawPointer
     private let fnLoad: FnLoad
@@ -94,9 +97,14 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private let fnDecode: FnDecode
     private let fnFreeStr: FnFreeStr
     private let fnSetLora: FnSetLora?
+    private let fnGecLoad: FnGecLoad?
+    private let fnGecFree: FnGecFree?
+    private let fnGecRefine: FnGecRefine?
 
     private var enginePtr: OpaquePointer?
     private var loadedModelDir: String = ""
+    private var gecPtr: OpaquePointer?
+    private var loadedGecDir: String = ""
     private let worker = DedicatedMLXThread()
     private let harness: RustPersonalHarnessHandle?
     private let harnessStatePath: String
@@ -142,6 +150,21 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             candidates.append(cwd.appendingPathComponent("training/idiolect-asr/checkpoints/lora_verbatim_v0.8.safetensors").path)
         }
         return candidates.first { fm.fileExists(atPath: $0) }
+    }
+
+    static var defaultGecModelDirectory: URL {
+        IdiolectMLXSpeechEngine.modelsBaseDirectory.appendingPathComponent("ko-grammar-distil-8bit", isDirectory: true)
+    }
+
+    static func locateGecModelDirectory() -> String? {
+        let dir = defaultGecModelDirectory
+        let fm = FileManager.default
+        if fm.fileExists(atPath: dir.appendingPathComponent("model.safetensors").path),
+           fm.fileExists(atPath: dir.appendingPathComponent("vocab.json").path),
+           fm.fileExists(atPath: dir.appendingPathComponent("merges.txt").path) {
+            return dir.path
+        }
+        return nil
     }
 
     static func locateDylibPath() -> String? {
@@ -209,6 +232,17 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         } else {
             self.fnSetLora = nil
         }
+        if let pGecLoad = dlsym(h, "idiolect_gec_load"),
+           let pGecFree = dlsym(h, "idiolect_gec_free"),
+           let pGecRefine = dlsym(h, "idiolect_gec_refine") {
+            self.fnGecLoad = unsafeBitCast(pGecLoad, to: FnGecLoad.self)
+            self.fnGecFree = unsafeBitCast(pGecFree, to: FnGecFree.self)
+            self.fnGecRefine = unsafeBitCast(pGecRefine, to: FnGecRefine.self)
+        } else {
+            self.fnGecLoad = nil
+            self.fnGecFree = nil
+            self.fnGecRefine = nil
+        }
 
         let resolvedNPZ = twoTowerNPZPath ?? Self.locateTwoTowerNPZPath()
         let resolvedState = statePath ?? Self.defaultHarnessStateURL.path
@@ -222,8 +256,13 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     deinit {
         let ptr = enginePtr
         let freeFn = fnFree
-        if let ptr {
-            worker.sync { freeFn(ptr) }
+        let gPtr = gecPtr
+        let gFreeFn = fnGecFree
+        if ptr != nil || gPtr != nil {
+            worker.sync {
+                if let ptr { freeFn(ptr) }
+                if let gPtr, let gFreeFn { gFreeFn(gPtr) }
+            }
         }
         dlclose(dylibHandle)
     }
@@ -242,6 +281,11 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                 self.fnFree(old)
                 self.enginePtr = nil
                 self.loadedModelDir = ""
+            }
+            if let oldGec = self.gecPtr, let gFree = self.fnGecFree {
+                gFree(oldGec)
+                self.gecPtr = nil
+                self.loadedGecDir = ""
             }
         }
     }
@@ -273,7 +317,8 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         mode: String = "clean",
         vocabPool: [String] = [],
         appBundleId: String = "",
-        maxTokens: Int32 = 192
+        maxTokens: Int32 = 192,
+        koreanSpellCheck: Bool = false
     ) -> (text: String, audioMatchedTerms: [String], rescuedCount: Int)? {
         guard !pcm16k.isEmpty else { return nil }
 
@@ -346,11 +391,42 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             let rawDecoded = String(cString: cText).trimmingCharacters(in: .whitespacesAndNewlines)
 
             // 4. Rust Audio-Phonetic Dual-Verified Post-Rescue (0.038ms)
+            var finalText = rawDecoded
+            var rescuedCount = 0
             if !audioMatched.isEmpty {
-                let rescued = RustPersonalHarnessHandle.postRescue(text: rawDecoded, audioMatchedHits: audioMatched)
-                return (rescued.text, audioMatched, rescued.rescued)
+                let rescued = RustPersonalHarnessHandle.postRescue(text: finalText, audioMatchedHits: audioMatched)
+                finalText = rescued.text
+                rescuedCount = rescued.rescued
             }
-            return (rawDecoded, audioMatched, 0)
+
+            // 5. Optional lightweight Native MLX Korean BART GEC (~28ms on Metal GPU, zero Python)
+            if koreanSpellCheck && mode == "clean" && language == "Korean",
+               finalText.count >= 2 && finalText.count <= 240,
+               finalText.unicodeScalars.contains(where: { $0.value >= 0xAC00 && $0.value <= 0xD7A3 }),
+               let gLoad = self.fnGecLoad, let gRefine = self.fnGecRefine,
+               let gecDir = Self.locateGecModelDirectory() {
+                if self.gecPtr == nil || self.loadedGecDir != gecDir {
+                    if let oldGec = self.gecPtr, let gFree = self.fnGecFree {
+                        gFree(oldGec)
+                        self.gecPtr = nil
+                    }
+                    if let loadedGec = gecDir.withCString({ gLoad($0) }) {
+                        self.gecPtr = loadedGec
+                        self.loadedGecDir = gecDir
+                    }
+                }
+                if let gPtr = self.gecPtr,
+                   let cRefined = finalText.withCString({ gRefine(gPtr, $0, 128) }) {
+                    defer { self.fnFreeStr(cRefined) }
+                    let refined = String(cString: cRefined).trimmingCharacters(in: .whitespacesAndNewlines)
+                    // Non-rewriting length guardrail so GEC never truncates or hallucinates
+                    let ratio = Double(refined.count) / Double(max(1, finalText.count))
+                    if !refined.isEmpty && ratio >= 0.75 && ratio <= 1.25 {
+                        finalText = refined
+                    }
+                }
+            }
+            return (finalText, audioMatched, rescuedCount)
         }
     }
 

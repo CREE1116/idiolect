@@ -7,6 +7,7 @@ private let mlxLogger = Logger(subsystem: "com.leejongmin.idiolect", category: "
 struct IdiolectMLXConfig: Codable, Sendable, Equatable {
     var vocabBiasingEnabled: Bool
     var removeFillersEnabled: Bool
+    var koreanSpellCheckEnabled: Bool
     var idleSleepSeconds: Int
     var port: Int
     var hfRepoId: String
@@ -14,6 +15,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
     static let defaultConfig = IdiolectMLXConfig(
         vocabBiasingEnabled: true,
         removeFillersEnabled: true,
+        koreanSpellCheckEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
         hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
@@ -22,12 +24,14 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
     init(
         vocabBiasingEnabled: Bool = true,
         removeFillersEnabled: Bool = true,
+        koreanSpellCheckEnabled: Bool = true,
         idleSleepSeconds: Int = 300,
         port: Int = 18432,
         hfRepoId: String = "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
     ) {
         self.vocabBiasingEnabled = vocabBiasingEnabled
         self.removeFillersEnabled = removeFillersEnabled
+        self.koreanSpellCheckEnabled = koreanSpellCheckEnabled
         self.idleSleepSeconds = idleSleepSeconds
         self.port = port
         self.hfRepoId = hfRepoId
@@ -37,6 +41,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.vocabBiasingEnabled = try c.decodeIfPresent(Bool.self, forKey: .vocabBiasingEnabled) ?? true
         self.removeFillersEnabled = try c.decodeIfPresent(Bool.self, forKey: .removeFillersEnabled) ?? true
+        self.koreanSpellCheckEnabled = try c.decodeIfPresent(Bool.self, forKey: .koreanSpellCheckEnabled) ?? true
         self.idleSleepSeconds = try c.decodeIfPresent(Int.self, forKey: .idleSleepSeconds) ?? 300
         self.port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 18432
         self.hfRepoId = try c.decodeIfPresent(String.self, forKey: .hfRepoId) ?? "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
@@ -1013,7 +1018,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                         mode: modeName,
                         vocabPool: vocabPool,
                         appBundleId: appBundle,
-                        maxTokens: 192
+                        maxTokens: 192,
+                        koreanSpellCheck: cfg.koreanSpellCheckEnabled
                     )
                     continuation.resume(returning: out)
                 }
@@ -1345,6 +1351,22 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 code: -12,
                 userInfo: [NSLocalizedDescriptionKey: "모델 파일(model.safetensors / config.json) 검증에 실패했습니다."]
             )
+        }
+
+        // Step 3: Optionally download lightweight Korean BART GEC model (~110 MB) for minimal spell refinement
+        if NativeMLXSpeechEngine.locateGecModelDirectory() == nil {
+            onProgress(0.95, "경량 한국어 맞춤법 보정 모델 다운로드 중 (~110 MB)...")
+            let gecPart = Self.modelsBaseDirectory.appendingPathComponent("ko-grammar-distil-8bit.tar.gz.part")
+            if (try? await runInstallerSubprocess(
+                executable: "/usr/bin/curl",
+                arguments: ["-fL", "--retry", "2", "--retry-delay", "2", "-C", "-", "-o", gecPart.path, "\(baseURL)/gec/ko-grammar-distil-8bit.tar.gz"]
+            )) != nil {
+                _ = try? await runInstallerSubprocess(
+                    executable: "/usr/bin/tar",
+                    arguments: ["-xzf", gecPart.path, "-C", Self.modelsBaseDirectory.path]
+                )
+                try? fm.removeItem(at: gecPart)
+            }
         }
 
         lock.withLock { self.cachedPythonVerify = nil }

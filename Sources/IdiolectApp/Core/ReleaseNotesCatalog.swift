@@ -14,6 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.4",
+            date: "2026-12-15",
+            headline: "경량 온디바이스 한국어 맞춤법 보정기(네이티브 MLX BART · ~30ms) 추가",
+            highlights: [
+                "문체 · 문장부호에 '한국어 맞춤법 보정' ON/OFF 스위치를 추가했습니다 — 룰베이스 대신 경량 신경망(kogrammar-distil 8-bit MLX, MIT, ~30ms)이 원문과 한영 혼용을 보존하면서 자잘한 맞춤법·띄어쓰기만 최소한으로 다듬습니다",
+                "네이티브 C++20 MLX 런타임(libidiolect_mlx.dylib)에 6층 인코더 / 3층 디코더 BART 추론기를 통합해 Python 없이 Apple Silicon Metal GPU에서 직접 동작합니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.3",
             date: "2026-12-15",
             headline: "목소리 적응 학습 네이티브 인프로세스 연동",

@@ -22,6 +22,7 @@ clang++ -std=c++20 -O3 -shared -fPIC \
     -Inative/idiolect-mlx/include \
     -I"$MLX_ROOT/include" \
     native/idiolect-mlx/src/qwen3_asr_mlx.cpp \
+    native/idiolect-mlx/src/ko_gec_mlx.cpp \
     -L"$MLX_ROOT/lib" \
     -Wl,-install_name,@rpath/libidiolect_mlx.dylib \
     -Wl,-rpath,@loader_path \

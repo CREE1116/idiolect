@@ -62,6 +62,18 @@ void idiolect_mlx_free_str(char* ptr);
 /// Pass NULL or "" to disable LoRA (pure Clean mode). Returns 1 on success, 0 on failure.
 int32_t idiolect_mlx_set_lora(IdiolectMlxEngine* engine, const char* lora_safetensors_utf8, float scale);
 
+typedef struct IdiolectGecEngine IdiolectGecEngine;
+
+/// Loads 8-bit MLX Korean BART GEC model (`model.safetensors`, `vocab.json`, `merges.txt`) on Metal GPU.
+IdiolectGecEngine* idiolect_gec_load(const char* model_dir_utf8);
+
+/// Destroys a GEC engine created by `idiolect_gec_load`.
+void idiolect_gec_free(IdiolectGecEngine* gec);
+
+/// Runs minimal Korean orthography & spacing refinement on `text_utf8` using 3-layer BART decoder.
+/// Returns newly allocated UTF-8 string (caller frees with `idiolect_mlx_free_str`).
+char* idiolect_gec_refine(IdiolectGecEngine* gec, const char* text_utf8, int32_t max_tokens);
+
 #ifdef __cplusplus
 }
 #endif
