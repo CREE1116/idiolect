@@ -6,16 +6,41 @@ private let mlxLogger = Logger(subsystem: "com.leejongmin.idiolect", category: "
 
 struct IdiolectMLXConfig: Codable, Sendable, Equatable {
     var vocabBiasingEnabled: Bool
+    var removeFillersEnabled: Bool
     var idleSleepSeconds: Int
     var port: Int
     var hfRepoId: String
 
     static let defaultConfig = IdiolectMLXConfig(
         vocabBiasingEnabled: true,
+        removeFillersEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
         hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
     )
+
+    init(
+        vocabBiasingEnabled: Bool = true,
+        removeFillersEnabled: Bool = true,
+        idleSleepSeconds: Int = 300,
+        port: Int = 18432,
+        hfRepoId: String = "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
+    ) {
+        self.vocabBiasingEnabled = vocabBiasingEnabled
+        self.removeFillersEnabled = removeFillersEnabled
+        self.idleSleepSeconds = idleSleepSeconds
+        self.port = port
+        self.hfRepoId = hfRepoId
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.vocabBiasingEnabled = try c.decodeIfPresent(Bool.self, forKey: .vocabBiasingEnabled) ?? true
+        self.removeFillersEnabled = try c.decodeIfPresent(Bool.self, forKey: .removeFillersEnabled) ?? true
+        self.idleSleepSeconds = try c.decodeIfPresent(Int.self, forKey: .idleSleepSeconds) ?? 300
+        self.port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 18432
+        self.hfRepoId = try c.decodeIfPresent(String.self, forKey: .hfRepoId) ?? "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
+    }
 }
 
 struct IdiolectMLXRuntimeStatus: Sendable, Equatable {
@@ -966,6 +991,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
            let modelDir = Self.resolveModelDirectory(),
            let native = getOrCreateNativeEngine() {
             let langName = Self.mlxLanguageName(forLocale: locale)
+            let modeName = cfg.removeFillersEnabled ? "clean" : "verbatim"
             let vocabPool = cfg.vocabBiasingEnabled ? vocab : []
             let modelPath = modelDir.path
             let t0 = CFAbsoluteTimeGetCurrent()
@@ -975,7 +1001,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                         pcm16k: compactedPCM16k,
                         modelDir: modelPath,
                         language: langName,
-                        mode: "clean",
+                        mode: modeName,
                         vocabPool: vocabPool,
                         appBundleId: appBundle,
                         maxTokens: 192
@@ -1005,7 +1031,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
 
         let langName = Self.mlxLanguageName(forLocale: locale)
-        let modeName = "clean"
+        let modeName = cfg.removeFillersEnabled ? "clean" : "verbatim"
         req.setValue(langName, forHTTPHeaderField: "X-Language")
         req.setValue(modeName, forHTTPHeaderField: "X-Mode")
         if !appBundle.isEmpty, let encApp = appBundle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {

@@ -87,6 +87,9 @@ NATIVE_MLX_DYLIB="$HOME/Library/Application Support/Idiolect/runtime/mlx/libidio
 if [ -f "$NATIVE_MLX_DYLIB" ]; then
     cp "$NATIVE_MLX_DYLIB" "$APP_DIR/Contents/Resources/libidiolect_mlx.dylib"
 fi
+if [ -f "$ROOT_DIR/training/idiolect-asr/checkpoints/lora_verbatim_v0.8.safetensors" ]; then
+    cp "$ROOT_DIR/training/idiolect-asr/checkpoints/lora_verbatim_v0.8.safetensors" "$APP_DIR/Contents/Resources/verbatim_lora.safetensors"
+fi
 if [ -f "$ROOT_DIR/assets/AppIcon.icns" ]; then
     cp "$ROOT_DIR/assets/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi

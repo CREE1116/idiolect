@@ -1109,7 +1109,7 @@ final class DictationCoordinator {
 
                 // Step 1: Deterministic Rust Core Polish (<1ms) — apply only on the default (Apple) engine;
                 // Idiolect-ASR (Qwen MLX) handles spoken cleanup, punctuation, and tone end-to-end.
-                let useRustPolish = polishEnabled && !(speechEngine is IdiolectMLXSpeechEngine)
+                let useRustPolish = polishEnabled && self.idiolectMLXConfig.removeFillersEnabled && !(speechEngine is IdiolectMLXSpeechEngine)
                 let polishResp = try self.bridge.polish(
                     rawText: trimmedRecognized,
                     bundleId: anchor.bundleId,

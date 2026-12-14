@@ -486,6 +486,9 @@ inline mx::array qlinear(
 
 struct IdiolectMlxEngine {
     std::unordered_map<std::string, mx::array> W;
+    std::unordered_map<std::string, mx::array> lora_W;
+    float lora_scale = 1.0f;
+    std::string active_lora_path;
     QwenTokenizer tokenizer;
     mx::array mel_filters = mx::array(0.0f);
     mx::array hann_win = mx::array(0.0f);
@@ -493,6 +496,52 @@ struct IdiolectMlxEngine {
 
     const mx::array& get(const std::string& k) const {
         return W.at(k);
+    }
+
+    bool set_lora(const std::string& path, float scale) {
+        if (path.empty()) {
+            lora_W.clear();
+            active_lora_path.clear();
+            lora_scale = 1.0f;
+            return true;
+        }
+        if (path == active_lora_path && std::abs(scale - lora_scale) < 1e-6f && !lora_W.empty()) {
+            return true;
+        }
+        auto [arrays, meta] = mx::load_safetensors(path);
+        std::unordered_map<std::string, mx::array> next;
+        next.reserve(arrays.size());
+        for (auto& [k, arr] : arrays) {
+            std::string key = k;
+            if (key.rfind("thinker.", 0) == 0) {
+                key = key.substr(8);
+            }
+            if (key.rfind("layers.", 0) == 0) {
+                key = "model." + key;
+            }
+            auto bf = mx::astype(arr, mx::bfloat16);
+            mx::eval(bf);
+            next.emplace(std::move(key), std::move(bf));
+        }
+        lora_W = std::move(next);
+        lora_scale = scale;
+        active_lora_path = path;
+        return !lora_W.empty();
+    }
+
+    mx::array qlinear_lora(const mx::array& x, const std::string& key) const {
+        auto y = qlinear(x, get(key + ".weight"), get(key + ".scales"), get(key + ".biases"));
+        if (lora_W.empty()) return y;
+        auto it_a = lora_W.find(key + ".lora_a");
+        auto it_b = lora_W.find(key + ".lora_b");
+        if (it_a != lora_W.end() && it_b != lora_W.end()) {
+            auto delta = mx::matmul(mx::matmul(x, it_a->second), it_b->second);
+            if (lora_scale != 1.0f) {
+                delta = delta * mx::array(lora_scale, delta.dtype());
+            }
+            y = y + delta;
+        }
+        return y;
     }
 
     void init_sinusoidal_pos(int max_len = 1500, int channels = AUDIO_D_MODEL) {
@@ -677,9 +726,9 @@ struct IdiolectMlxEngine {
             auto res = h;
             auto hn = mx::fast::rms_norm(h, get(pfx + "input_layernorm.weight"), TEXT_RMS_EPS);
 
-            auto q = qlinear(hn, get(pfx + "self_attn.q_proj.weight"), get(pfx + "self_attn.q_proj.scales"), get(pfx + "self_attn.q_proj.biases"));
-            auto k = qlinear(hn, get(pfx + "self_attn.k_proj.weight"), get(pfx + "self_attn.k_proj.scales"), get(pfx + "self_attn.k_proj.biases"));
-            auto v = qlinear(hn, get(pfx + "self_attn.v_proj.weight"), get(pfx + "self_attn.v_proj.scales"), get(pfx + "self_attn.v_proj.biases"));
+            auto q = qlinear_lora(hn, pfx + "self_attn.q_proj");
+            auto k = qlinear_lora(hn, pfx + "self_attn.k_proj");
+            auto v = qlinear_lora(hn, pfx + "self_attn.v_proj");
 
             q = mx::reshape(q, {1, L, TEXT_HEADS, TEXT_HEAD_DIM});
             k = mx::reshape(k, {1, L, TEXT_KV_HEADS, TEXT_HEAD_DIM});
@@ -705,7 +754,7 @@ struct IdiolectMlxEngine {
 
             auto attn = mx::fast::scaled_dot_product_attention(q, k_cache[l], v_cache[l], attn_scale, -1, mask_mode);
             attn = mx::reshape(mx::transpose(attn, {0, 2, 1, 3}), {1, L, TEXT_HEADS * TEXT_HEAD_DIM});
-            attn = qlinear(attn, get(pfx + "self_attn.o_proj.weight"), get(pfx + "self_attn.o_proj.scales"), get(pfx + "self_attn.o_proj.biases"));
+            attn = qlinear_lora(attn, pfx + "self_attn.o_proj");
             h = res + attn;
 
             res = h;
@@ -903,6 +952,17 @@ char* idiolect_mlx_transcribe(
 
 void idiolect_mlx_free_str(char* ptr) {
     std::free(ptr);
+}
+
+int32_t idiolect_mlx_set_lora(IdiolectMlxEngine* engine, const char* lora_safetensors_utf8, float scale) {
+    if (!engine) return 0;
+    try {
+        std::string path = lora_safetensors_utf8 ? lora_safetensors_utf8 : "";
+        return engine->set_lora(path, scale) ? 1 : 0;
+    } catch (const std::exception& e) {
+        std::cerr << "[idiolect-mlx] set_lora error: " << e.what() << std::endl;
+        return 0;
+    }
 }
 
 } // extern "C"

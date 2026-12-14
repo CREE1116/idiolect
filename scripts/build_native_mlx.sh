@@ -28,15 +28,20 @@ clang++ -std=c++20 -O3 -shared -fPIC \
     -lmlx \
     -o "$OUT_DIR/libidiolect_mlx.dylib"
 
-# Stage native runtime (libmlx.dylib + libjaccl.dylib + mlx.metallib + libidiolect_mlx.dylib) in Application Support
+# Stage native runtime (rm -f first to avoid Apple Silicon vnode CS-cache SIGKILL on Mach-O overwrite)
 RUNTIME_MLX="$HOME/Library/Application Support/Idiolect/runtime/mlx"
 mkdir -p "$RUNTIME_MLX"
-cp -f "$MLX_ROOT/lib/libmlx.dylib" "$RUNTIME_MLX/libmlx.dylib"
-if [ -f "$MLX_ROOT/lib/libjaccl.dylib" ]; then
-    cp -f "$MLX_ROOT/lib/libjaccl.dylib" "$RUNTIME_MLX/libjaccl.dylib"
+rm -f "$RUNTIME_MLX/libidiolect_mlx.dylib"
+cp "$OUT_DIR/libidiolect_mlx.dylib" "$RUNTIME_MLX/libidiolect_mlx.dylib"
+if [ ! -f "$RUNTIME_MLX/libmlx.dylib" ]; then
+    cp "$MLX_ROOT/lib/libmlx.dylib" "$RUNTIME_MLX/libmlx.dylib"
 fi
-cp -f "$MLX_ROOT/lib/mlx.metallib" "$RUNTIME_MLX/mlx.metallib"
-cp -f "$OUT_DIR/libidiolect_mlx.dylib" "$RUNTIME_MLX/libidiolect_mlx.dylib"
+if [ -f "$MLX_ROOT/lib/libjaccl.dylib" ] && [ ! -f "$RUNTIME_MLX/libjaccl.dylib" ]; then
+    cp "$MLX_ROOT/lib/libjaccl.dylib" "$RUNTIME_MLX/libjaccl.dylib"
+fi
+if [ ! -f "$RUNTIME_MLX/mlx.metallib" ]; then
+    cp "$MLX_ROOT/lib/mlx.metallib" "$RUNTIME_MLX/mlx.metallib"
+fi
 
 echo "[Native MLX] Built & staged:"
 ls -lh "$RUNTIME_MLX/libidiolect_mlx.dylib" "$RUNTIME_MLX/libmlx.dylib" "$RUNTIME_MLX/libjaccl.dylib" "$RUNTIME_MLX/mlx.metallib"

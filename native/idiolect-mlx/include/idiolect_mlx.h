@@ -58,6 +58,10 @@ char* idiolect_mlx_transcribe(
 /// Frees a UTF-8 string returned by `idiolect_mlx_decode_features` or `idiolect_mlx_transcribe`.
 void idiolect_mlx_free_str(char* ptr);
 
+/// Dynamically loads or clears a lightweight LoRA adapter safetensors file (e.g. `verbatim_lora.safetensors`).
+/// Pass NULL or "" to disable LoRA (pure Clean mode). Returns 1 on success, 0 on failure.
+int32_t idiolect_mlx_set_lora(IdiolectMlxEngine* engine, const char* lora_safetensors_utf8, float scale);
+
 #ifdef __cplusplus
 }
 #endif

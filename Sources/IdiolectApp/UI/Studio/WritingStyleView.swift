@@ -67,6 +67,26 @@ struct WritingStyleView: View {
                         rowDivider
 
                         settingRow(
+                            title: coordinator.t("추임새 자동 정리", "Remove Spoken Fillers", ja: "フィラー自動除去", zh: "自动清理语气词"),
+                            hint: coordinator.t(
+                                "끄면 '어, 음, 그러니까' 같은 추임새도 말한 그대로 받아씁니다.",
+                                "Turn off for verbatim dictation that keeps 'um, uh, like' as spoken.",
+                                ja: "オフにすると「えー、あのー」などもそのまま書き起こします。",
+                                zh: "关闭后将保留“嗯、那个”等口语停顿词，按原话转写。"
+                            )
+                        ) {
+                            Toggle("", isOn: Binding(
+                                get: { coordinator.idiolectMLXConfig.removeFillersEnabled },
+                                set: { coordinator.idiolectMLXConfig.removeFillersEnabled = $0 }
+                            ))
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                        }
+
+                        rowDivider
+
+                        settingRow(
                             title: coordinator.t("기본 말투", "Tone"),
                             hint: coordinator.t("구어체·간결은 메신저처럼 짧고 가볍게 정리합니다.", "Casual keeps sentences short like chat.")
                         ) {

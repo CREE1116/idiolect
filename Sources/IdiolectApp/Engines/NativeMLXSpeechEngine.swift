@@ -19,6 +19,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private typealias FnFreeFloats = @convention(c) (UnsafeMutablePointer<Float>?) -> Void
     private typealias FnDecode = @convention(c) (OpaquePointer?, UnsafePointer<Float>?, Int, UnsafePointer<CChar>?, UnsafePointer<CChar>?, Int32) -> UnsafeMutablePointer<CChar>?
     private typealias FnFreeStr = @convention(c) (UnsafeMutablePointer<CChar>?) -> Void
+    private typealias FnSetLora = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, Float) -> Int32
 
     private let dylibHandle: UnsafeMutableRawPointer
     private let fnLoad: FnLoad
@@ -27,6 +28,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private let fnFreeFloats: FnFreeFloats
     private let fnDecode: FnDecode
     private let fnFreeStr: FnFreeStr
+    private let fnSetLora: FnSetLora?
 
     private var enginePtr: OpaquePointer?
     private var loadedModelDir: String = ""
@@ -55,6 +57,24 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         if Bundle.main.bundleURL.pathExtension != "app" {
             let cwd = URL(fileURLWithPath: fm.currentDirectoryPath)
             candidates.append(cwd.appendingPathComponent("training/idiolect-asr/checkpoints/qwen_two_tower_v0.3.npz").path)
+        }
+        return candidates.first { fm.fileExists(atPath: $0) }
+    }
+
+    static func locateVerbatimLoRAPath() -> String? {
+        let fm = FileManager.default
+        var candidates: [String] = []
+        if let res = Bundle.main.resourceURL {
+            candidates.append(res.appendingPathComponent("verbatim_lora.safetensors").path)
+        }
+        candidates.append(
+            IdiolectMLXSpeechEngine.targetModelDirectory
+                .appendingPathComponent("adapters/verbatim_lora.safetensors").path
+        )
+        candidates.append(defaultRuntimeDirectory.appendingPathComponent("verbatim_lora.safetensors").path)
+        if Bundle.main.bundleURL.pathExtension != "app" {
+            let cwd = URL(fileURLWithPath: fm.currentDirectoryPath)
+            candidates.append(cwd.appendingPathComponent("training/idiolect-asr/checkpoints/lora_verbatim_v0.8.safetensors").path)
         }
         return candidates.first { fm.fileExists(atPath: $0) }
     }
@@ -116,6 +136,11 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         self.fnFreeFloats = unsafeBitCast(pFreeFloats, to: FnFreeFloats.self)
         self.fnDecode = unsafeBitCast(pDecode, to: FnDecode.self)
         self.fnFreeStr = unsafeBitCast(pFreeStr, to: FnFreeStr.self)
+        if let pSetLora = dlsym(h, "idiolect_mlx_set_lora") {
+            self.fnSetLora = unsafeBitCast(pSetLora, to: FnSetLora.self)
+        } else {
+            self.fnSetLora = nil
+        }
 
         let resolvedNPZ = twoTowerNPZPath ?? Self.locateTwoTowerNPZPath()
         let resolvedState = statePath ?? Self.defaultHarnessStateURL.path
@@ -217,6 +242,15 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                 sysPrompt = "mode=\(mode)"
             } else {
                 sysPrompt = "mode=\(mode) | vocab=\(hints.joined(separator: ", "))"
+            }
+
+            // 2.5 Dynamically toggle verbatim LoRA adapter (<5ms, zero model reload)
+            if let setLora = fnSetLora {
+                if mode == "verbatim", let loraPath = Self.locateVerbatimLoRAPath() {
+                    _ = loraPath.withCString { setLora(ptr, $0, 1.0) }
+                } else {
+                    _ = "".withCString { setLora(ptr, $0, 1.0) }
+                }
             }
 
             // 3. 28-layer 8-bit Qwen3 decode on Metal GPU
