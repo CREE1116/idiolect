@@ -1972,8 +1972,9 @@ footer a:hover {
    Interactive MacBook + Live Audio DSP Craft Stage (#audio-craft)
    ========================================================================== */
 .craft-stage {
+  width: 100%;
   display: grid;
-  grid-template-columns: minmax(260px, 370px) minmax(0, 1fr);
+  grid-template-columns: 350px minmax(0, 1fr);
   gap: 32px;
   align-items: center;
   margin-top: 8px;
@@ -2041,6 +2042,8 @@ footer a:hover {
 }
 
 .craft-visual {
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2048,6 +2051,7 @@ footer a:hover {
 
 .craft-macbook {
   width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2056,6 +2060,8 @@ footer a:hover {
 .craft-mac-lid {
   position: relative;
   width: 92%;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: 18px 18px 4px 4px;
   background: #141416;
   padding: 10px 10px 12px;
@@ -2281,13 +2287,21 @@ footer a:hover {
 
 .craft-meter-row {
   display: grid;
-  grid-template-columns: 152px 1fr 122px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 0.9fr);
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
   background: #ffffff;
   border: 1px solid rgba(29, 29, 31, 0.07);
+}
+
+.craft-meter-name,
+.craft-meter-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .craft-meter-val {
