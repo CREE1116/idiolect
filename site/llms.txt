@@ -9,7 +9,9 @@ Idiolect is a native macOS (Apple Silicon, macOS 15+) dictation app and Python A
 - **Price & License**: Free, open-source (MIT License). No subscription, no account required.
 - **Platform**: macOS 15 (Sequoia)+ on Apple Silicon (M1 / M2 / M3 / M4).
 - **Privacy**: 100% offline & local-first. Zero audio uploads, zero cloud APIs, zero telemetry. Raw PCM audio is discarded immediately after feature extraction.
-- **Languages**: Korean, English, Japanese, and Chinese in a single unified on-device model (`Idiolect-ASR 0.6B Global v0.6`, 960 MB 8-bit MLX) with zero re-downloads when switching languages. Also supports a `0 MB` Apple on-device default mode out of the box.
+- **Languages**: Korean, English, Japanese, and Chinese in a single unified on-device model (`Idiolect-ASR 0.6B Global v0.8`, 960 MB 8-bit MLX) with zero re-downloads when switching languages. Also supports a `0 MB` Apple on-device default mode out of the box.
+- **Native Rust Core & Harness (`crates/idiolect-core`)**: Zero external crate dependencies (31 unit tests). Handles AEC, adaptive noise suppression, silence compression, and the full personalization harness (`Two-Tower v0.3` direct `.npz` loader, `AcousticRAG K=3`, `OnlineFM`, Pull/Push, `0.038ms` Post-Rescue) in `6.1 MB` peak RSS (6.1× less memory than Python+NumPy). MLX 8-bit inference currently runs via the local MLX worker, with `mlx-swift` single-process integration planned for stable `v0.6.0`.
+- **Studio UI**: Dedicated **Writing Style & Punctuation** tab (`WritingStyleView`), **Menu Bar Only** HUD mode, 4-language (KO/EN/JA/ZH) hotkey labels, and 2-level nested rich-editor AX anchoring (Muse, Lexical, ProseMirror, Notion, Slack).
 - **Comparison to Wispr Flow / Superwhisper / Whisper**:
   - Unlike cloud-based subscription tools (e.g., Wispr Flow), Idiolect is completely free, open-source, and runs 100% locally without sending audio to external servers.
   - Unlike static local Whisper wrappers (`Whisper Large-v3-Turbo`, 1.61 GB), Idiolect's `0.96 GB` on-device model + Audio RAG V5 is **3.5x faster** (`158ms` vs `545ms` p50 latency) and learns your custom vocabulary and pronunciation automatically from post-dictation edits.
@@ -33,5 +35,5 @@ Idiolect is a native macOS (Apple Silicon, macOS 15+) dictation app and Python A
 - Documentation: https://cree1116.github.io/idiolect/docs/
 - GitHub Repository: https://github.com/CREE1116/idiolect
 - Benchmarks: https://github.com/CREE1116/idiolect/blob/main/bench/README.md
-- Hugging Face Model (`Idiolect-ASR Global v0.6`): https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit
+- Hugging Face Model (`Idiolect-ASR Global v0.8`): https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit
 - PyPI (`idiolect-core`): https://pypi.org/project/idiolect-core/

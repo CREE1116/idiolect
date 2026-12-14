@@ -14,7 +14,7 @@ struct IdiolectMLXConfig: Codable, Sendable, Equatable {
         vocabBiasingEnabled: true,
         idleSleepSeconds: 300,
         port: 18432,
-        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+        hfRepoId: "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
     )
 }
 
@@ -74,7 +74,7 @@ struct AcousticRAGMapResponse: Codable, Sendable, Equatable {
 /// Keeps the fused 8-bit MLX model warm in Unified Memory for ~200-350ms 1-pass
 /// transcription + filler removal + punctuation + Ko-En vocab biasing.
 final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
-    let displayName = "Idiolect-ASR 0.6B Global v0.6 (MLX)"
+    let displayName = "Idiolect-ASR 0.6B Global v0.8 (MLX)"
     let engineId = "idiolect-mlx"
     let capabilities = SpeechEngineCapabilities(
         supportsStreaming: false,
@@ -124,7 +124,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     static var targetModelDirectory: URL {
-        modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit", isDirectory: true)
+        modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.8-8bit", isDirectory: true)
     }
 
     static var personalLoraDirectory: URL {
@@ -156,7 +156,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         return candidates.first { fm.fileExists(atPath: $0.path) }
     }
 
-    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+    static let huggingFaceRepoID = "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
     private static let minimumModelWeightsBytes: Int64 = 50 * 1024 * 1024
 
     static func isValidModelDirectory(_ dir: URL) -> Bool {
@@ -177,7 +177,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
 
     static func resolveModelDirectory() -> URL? {
         let candidates: [URL] = [
-            modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.6-8bit"),
+            modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.8-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-global-v0.5-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-v0.3-8bit"),
             modelsBaseDirectory.appendingPathComponent("idiolect-asr-0.6b-koen-8bit"),
@@ -373,7 +373,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             modelInstalled: modelValid,
             daemonRunning: daemonUp,
             modelLoaded: effectiveModelLoaded,
-            modelName: modelValid ? (modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-global-v0.6-8bit") : "idiolect-asr-0.6b-global-v0.6-8bit",
+            modelName: modelValid ? (modelDir?.lastPathComponent ?? "idiolect-asr-0.6b-global-v0.8-8bit") : "idiolect-asr-0.6b-global-v0.8-8bit",
             modelSizeLabel: modelValid ? Self.modelSizeLabel(for: modelDir) : "미설치",
             lastLatencyMs: reportedLatency,
             personalSampleCount: personalSampleCount,

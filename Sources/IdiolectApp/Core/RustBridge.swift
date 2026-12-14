@@ -437,3 +437,120 @@ final class RustDenoiseHandle: @unchecked Sendable {
         return Array(out.prefix(written))
     }
 }
+
+/// Native Rust Personalization Harness (`Two-Tower v0.3` + `AcousticRAG K=3` + `OnlineFM` + Pull/Push + Post-Rescue).
+final class RustPersonalHarnessHandle: @unchecked Sendable {
+    private let handle: OpaquePointer
+    private let lock = NSLock()
+
+    init?(twoTowerNPZPath: String? = nil) {
+        let ptr: OpaquePointer?
+        if let path = twoTowerNPZPath, !path.isEmpty {
+            ptr = path.withCString { idiolect_harness_create($0) }
+        } else {
+            ptr = idiolect_harness_create(nil)
+        }
+        guard let h = ptr else { return nil }
+        self.handle = h
+    }
+
+    deinit {
+        idiolect_harness_free(handle)
+    }
+
+    func retrieve(
+        audioFeatures: [Float],
+        frames: Int,
+        dim: Int,
+        vocabPool: [String],
+        app: String,
+        lang: String = "Korean",
+        topK: Int = 4
+    ) -> (vocabHints: [String], audioMatched: [String]) {
+        guard frames > 0, dim > 0, audioFeatures.count >= frames * dim else {
+            return ([], [])
+        }
+        let payload: [String: Any] = [
+            "vocab_pool": vocabPool,
+            "app": app,
+            "lang": lang,
+            "top_k": topK,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let reqStr = String(data: data, encoding: .utf8)
+        else { return ([], []) }
+
+        let raw: String = lock.withLock {
+            audioFeatures.withUnsafeBufferPointer { afBuf in
+                reqStr.withCString { cReq in
+                    guard let cOut = idiolect_harness_retrieve(handle, afBuf.baseAddress, frames, dim, cReq) else {
+                        return ""
+                    }
+                    defer { idiolect_free_str(cOut) }
+                    return String(cString: cOut)
+                }
+            }
+        }
+        guard let rData = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: rData) as? [String: Any]
+        else { return ([], []) }
+        let hints = obj["vocab_hints"] as? [String] ?? []
+        let matched = obj["audio_matched_terms"] as? [String] ?? []
+        return (hints, matched)
+    }
+
+    func learn(
+        audioFeatures: [Float],
+        frames: Int,
+        dim: Int,
+        text: String,
+        terms: [String],
+        isCorrection: Bool,
+        misheardTerm: String = "",
+        app: String = "",
+        lang: String = "Korean"
+    ) {
+        guard frames > 0, dim > 0, audioFeatures.count >= frames * dim else { return }
+        let payload: [String: Any] = [
+            "text": text,
+            "terms": terms,
+            "is_correction": isCorrection,
+            "misheard_term": misheardTerm,
+            "app": app,
+            "lang": lang,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let reqStr = String(data: data, encoding: .utf8)
+        else { return }
+
+        lock.withLock {
+            audioFeatures.withUnsafeBufferPointer { afBuf in
+                reqStr.withCString { cReq in
+                    if let cOut = idiolect_harness_learn(handle, afBuf.baseAddress, frames, dim, cReq) {
+                        idiolect_free_str(cOut)
+                    }
+                }
+            }
+        }
+    }
+
+    static func postRescue(text: String, audioMatchedHits: [String]) -> (text: String, rescued: Int) {
+        guard !text.isEmpty, !audioMatchedHits.isEmpty,
+              let hData = try? JSONSerialization.data(withJSONObject: audioMatchedHits),
+              let hStr = String(data: hData, encoding: .utf8)
+        else { return (text, 0) }
+
+        let raw: String = text.withCString { cText in
+            hStr.withCString { cHits in
+                guard let cOut = idiolect_harness_post_rescue(cText, cHits) else { return "" }
+                defer { idiolect_free_str(cOut) }
+                return String(cString: cOut)
+            }
+        }
+        guard let rData = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: rData) as? [String: Any],
+              let outText = obj["text"] as? String
+        else { return (text, 0) }
+        return (outText, obj["rescued"] as? Int ?? 0)
+    }
+}

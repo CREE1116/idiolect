@@ -88,7 +88,7 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     var recommendedHFRepo: String {
-        "lCREEl/idiolect-asr-0.6b-global-v0.6-8bit"
+        "lCREEl/idiolect-asr-0.6b-global-v0.8-8bit"
     }
 
     var calibrationPrompts: [String] {

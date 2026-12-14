@@ -91,24 +91,39 @@ brew install --cask idiolect
 
 ## 개발자 · 연구자용 상세 정보
 
-Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.6`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit), `0.96 GB`)과 개인화 엔진([`idiolect-core`](https://pypi.org/project/idiolect-core/))으로 동작합니다. 로컬 Whisper 기준선(`Whisper Large-v3-Turbo`, `1.61 GB`) 대비 **3.5배 빠르고(`158ms` vs `545ms`)**, 한영 혼용 전문용어 재현율은 **13배(`83.9%` vs `6.5%`)** 높습니다.
+Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.8`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit), `0.96 GB`), **외부 의존성 0개 Rust 개인화 하네스**(`crates/idiolect-core`, Peak RSS `6.1 MB`), 그리고 연구용 Python 라이브러리([`idiolect-core`](https://pypi.org/project/idiolect-core/))로 구성됩니다. 로컬 Whisper 기준선(`Whisper Large-v3-Turbo`, `1.61 GB`) 대비 **3.5배 빠르고(`158ms` vs `545ms`)**, 한영 혼용 전문용어 1-shot 재현율은 **13배(`83.9%` vs `6.5%`, `real_self_v1/vocab`)** 높습니다.
 
 <details>
 <summary><b>📊 벤치마크 상세 결과 보기 (Held-Out & 개인화 하네스)</b></summary>
 
-### 1. 모델 단일 평가 (Held-Out)
+### 1. 모델 업그레이드 (`Idiolect-ASR Global v0.8` vs `v0.6`, `real_self_v1`)
 
-[`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX)은 **23,822건의 실제 원어민 육성 및 합성 데이터**로 한국어·영어·일본어·중국어를 단일 모델 1개에 통합 파인튜닝한 오픈 모델입니다.
+[`lCREEl/idiolect-asr-0.6b-global-v0.8-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit) (`960 MB`, 8-bit MLX)은 **26,743건의 고신뢰(High-SNR) 데이터**로 `v0.6` 기반 Warm-Start 정밀 SFT를 수행한 최신 오픈 모델입니다(순수 `mode=clean` 집중, 무한 반복 루프 `0건`).
 
-| 미학습(Held-Out) 평가 항목 | 베이스라인 (`Qwen3-ASR 0.6B`) | **`Idiolect-ASR Global v0.6`** |
+| 실측 벤치마크 (`real_self_v1` 본인 한국어 녹음 + 하네스) | `Idiolect-ASR v0.6-8bit` | **`Idiolect-ASR v0.8-8bit`** |
 | :--- | :---: | :---: |
-| **한국어 실제 육성 (`KsponSpeech` / `Zeroth` / `FLEURS`)** | `0.2740` / `0.0295` / `0.0381` | **`0.1536` (-44%) / `0.0234` / `0.0400`** |
-| **한영 `vocab=` & 오답 힌트 방어 (Hard-Neg)** | 영문 `30%` · 오답방어 `83.3%` | **영문 `100%` · 다중 `100%` · 오답방어 `91.7%`** |
-| **2턴 직전 발화 문맥 (`ctx=`)** | `0.1254` | **`0.0000` (`5/5`, 100%)** |
-| **영어 실제 육성 (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (추임새 `55%`) / `0.0541` | **`0.0456` / `0.0398` (-26%)** |
-| **일본어 / 중국어 실제 육성 (`FLEURS`) & `vocab=`** | JA `0.1091` · ZH `0.0676` | **JA `0.0755` (`100%`) · ZH `0.0473` (`100%`)** |
+| **`vocab=` Oracle + 오답 2개 (TermRecall / MER)** | `71.0%` (`22/31`) / `18.52%` | **`77.4%` (`24/31`, +6.4%p) / `16.98%`** |
+| **Two-Tower v0.3 Zero-Shot 모델 단독 (CopyRate / MER)** | `77.8%` (`14/18`) / `30.43%` | **`83.3%` (`15/18`, +5.5%p) / `28.60%`** |
+| **Two-Tower v0.3 + Post-Rescue 풀스택 (Recall / MER)** | `54.8%` (`17/31`) / `25.10%` | **`58.1%` (`18/31`, 힌트 100% 회수) / `23.27%`** |
+| **`mode=clean` 간투사 정제 (MER)** | `30.91%` | **`27.20%` (-3.71%p)** |
+| **오답 힌트 방어 (일반 발화 + 엉뚱한 용어 3개)** | `오치환 0/12` / MER `43.13%` | **`오치환 0/12` / MER `37.57%` (-5.56%p)** |
+| **디코더 안정성 (`pron_k0`, 45문장)** | `25.76%` (루프 `3건`) | **`25.97%` (루프 `0건`)** |
+| **Held-Out 잡음·속발화 한국어 (`ko_noisy_fast_eval`)** | `0.5829` | **`0.4054` (-17.8%p)** |
 
-### 2. 정식 개인화 하네스 벤치마크 ([`bench/run.py`](bench/README.md))
+### 2. Rust 네이티브 하네스 vs Python 하네스 실측 (`crates/idiolect-core`)
+
+개인화 하네스 전체(`Two-Tower v0.3` `.npz` 직접 로더, `AcousticRAG K=3`, `OnlineFM`, Pull/Push, Post-Rescue)를 외부 크레이트 **0개**의 순수 Rust로 포팅한 실측 결과입니다:
+
+| 연산 (`N=200` 단어, `T=36`, Apple Silicon) | Python + NumPy | **Rust 네이티브 (`-O`)** | 개선 효과 |
+| :--- | :---: | :---: | :---: |
+| **`qwen_two_tower_v0.3.npz` 로드** | `5.02 ms` | **`1.22 ms`** | **4.1배 빠름** |
+| **멀티스케일 검색 + OnlineFM** | `1.230 ms` *(TT 단독)* | **`1.185 ms`** *(TT + FM 전체)* | **더 낮은 지연** |
+| **오디오·음소 이중 검증 Post-Rescue** | `2.040 ms` | **`0.038 ms`** | **53.7배 빠름** |
+| **프로세스 Peak RSS 메모리** | `37.0 MB` | **`6.06 MB`** | **6.1배 메모리 절감** |
+
+> **런타임 현황**: 오디오 DSP와 개인화 하네스 코어는 Rust 네이티브(`crates/idiolect-core`, Swift FFI)로 포팅 완료되었습니다. MLX 8-bit 모델 추론은 현재 로컬 MLX 워커로 동작하며, 정식 `v0.6.0`에서 `mlx-swift` 단일 프로세스 통합으로 Python 런타임을 완전 제거할 예정입니다.
+
+### 3. 정식 개인화 하네스 벤치마크 (`real_self_v1` 1-Shot & `public_v0`, [`bench/run.py`](bench/README.md))
 
 | 평가 지표 | Handy (`Whisper-v3-Turbo`, 1.61GB) | Idiolect 기존 (`QwenV06Routed`) | **Idiolect 현재 (`Audio RAG V5`, 0.96GB)** |
 | :--- | :---: | :---: | :---: |
@@ -155,7 +170,7 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.6`](htt
 git clone https://github.com/CREE1116/idiolect.git
 cd idiolect
 
-cargo test --workspace            # Rust 코어 테스트 (26개)
+cargo test --workspace            # Rust 코어 테스트 (31개 — DSP + 개인화 하네스)
 ./scripts/build_app.sh            # dist/Idiolect.app 빌드
 ./scripts/build_dmg.sh            # dist/Idiolect-macos-arm64.dmg 패키징
 open dist/Idiolect.app
@@ -167,5 +182,5 @@ open dist/Idiolect.app
 
 ## 링크 & 라이선스
 
-- [아키텍처 명세서](ARCHITECTURE.md) · [벤치마크 하네스](bench/README.md) · [Python 코어 (`idiolect-core`)](packages/idiolect/README.md) · [Hugging Face 모델 (`Global v0.6`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit)
+- [아키텍처 명세서](ARCHITECTURE.md) · [벤치마크 하네스](bench/README.md) · [Python 코어 (`idiolect-core`)](packages/idiolect/README.md) · [Hugging Face 모델 (`Global v0.8`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit)
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [MIT License](LICENSE)

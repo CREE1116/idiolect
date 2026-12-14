@@ -11,6 +11,7 @@ extern "C" {
 typedef struct IdiolectHandle IdiolectHandle;
 typedef struct AecProcessor AecProcessor;
 typedef struct AutoNoiseSuppressor AutoNoiseSuppressor;
+typedef struct PersonalHarness PersonalHarness;
 
 /// Creates an Idiolect core instance backed by the SQLite database at `db_path_utf8`.
 /// Pass NULL or ":memory:" for an in-memory database.
@@ -78,6 +79,40 @@ size_t idiolect_denoise_process(
 
 /// Destroys an `AutoNoiseSuppressor` created by `idiolect_denoise_create`.
 void idiolect_denoise_free(AutoNoiseSuppressor* ns);
+
+/// Creates a native Rust PersonalHarness (Two-Tower v0.3 + AcousticRAG K=3 + OnlineFM + Pull/Push).
+/// Pass NULL or "" to create without Two-Tower weights.
+PersonalHarness* idiolect_harness_create(const char* two_tower_npz_utf8);
+
+/// Destroys a `PersonalHarness` created by `idiolect_harness_create`.
+void idiolect_harness_free(PersonalHarness* h);
+
+/// Retrieves top-K personalized vocab hints from flat `[t * d]` float32 audio features.
+/// Returns a newly allocated UTF-8 JSON string (caller frees with `idiolect_free_str`).
+char* idiolect_harness_retrieve(
+    PersonalHarness* h,
+    const float* af_ptr,
+    size_t t,
+    size_t d,
+    const char* req_json_utf8
+);
+
+/// Applies online Pull/Push, AcousticRAG K=3 consolidation, and FM update.
+/// Returns a newly allocated UTF-8 JSON summary (caller frees with `idiolect_free_str`).
+char* idiolect_harness_learn(
+    PersonalHarness* h,
+    const float* af_ptr,
+    size_t t,
+    size_t d,
+    const char* req_json_utf8
+);
+
+/// Audio-phonetic dual-verified Post-Rescue (pass JSON array of audio-matched hit strings).
+/// Returns a newly allocated UTF-8 JSON response (caller frees with `idiolect_free_str`).
+char* idiolect_harness_post_rescue(
+    const char* text_utf8,
+    const char* hits_json_utf8
+);
 
 #ifdef __cplusplus
 }

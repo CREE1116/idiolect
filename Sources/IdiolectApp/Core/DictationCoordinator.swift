@@ -208,7 +208,7 @@ final class DictationCoordinator {
         modelInstalled: false,
         daemonRunning: false,
         modelLoaded: false,
-        modelName: "idiolect-asr-0.6b-global-v0.6-8bit",
+        modelName: "idiolect-asr-0.6b-global-v0.8-8bit",
         modelSizeLabel: "확인 중",
         lastLatencyMs: 0,
         personalSampleCount: 0,

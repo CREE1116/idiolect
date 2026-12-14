@@ -244,7 +244,7 @@ python training/idiolect-asr/2_train_sft.py --scale v0.3 --epochs 2 --rank 8 --a
 python training/idiolect-asr/4_eval_and_export.py --scale v0.3 --bits 8</code></pre>
 
       <h3>로컬 앱 빌드 및 테스트</h3>
-      <pre><code># Rust 코어 단위 테스트 (24개 — AEC, 자동 노이즈 억제, 자모 유사도, 정제 코어)
+      <pre><code># Rust 코어 단위 테스트 (31개 — AEC, 자동 노이즈 억제, 자모 유사도, 정제 코어, Two-Tower/AcousticRAG/FM/Harness)
 cargo test --workspace
 
 # Rust + Swift 6 릴리즈 빌드 및 .app / .dmg 패키징
@@ -261,6 +261,13 @@ cargo test --workspace
       </div>
 
       <h2 id="changelog">8. 릴리즈 노트 (변경 이력)</h2>
+
+      <h3>v0.6.0-preview <small style="font-weight: 400; color: var(--faint);">(2026-12-14 · Prerelease)</small></h3>
+      <ul>
+        <li><strong>전용 다국어 모델 <code>Idiolect-ASR 0.6B Global (v0.8)</code> 출시</strong>: <code>v0.6</code> 기반 Warm-Start 고신뢰(High-SNR) 정밀 SFT(<code>26,743</code>건, 순수 <code>mode=clean</code> 집중)로 본인 녹음 <code>vocab=</code> Oracle TermRecall <code>71.0% → 77.4%</code>(MER <code>16.98%</code>), <code>Two-Tower v0.3</code> 제로샷 CopyRate <code>77.8% → 83.3%</code>(풀스택 <code>18/18</code> 100% 회수), <code>clean</code> MER <code>30.91% → 27.20%</code>, 오답 힌트 방어 <code>FP 0/12</code>, 반복 루프 <code>3건 → 0건</code> 달성 (<a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit" target="_blank" rel="noreferrer">Hugging Face ↗</a>)</li>
+        <li><strong>외부 크레이트 0개 Rust 네이티브 개인화 하네스 포팅 (<code>crates/idiolect-core</code>, 31 tests)</strong>: <code>two_tower.rs</code>(무압축 <code>.npz</code> 직접 로더), <code>acoustic_rag.rs</code>(Zero Hard-Drop <code>K=3</code> 온라인 K-means), <code>fm_reranker.rs</code>, <code>harness.rs</code>(Empirical Bayes Pull · Contrastive Push · Post-Rescue)를 순수 Rust + Swift FFI로 포팅해 Python+NumPy 대비 <code>.npz</code> 로드 <strong>4.1배</strong>(<code>1.22ms</code>), Post-Rescue <strong>53.7배</strong>(<code>0.038ms</code>), 프로세스 Peak RSS <strong>6.1배 절감</strong>(<code>37.0 MB → 6.06 MB</code>)을 달성했습니다.</li>
+        <li><strong>스튜디오 UI 전면 개편</strong>: <strong>문체 · 문장부호</strong> 전용 탭(<code>WritingStyleView</code>) 신설, HUD <strong>메뉴바만(Menu Bar Only)</strong> 모드 추가, 4개국어 단축키 라벨, 한국어 2글자 교정 학습 및 Lexical/ProseMirror 리치 에디터(Muse 등) 2단계 AX 앵커 탐색을 반영했습니다.</li>
+      </ul>
 
       <h3>v0.5.0 <small style="font-weight: 400; color: var(--faint);">(2026-12-09)</small></h3>
       <ul>
@@ -313,7 +320,7 @@ cargo test --workspace
   </div>
 
   <footer>
-    Idiolect (개인어) 공식 기술 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit" target="_blank" rel="noreferrer">Hugging Face</a>
+    Idiolect (개인어) 공식 기술 문서 · <a href="https://github.com/CREE1116/idiolect" target="_blank" rel="noreferrer">GitHub</a> · <a href="https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit" target="_blank" rel="noreferrer">Hugging Face (v0.8)</a>
   </footer>
 </body>
 </html>

@@ -91,24 +91,39 @@ brew install --cask idiolect
 
 ## For Developers & Researchers
 
-Idiolect is powered by our open on-device model ([`Idiolect-ASR Global v0.6`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit), `0.96 GB`) and Python Audio RAG library ([`idiolect-core`](https://pypi.org/project/idiolect-core/)). Compared to a local `Whisper Large-v3-Turbo` baseline (`1.61 GB`), Idiolect is **3.5× faster (`158ms` vs `545ms`)** with **13× higher bilingual term recall (`83.9%` vs `6.5%`)**.
+Idiolect is powered by our open on-device model ([`Idiolect-ASR Global v0.8`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit), `0.96 GB`), our **zero-dependency Rust personalization core** (`crates/idiolect-core`, `6.1 MB` peak RSS), and our research Python library ([`idiolect-core`](https://pypi.org/project/idiolect-core/)). Compared to a local `Whisper Large-v3-Turbo` baseline (`1.61 GB`), Idiolect is **3.5× faster (`158ms` vs `545ms`)** with **13× higher 1-shot bilingual term recall (`83.9%` vs `6.5%` on `real_self_v1/vocab`)**.
 
 <details>
 <summary><b>📊 Full Benchmarks (Held-Out & Personalization Harness)</b></summary>
 
-### 1. Model Held-Out Benchmark
+### 1. Model Upgrade (`Idiolect-ASR Global v0.8` vs `v0.6` on `real_self_v1`)
 
-[`lCREEl/idiolect-asr-0.6b-global-v0.6-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit) (`960 MB`, 8-bit MLX) is a single 1-pass multilingual model fine-tuned on **23,822 real & synthetic samples** across **KO, EN, JA, and ZH**.
+[`lCREEl/idiolect-asr-0.6b-global-v0.8-8bit`](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit) (`960 MB`, 8-bit MLX) is a warm-start precision SFT model fine-tuned on **26,743 high-SNR samples** across **KO, EN, JA, and ZH** (pure `mode=clean` focus, zero repetition loops).
 
-| Held-Out Benchmark | Stock `Qwen3-ASR 0.6B` | **`Idiolect-ASR Global v0.6`** |
+| Benchmark (`real_self_v1` Korean Voice + Harness) | `Idiolect-ASR v0.6-8bit` | **`Idiolect-ASR v0.8-8bit`** |
 | :--- | :---: | :---: |
-| **KO Real (`KsponSpeech` / `Zeroth` / `FLEURS`)** | `0.2740` / `0.0295` / `0.0381` | **`0.1536` (-44%) / `0.0234` / `0.0400`** |
-| **KO↔EN `vocab=` & Hard-Negative Guard** | EN `30%` · Hard-Neg `83.3%` | **EN `100%` · Multi `100%` · Hard-Neg `91.7%`** |
-| **2-Turn Context Continuity (`ctx=`)** | `0.1254` | **`0.0000` (`5/5`, 100%)** |
-| **EN Real (`DisfluencySpeech` / `FLEURS`)** | `0.1457` (`55%` filler) / `0.0541` | **`0.0456` / `0.0398` (-26%)** |
-| **JA / ZH Real (`FLEURS`) & `vocab=`** | JA `0.1091` · ZH `0.0676` | **JA `0.0755` (`100%`) · ZH `0.0473` (`100%`)** |
+| **`vocab=` Oracle + 2 Distractors (TermRecall / MER)** | `71.0%` (`22/31`) / `18.52%` | **`77.4%` (`24/31`, +6.4%p) / `16.98%`** |
+| **Two-Tower v0.3 Zero-Shot Model-Only (CopyRate / MER)** | `77.8%` (`14/18`) / `30.43%` | **`83.3%` (`15/18`, +5.5%p) / `28.60%`** |
+| **Two-Tower v0.3 + Post-Rescue Full Stack (Recall / MER)** | `54.8%` (`17/31`) / `25.10%` | **`58.1%` (`18/31`, 100% hint recovery) / `23.27%`** |
+| **`mode=clean` Disfluency Refinement (MER)** | `30.91%` | **`27.20%` (-3.71%p)** |
+| **Distractor Rejection (3 random tech terms on clean KO)** | `FP 0/12` / MER `43.13%` | **`FP 0/12` / MER `37.57%` (-5.56%p)** |
+| **Decoder Stability (`pron_k0`, 45 utts)** | `25.76%` (`3` loops) | **`25.97%` (`0` loops)** |
+| **Held-Out Noisy/Fast KO (`ko_noisy_fast_eval`)** | `0.5829` | **`0.4054` (-17.8%p)** |
 
-### 2. End-to-End Personalization Harness ([`bench/run.py`](bench/README.md))
+### 2. Native Rust Harness vs Python Harness (`crates/idiolect-core`)
+
+Porting the personalization harness (`Two-Tower v0.3` direct `.npz` loader, `AcousticRAG K=3`, `OnlineFM`, Pull/Push, Post-Rescue) to zero-dependency Rust (`0` external crates):
+
+| Operation (`N=200` terms, `T=36`, Apple Silicon) | Python + NumPy | **Rust Native (`-O`)** | Speedup / Savings |
+| :--- | :---: | :---: | :---: |
+| **`qwen_two_tower_v0.3.npz` Load** | `5.02 ms` | **`1.22 ms`** | **4.1× faster** |
+| **Multiscale Retrieve + OnlineFM** | `1.230 ms` *(TT only)* | **`1.185 ms`** *(TT + FM)* | **Lower latency** |
+| **Audio-Verified Post-Rescue** | `2.040 ms` | **`0.038 ms`** | **53.7× faster** |
+| **Process Peak RSS Memory** | `37.0 MB` | **`6.06 MB`** | **6.1× less RAM** |
+
+> **Architecture Status**: DSP and the full personalization harness run natively in Rust (`crates/idiolect-core`, Swift FFI). MLX 8-bit model inference currently runs via the local MLX worker; single-process `mlx-swift` inference integration is planned for stable `v0.6.0`.
+
+### 3. End-to-End Personalization Harness (`real_self_v1` 1-Shot & `public_v0`, [`bench/run.py`](bench/README.md))
 
 | Metric | Handy (`Whisper-v3-Turbo`, 1.61GB) | Idiolect Prev (`QwenV06Routed`) | **Idiolect Now (`Audio RAG V5`, 0.96GB)** |
 | :--- | :---: | :---: | :---: |
@@ -155,7 +170,7 @@ Idiolect is powered by our open on-device model ([`Idiolect-ASR Global v0.6`](ht
 git clone https://github.com/CREE1116/idiolect.git
 cd idiolect
 
-cargo test --workspace            # 26 zero-dependency Rust unit tests
+cargo test --workspace            # 31 zero-dependency Rust unit tests (DSP + Harness)
 ./scripts/build_app.sh            # Build dist/Idiolect.app
 ./scripts/build_dmg.sh            # Package dist/Idiolect-macos-arm64.dmg
 open dist/Idiolect.app
@@ -167,5 +182,5 @@ open dist/Idiolect.app
 
 ## Links & License
 
-- [Architecture](ARCHITECTURE.md) · [Benchmark Harness](bench/README.md) · [Core Library (`packages/idiolect`)](packages/idiolect/README.md) · [Hugging Face Model (`Global v0.6`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.6-8bit)
+- [Architecture](ARCHITECTURE.md) · [Benchmark Harness](bench/README.md) · [Core Library (`packages/idiolect`)](packages/idiolect/README.md) · [Hugging Face Model (`Global v0.8`)](https://huggingface.co/lCREEl/idiolect-asr-0.6b-global-v0.8-8bit)
 - [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [MIT License](LICENSE)

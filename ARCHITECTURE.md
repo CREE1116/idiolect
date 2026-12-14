@@ -1,7 +1,7 @@
 # Idiolect (개인어) — 아키텍처 명세서
 
 **Idiolect**는 macOS Apple Silicon용 100% 로컬 우선 Push-to-Talk(PTT) 개인화 음성 입력기이자, OS 독립 순수 NumPy Audio RAG 라이브러리(`packages/idiolect`)입니다.  
-네이티브 Swift 6 셸, 외부 크레이트 0개의 Rust 코어(`crates/idiolect-core`), 순수 NumPy 개인화 코어(`packages/idiolect`), 그리고 로컬 MLX 추론 데몬(`scripts/idiolect_asr_daemon.py`)의 4계층으로 구성됩니다.
+네이티브 Swift 6 셸, 외부 크레이트 0개의 Rust DSP·개인화 하네스 코어(`crates/idiolect-core`, 31개 단위 테스트), 연구·벤치마크용 Python 라이브러리(`packages/idiolect`), 그리고 로컬 MLX 추론 워커(`scripts/idiolect_asr_daemon.py`, 정식 `v0.6.0`에서 `mlx-swift` 단일 프로세스 통합 예정)로 구성됩니다.
 
 <p align="center">
   <img src="assets/readme/architecture-figure-ko.svg" alt="Idiolect 전체 아키텍처 구조도 (Figure 1)" width="100%" />
@@ -29,35 +29,32 @@
                              | C ABI (idiolect_core.h)      | Loopback HTTP
                              v (127.0.0.1:18432)            v
 +-----------------------------------------+  +--------------------------------+
-| 2. Rust Core (crates/idiolect-core)     |  | 3. Local MLX Daemon            |
-| (zero external crates, 26 unit tests)   |  | (scripts/idiolect_asr_daemon)  |
+| 2. Rust Core (crates/idiolect-core)     |  | 3. Local MLX Worker            |
+| (zero external crates, 31 unit tests)   |  | (scripts/idiolect_asr_daemon)  |
 | - denoise.rs    : 무음 자동 바이패스 +   |  | - ThreadPoolExecutor(1) MLX    |
 |                   80Hz HPF + Wiener     |  |   스레드 고정 + lock-free /health|
-| - aec.rs        : 스피커 에코 제거       |  | - Idiolect-ASR 0.6B Global v0.6|
+| - aec.rs        : 스피커 에코 제거       |  | - Idiolect-ASR 0.6B Global v0.8|
 | - cadence.rs    : 긴 무음 압축 + EWMA   |  |   (8-bit MLX, KO/EN/JA/ZH)     |
-| - phonetic.rs   : 자모 분해 + 영한 음차  |  | - Audio RAG V5+ (packages/     |
-| - codeswitch.rs : 조사 보존형 사전 치환  |  |   idiolect 순수 NumPy, <1ms)   |
-| - polish.rs     : 기본(Apple) 엔진 전용  |  |   · Qwen Two-Tower v0.3 (0.71MB|
-|                   최소 정제 (MLX 바이패스)|  |     멀티스케일 4/6/9 + Z-Score) |
-| - learning.rs   : 사후 수정 diff +      |  |   · Pull + Contrastive Push    |
-|                   Anti-Poisoning 분류기 |  |   · 가변 슬라이싱 + K=3 K-Means|
-| - storage.rs    : 내장 libsqlite3 (0600)|  |   · Online FM/rank_w + Rescue  |
-+-----------------------------------------+  | - 18-Layer Audio-Tower LN-Only |
-                                             |   발음 적응 (132KB, ~8초,       |
-                                             |   LLM 디코더 100% 동결)        |
-                                             +--------------------------------+
+| - two_tower.rs  : NPZ 직접 로드(1.22ms) |  | - 18-Layer Audio-Tower LN-Only |
+| - acoustic_rag  : 가변슬라이스+K=3 KMeans|  |   발음 적응 (132KB, ~8초,       |
+| - fm_reranker   : 8192-bucket AdaGrad FM|  |   LLM 디코더 100% 동결)        |
+| - harness.rs    : Pull/Push + 0.038ms   |  | - (정식 v0.6.0: mlx-swift 통합 |
+|                   Post-Rescue (6.1MB RSS)|  |   으로 Python 워커 완전 제거)   |
+| - phonetic.rs / codeswitch.rs / polish  |  +--------------------------------+
+| - learning.rs / storage.rs (SQLite 0600)|
++-----------------------------------------+
 ```
 
 ---
 
 ## 2. 엔진별 처리 파이프라인 (2-Mode)
 
-### A. Idiolect-ASR 0.6B Global v0.6 (MLX, 권장)
+### A. Idiolect-ASR 0.6B Global v0.8 (MLX, 권장)
 1. **녹음 중 (Live Draft)**: `AppleOnDeviceSpeechEngine`이 추가 메모리 부담 없이 노치 HUD 실시간 자막과 1차 음소 라우팅 힌트(`liveDraft`)를 제공합니다.
 2. **키를 뗀 직후 (Final Pass, ~150ms)**:
    - Rust DSP(`denoise` → `aec` → `cadence` 긴 무음 압축)를 통과한 16kHz PCM을 로컬 MLX 데몬(`/transcribe`)으로 전송합니다.
    - 데몬이 `audio_tower` 특징 벡터에서 **Audio RAG V5** (`Qwen Two-Tower` + `Clean Acoustic RAG` + `Confirmed-Only Phonetic NMS` + `Online Wide+FM Reranker`)로 최대 8개의 핵심 용어(`vocab=`)를 `<1ms` 안에 선별합니다.
-   - `Idiolect-ASR v0.6` (`mode=clean | style=casual | vocab=... | ctx=직전문장`)이 1-Pass로 최종 문장을 생성합니다.
+   - `Idiolect-ASR v0.8` (`mode=clean | style=casual | vocab=... | ctx=직전문장`)이 1-Pass로 최종 문장을 생성합니다.
    - **Rust 텍스트 리파인(`polish.rs`)은 바이패스**하고(`polishEnabled: false`), 모델 출력과 명시적 개인 사전 치환만 적용해 커서에 주입합니다.
 
 ### B. Apple 온디바이스 기본 엔진 (`0 MB`)

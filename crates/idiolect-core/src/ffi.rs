@@ -4,7 +4,8 @@ use std::ptr;
 
 use crate::aec::AecProcessor;
 use crate::denoise::AutoNoiseSuppressor;
-use crate::json::{obj, JsonValue};
+use crate::harness::{audio_verified_post_rescue, PersonalHarness};
+use crate::json::{obj, str_arr, JsonValue};
 use crate::IdiolectCore;
 
 pub struct IdiolectHandle {
@@ -228,4 +229,135 @@ pub extern "C" fn idiolect_denoise_free(ns: *mut AutoNoiseSuppressor) {
             drop(Box::from_raw(ns));
         }
     }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_create(two_tower_npz_utf8: *const c_char) -> *mut PersonalHarness {
+    let mut h = PersonalHarness::new();
+    if let Some(p) = cstr_to_string(two_tower_npz_utf8) {
+        if !p.trim().is_empty() {
+            let _ = h.load_two_tower_npz(std::path::Path::new(&p));
+        }
+    }
+    Box::into_raw(Box::new(h))
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_free(h: *mut PersonalHarness) {
+    if !h.is_null() {
+        unsafe {
+            drop(Box::from_raw(h));
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_retrieve(
+    h: *mut PersonalHarness,
+    af_ptr: *const f32,
+    t: usize,
+    d: usize,
+    req_json_utf8: *const c_char,
+) -> *mut c_char {
+    if h.is_null() || af_ptr.is_null() || t == 0 || d == 0 {
+        return into_raw_c_string(r#"{"ok":false,"error":"invalid harness retrieve args"}"#.to_string());
+    }
+    let Some(req_str) = cstr_to_string(req_json_utf8) else {
+        return into_raw_c_string(r#"{"ok":false,"error":"invalid utf8"}"#.to_string());
+    };
+    let Ok(req) = JsonValue::parse(&req_str) else {
+        return into_raw_c_string(r#"{"ok":false,"error":"invalid json"}"#.to_string());
+    };
+    let vocab_pool: Vec<String> = req
+        .get("vocab_pool")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let app = req.get_str("app").unwrap_or("");
+    let lang = req.get_str("lang").unwrap_or("Korean");
+    let top_k = req.get_i64("top_k").unwrap_or(4).clamp(1, 16) as usize;
+
+    let af = unsafe { std::slice::from_raw_parts(af_ptr, t * d) };
+    let res = unsafe { (*h).retrieve(af, t, d, &vocab_pool, app, lang, top_k) };
+    let out = obj(vec![
+        ("ok", JsonValue::Bool(true)),
+        ("vocab_hints", str_arr(&res.vocab_hints)),
+        ("audio_matched_terms", str_arr(&res.audio_matched_terms)),
+    ]);
+    into_raw_c_string(out.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_learn(
+    h: *mut PersonalHarness,
+    af_ptr: *const f32,
+    t: usize,
+    d: usize,
+    req_json_utf8: *const c_char,
+) -> *mut c_char {
+    if h.is_null() || af_ptr.is_null() || t == 0 || d == 0 {
+        return into_raw_c_string(r#"{"ok":false,"error":"invalid harness learn args"}"#.to_string());
+    }
+    let Some(req_str) = cstr_to_string(req_json_utf8) else {
+        return into_raw_c_string(r#"{"ok":false,"error":"invalid utf8"}"#.to_string());
+    };
+    let Ok(req) = JsonValue::parse(&req_str) else {
+        return into_raw_c_string(r#"{"ok":false,"error":"invalid json"}"#.to_string());
+    };
+    let text = req.get_str("text").unwrap_or("");
+    let target_terms: Vec<String> = req
+        .get("terms")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let is_correction = req.get_bool("is_correction").unwrap_or(false);
+    let misheard = req.get_str("misheard_term").unwrap_or("");
+    let app = req.get_str("app").unwrap_or("");
+    let lang = req.get_str("lang").unwrap_or("Korean");
+
+    let af = unsafe { std::slice::from_raw_parts(af_ptr, t * d) };
+    let harness = unsafe { &mut *h };
+    harness.learn(af, t, d, text, &target_terms, is_correction, misheard, app, lang);
+    let out = obj(vec![
+        ("ok", JsonValue::Bool(true)),
+        ("acoustic_vectors", JsonValue::Number(harness.acoustic_rag.total_vectors() as f64)),
+        ("personal_prototypes", JsonValue::Number(harness.personal_tt.len() as f64)),
+        ("fm_updates", JsonValue::Number(harness.fm.updates as f64)),
+    ]);
+    into_raw_c_string(out.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn idiolect_harness_post_rescue(
+    text_utf8: *const c_char,
+    hits_json_utf8: *const c_char,
+) -> *mut c_char {
+    let text = cstr_to_string(text_utf8).unwrap_or_default();
+    let hits: Vec<String> = cstr_to_string(hits_json_utf8)
+        .and_then(|s| JsonValue::parse(&s).ok())
+        .map(|v| {
+            v.as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let (rescued_text, count) = audio_verified_post_rescue(&text, &hits, 0.72);
+    let out = obj(vec![
+        ("ok", JsonValue::Bool(true)),
+        ("text", JsonValue::String(rescued_text)),
+        ("rescued", JsonValue::Number(count as f64)),
+    ]);
+    into_raw_c_string(out.to_string())
 }

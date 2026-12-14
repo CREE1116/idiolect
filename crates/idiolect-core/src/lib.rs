@@ -1,8 +1,11 @@
+pub mod acoustic_rag;
 pub mod aec;
 pub mod cadence;
 pub mod codeswitch;
 pub mod denoise;
 pub mod ffi;
+pub mod fm_reranker;
+pub mod harness;
 pub mod json;
 pub mod learning;
 pub mod phonetic;
@@ -10,6 +13,7 @@ pub mod polish;
 pub mod profiles;
 pub mod sqlite;
 pub mod storage;
+pub mod two_tower;
 
 use std::sync::Mutex;
 use std::time::Instant;

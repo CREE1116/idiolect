@@ -204,7 +204,8 @@ def main():
     mx.eval(model.parameters())
     print(f"\n[Export] Fused {n_fused} LoRA layers into base weights.")
 
-    out_dir = EXPORT_DIR / f"idiolect-asr-0.6b-koen-{args.scale}-{args.bits}bit"
+    suffix = f"{args.scale}-dpo" if tag == "dpo" else args.scale
+    out_dir = EXPORT_DIR / f"idiolect-asr-0.6b-koen-{suffix}-{args.bits}bit"
     export_mlx_model(model, args.model, out_dir, args.bits, report)
 
     if args.hf_repo:
