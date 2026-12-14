@@ -847,7 +847,7 @@
       const slotRect = slotEl.getBoundingClientRect();
       const runwayRect = runwayEl.getBoundingClientRect();
       const maxScroll = Math.max(1, runwayEl.offsetHeight - stickyRect.height);
-      const p = clamp01((-runwayRect.top + 54) / maxScroll);
+      const p = clamp01((-runwayRect.top) / maxScroll);
 
       // Start: full-screen centered big mascot
       const startX = stickyRect.width / 2;
