@@ -1847,3 +1847,341 @@ footer a:hover {
     height: auto;
   }
 }
+
+/* Enhanced scrubbing bar, auto-play control & mobile polish */
+.reel-rail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reel-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.reel-play-btn:hover,
+.reel-play-btn.active {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
+}
+
+.reel-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.reel-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reel-scrub-track {
+  position: relative;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(29, 29, 31, 0.10);
+  overflow: visible;
+  display: flex;
+  align-items: center;
+}
+
+.reel-scrub-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #1d1d1f 0%, #15803d 100%);
+  will-change: width;
+}
+
+.reel-scrub-counter {
+  position: absolute;
+  right: 0;
+  top: -20px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.reel-device {
+  will-change: transform;
+  transition: transform 0.08s linear;
+}
+
+@media (max-width: 860px) {
+  .reel-shell {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 20px;
+  }
+  .reel-screen {
+    height: 310px;
+  }
+  .reel-menubar-left span:nth-child(n+3),
+  .reel-menubar-right {
+    display: none;
+  }
+  .reel-notch {
+    min-width: 210px !important;
+    max-width: 90%;
+    padding: 0 12px;
+    gap: 7px;
+  }
+  .reel-notch-badge {
+    display: none;
+  }
+  .reel-editor {
+    margin: 12px 12px 14px;
+  }
+  .reel-editor-body {
+    padding: 16px;
+  }
+  .reel-meta-strip {
+    flex-wrap: wrap;
+  }
+  .reel-keycap {
+    display: none;
+  }
+  .reel-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .reel-step-btn {
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+}
+
+/* ==========================================================================
+   Interactive MacBook + Live Audio DSP Craft Stage (#audio-craft)
+   ========================================================================== */
+.craft-stage {
+  display: grid;
+  grid-template-columns: minmax(260px, 370px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.craft-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.craft-tab {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.55);
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.2s ease;
+}
+
+.craft-tab:hover {
+  background: #ffffff;
+  border-color: var(--line-strong);
+}
+
+.craft-tab.active {
+  background: #ffffff;
+  border-color: rgba(29, 29, 31, 0.22);
+  box-shadow: var(--shadow-sm);
+}
+
+.craft-tab-num {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  padding-top: 2px;
+  flex: none;
+}
+
+.craft-tab.active .craft-tab-num {
+  color: var(--accent);
+}
+
+.craft-tab-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.craft-tab-text strong {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.craft-tab-text span {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.craft-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.craft-macbook {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.craft-mac-lid {
+  position: relative;
+  width: 92%;
+  border-radius: 18px 18px 4px 4px;
+  background: #141416;
+  padding: 10px 10px 12px;
+  box-shadow: 0 28px 60px -24px rgba(15, 15, 18, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+
+.craft-mac-notch {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 14px;
+  border-radius: 0 0 8px 8px;
+  background: #0c0c0e;
+  z-index: 3;
+}
+
+.craft-mac-screen {
+  position: relative;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 0%, #1d2420 0%, #101113 78%);
+  padding: 26px 14px 12px;
+  overflow: hidden;
+}
+
+.craft-hw-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: rgba(74, 222, 128, 0.14);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.22);
+}
+
+#craft-canvas {
+  display: block;
+  width: 100%;
+  height: 170px;
+}
+
+.craft-mac-base {
+  width: 100%;
+  height: 14px;
+  border-radius: 2px 2px 12px 12px;
+  background: linear-gradient(180deg, #d8d8dc 0%, #b4b4ba 100%);
+  box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.22);
+  position: relative;
+}
+
+.craft-mac-base::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 72px;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
+  background: #8e8e94;
+}
+
+.craft-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--line);
+}
+
+.craft-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.craft-legend-item i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.craft-privacy {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid var(--line);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.craft-privacy svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.craft-privacy strong {
+  color: var(--ink);
+}
+
+@media (max-width: 860px) {
+  .craft-stage {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .craft-visual {
+    order: -1;
+  }
+  #craft-canvas {
+    height: 140px;
+  }
+}

@@ -197,12 +197,18 @@
       </div>
     </section>
 
-    <!-- 1.5. Apple-Style 4-Act Scroll-Driven Motion Graphics Showcase -->
+    <!-- 2. Unified Apple-Style 4-Act Scroll-Driven Motion Graphics Showcase -->
     <section class="reel-section" id="showcase" aria-label="Idiolect Workflow Motion Showcase">
       <div class="reel-sticky">
         <div class="reel-shell">
           <div class="reel-rail">
-            <p class="reel-kicker" data-i18n="reel_kicker">ON-DEVICE FLOW · 0.16s</p>
+            <div class="reel-rail-top">
+              <p class="reel-kicker" data-i18n="reel_kicker">ON-DEVICE FLOW · 0.16s</p>
+              <button type="button" class="reel-play-btn" id="reel-play-btn" aria-label="Auto play">
+                <span id="reel-play-icon">▶</span>
+                <span id="reel-play-label" data-i18n="reel_autoplay">자동 재생</span>
+              </button>
+            </div>
             <div class="reel-acts">
               <div class="reel-act-copy active" data-act="0">
                 <h2 data-i18n="reel_a1_t">노치에서 바로<br />자연스럽게 받아쓰기</h2>
@@ -240,133 +246,57 @@
                 <span data-i18n="reel_s4">04 · 개인화 적용</span>
               </button>
             </div>
+            <p class="reel-note" data-i18n="learn_note">단순히 내용을 바꾼 수정(예: 화요일 → 목요일)은 알아서 걸러내서 사전이 꼬이지 않아요.</p>
           </div>
 
-          <div class="reel-device" aria-hidden="true">
-            <div class="reel-screen">
-              <div class="reel-menubar">
-                <div class="reel-menubar-left">
-                  <span></span>
-                  <span>Notes</span>
-                  <span>File</span>
-                  <span>Edit</span>
-                </div>
-                <div class="reel-notch" id="reel-notch">
-                  <span class="reel-notch-wave" id="reel-wave">
-                    <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-                  </span>
-                  <span class="reel-notch-label" id="reel-notch-label">듣는 중…</span>
-                  <span class="reel-notch-badge" id="reel-notch-badge">v0.8</span>
-                </div>
-                <div class="reel-menubar-right">
-                  <span>100%</span>
-                  <span>9:41</span>
-                </div>
-              </div>
-
-              <div class="reel-editor">
-                <div class="reel-editor-bar">
-                  <div class="reel-editor-dots"><i></i><i></i><i></i></div>
-                  <span class="reel-editor-title" id="reel-editor-title">메모 — 개발 노트</span>
-                  <span style="width:36px"></span>
-                </div>
-                <div class="reel-editor-body">
-                  <div class="reel-lines">
-                    <div class="reel-line" id="reel-line-1"></div>
-                    <div class="reel-line second" id="reel-line-2"></div>
+          <div class="reel-stage-col">
+            <div class="reel-scrub-track" aria-hidden="true">
+              <div class="reel-scrub-fill" id="reel-scrub-fill"></div>
+              <span class="reel-scrub-counter" id="reel-scrub-counter">01 / 04</span>
+            </div>
+            <div class="reel-device" id="reel-device" aria-hidden="true">
+              <div class="reel-screen">
+                <div class="reel-menubar">
+                  <div class="reel-menubar-left">
+                    <span></span>
+                    <span>Notes</span>
+                    <span>File</span>
+                    <span>Edit</span>
                   </div>
-                  <div class="reel-meta-strip">
-                    <span class="reel-chip" id="reel-chip">⌥ Option 누르고 말하기</span>
-                    <span class="reel-keycap" id="reel-keycap">Right ⌥ Option</span>
+                  <div class="reel-notch" id="reel-notch">
+                    <span class="reel-notch-wave" id="reel-wave">
+                      <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                    </span>
+                    <span class="reel-notch-label" id="reel-notch-label">듣는 중…</span>
+                    <span class="reel-notch-badge" id="reel-notch-badge">v0.8</span>
+                  </div>
+                  <div class="reel-menubar-right">
+                    <span>100%</span>
+                    <span>9:41</span>
                   </div>
                 </div>
+
+                <div class="reel-editor">
+                  <div class="reel-editor-bar">
+                    <div class="reel-editor-dots"><i></i><i></i><i></i></div>
+                    <span class="reel-editor-title" id="reel-editor-title">메모 — 개발 노트</span>
+                    <span style="width:36px"></span>
+                  </div>
+                  <div class="reel-editor-body">
+                    <div class="reel-lines">
+                      <div class="reel-line" id="reel-line-1"></div>
+                      <div class="reel-line second" id="reel-line-2"></div>
+                    </div>
+                    <div class="reel-meta-strip">
+                      <span class="reel-chip" id="reel-chip">⌥ Option 누르고 말하기</span>
+                      <span class="reel-keycap" id="reel-keycap">Right ⌥ Option</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- 2. Cleanup Demo -->
-    <section class="chapter alt" id="clean">
-      <div class="stage">
-        <div class="copy reveal">
-          <p class="eyebrow" data-i18n="clean_eyebrow">말한 대로, 훨씬 깔끔하게</p>
-          <h2 data-i18n="clean_title">추임새는 빼고,<br />내 용어는 정확하게</h2>
-          <p data-i18n="clean_sub">오른쪽 Option 키를 누르고 평소처럼 말해보세요. 추임새를 덜어내고, 내가 자주 쓰는 단어와 숫자·단위를 깔끔하게 입력합니다.</p>
-        </div>
-
-        <div class="demo-tabs reveal reveal-d1" role="tablist">
-          <button type="button" class="tab-btn active" onclick="selectCase(0, this)" data-i18n="tab_0">추임새 정리</button>
-          <button type="button" class="tab-btn" onclick="selectCase(1, this)" data-i18n="tab_1">내 용어 · 숫자</button>
-          <button type="button" class="tab-btn" onclick="selectCase(2, this)" data-i18n="tab_2">한·영·일·중 전환</button>
-        </div>
-
-        <div class="mac-stage reveal reveal-d2">
-          <div class="mac-win">
-            <div class="win-bar">
-              <div class="win-dots"><i></i><i></i><i></i></div>
-              <div class="notch-hud">
-                <span class="wave"><span></span><span></span><span></span><span></span></span>
-                <span id="hud-status">듣는 중…</span>
-              </div>
-              <span class="win-title" data-i18n="win_memo">메모</span>
-            </div>
-            <div class="win-body">
-              <div class="compare-row">
-                <span class="compare-label" data-i18n="label_spoken">내가 말한 말</span>
-                <div class="compare-spoken" id="demo-spoken"></div>
-              </div>
-              <div class="compare-row">
-                <span class="compare-label" data-i18n="label_typed">Idiolect 입력</span>
-                <div class="compare-typed"><span id="demo-typed"></span><span class="cursor"></span></div>
-              </div>
-              <div class="win-foot">
-                <span class="result-pill" id="demo-pill"></span>
-                <span class="keycap-hint">
-                  <span class="keycap">⌥ Option</span>
-                  <span data-i18n="key_hint">누르고 말하기</span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. Learn From One Fix -->
-    <section class="chapter" id="learn">
-      <div class="stage">
-        <div class="copy reveal">
-          <p class="eyebrow" data-i18n="learn_eyebrow">쓸수록 똑똑해지는 입력기</p>
-          <h2 data-i18n="learn_title">한 번만 고치면,<br />다음엔 알아서 맞춰요</h2>
-          <p data-i18n="learn_sub">단어장에 일일이 등록할 필요 없어요. 오타를 한 번 고치면 내 단어와 발음 습관을 조용히 기억합니다.</p>
-        </div>
-
-        <div class="learn-grid">
-          <div class="learn-card reveal reveal-d1">
-            <span class="learn-step">1</span>
-            <h3 data-i18n="learn_s1_t">평소처럼 말하고</h3>
-            <p data-i18n="learn_s1_p">자주 쓰는 브랜드명이나 프로젝트 이름이 처음엔 다르게 적힐 수 있어요.</p>
-            <div class="learn-demo" data-i18n="learn_s1_d">“Superbase 연결해줘”</div>
-          </div>
-
-          <div class="learn-card reveal reveal-d2">
-            <span class="learn-step">2</span>
-            <h3 data-i18n="learn_s2_t">딱 한 번 고쳐주면</h3>
-            <p data-i18n="learn_s2_p">입력 직후 오타만 고치세요. 팝업도, 설정창도 없이 내 단어에 자동 저장돼요.</p>
-            <div class="learn-demo" data-i18n="learn_s2_d"><span class="bad">Superbase</span> → <span class="good">Supabase ✓</span></div>
-          </div>
-
-          <div class="learn-card reveal reveal-d3">
-            <span class="learn-step">3</span>
-            <h3 data-i18n="learn_s3_t">다음엔 바로 찰떡같이</h3>
-            <p data-i18n="learn_s3_p">다음부터는 비슷한 발음으로 말해도 내가 원하는 표기로 정확하게 입력합니다.</p>
-            <div class="learn-demo" data-i18n="learn_s3_d">“<span class="good">Supabase</span> 배포할게.”</div>
-          </div>
-        </div>
-
-        <p class="learn-note reveal" data-i18n="learn_note">단순히 내용을 바꾼 수정(예: 화요일 → 목요일)은 알아서 걸러내서 사전이 꼬이지 않아요.</p>
       </div>
     </section>
 
@@ -379,30 +309,61 @@
           <p data-i18n="ev_sub">조용한 방이 아니어도, 에어팟을 끼고 있어도, 음악을 틀어놔도 괜찮아요.</p>
         </div>
 
-        <div class="bento">
-          <div class="tile reveal reveal-d1">
-            <div class="tile-icon">🎧</div>
-            <h3 data-i18n="ev_1_t">에어팟 음질 그대로</h3>
-            <p data-i18n="ev_1_p">음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.</p>
+        <div class="craft-stage reveal reveal-d1" id="audio-craft">
+          <div class="craft-tabs" role="tablist" aria-label="Audio Craft Demos">
+            <button type="button" class="craft-tab active" data-craft="0">
+              <span class="craft-tab-num">01</span>
+              <div class="craft-tab-text">
+                <strong data-i18n="ev_1_t">에어팟 음질 그대로</strong>
+                <span data-i18n="ev_1_p">음성 입력할 때마다 블루투스 이어폰 음질이 뭉개지지 않아요. 맥 내장 마이크만 똑똑하게 씁니다.</span>
+              </div>
+            </button>
+            <button type="button" class="craft-tab" data-craft="1">
+              <span class="craft-tab-num">02</span>
+              <div class="craft-tab-text">
+                <strong data-i18n="ev_2_t">유튜브·음악 틀고 말해도 OK</strong>
+                <span data-i18n="ev_2_p">맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.</span>
+              </div>
+            </button>
+            <button type="button" class="craft-tab" data-craft="2">
+              <span class="craft-tab-num">03</span>
+              <div class="craft-tab-text">
+                <strong data-i18n="ev_3_t">카페 소음도 알아서 정리</strong>
+                <span data-i18n="ev_3_p">조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.</span>
+              </div>
+            </button>
           </div>
 
-          <div class="tile reveal reveal-d2">
-            <div class="tile-icon">🎵</div>
-            <h3 data-i18n="ev_2_t">유튜브·음악 틀고 말해도 OK</h3>
-            <p data-i18n="ev_2_p">맥 스피커에서 나오는 소리는 실시간으로 지우고 내 목소리만 깔끔하게 받아 적어요.</p>
+          <div class="craft-visual" aria-hidden="true">
+            <div class="craft-hw-row">
+              <div class="craft-macbook">
+                <div class="craft-mac-lid">
+                  <div class="craft-mac-notch"></div>
+                  <div class="craft-mac-screen">
+                    <span class="craft-hw-badge" id="craft-hw-badge">CoreAudio HAL</span>
+                    <canvas id="craft-canvas" width="520" height="170"></canvas>
+                  </div>
+                </div>
+                <div class="craft-mac-base"></div>
+              </div>
+            </div>
+            <div class="craft-legend">
+              <div class="craft-legend-item">
+                <i class="dot-in" id="craft-dot-1"></i>
+                <span id="craft-leg-1">AirPods 출력: A2DP 48kHz 스테레오 유지</span>
+              </div>
+              <div class="craft-legend-item">
+                <i class="dot-out" id="craft-dot-2"></i>
+                <span id="craft-leg-2">MacBook 내장 마이크: 음성 입력 단독 수음</span>
+              </div>
+            </div>
           </div>
+        </div>
 
-          <div class="tile reveal reveal-d1">
-            <div class="tile-icon">☕</div>
-            <h3 data-i18n="ev_3_t">카페 소음도 알아서 정리</h3>
-            <p data-i18n="ev_3_p">조용한 방에선 원본 그대로, 에어컨이나 카페 잡음이 커지면 자동으로 배경 소음만 줄여요.</p>
-          </div>
-
-          <div class="tile reveal reveal-d2">
-            <div class="tile-icon">🔒</div>
-            <h3 data-i18n="ev_4_t">100% 내 맥 안에서만</h3>
-            <p data-i18n="ev_4_p">내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.</p>
-          </div>
+        <div class="craft-privacy reveal reveal-d2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <strong data-i18n="ev_4_t">100% 내 맥 안에서만</strong>
+          <span data-i18n="ev_4_p">내 목소리가 외부 서버로 나가는 일은 단 한 번도 없어요. 인터넷이 끊겨도 똑같이 작동합니다.</span>
         </div>
       </div>
     </section>
@@ -819,17 +780,21 @@
     }, { threshold: 0.14 });
     document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
 
-    // Replay typing animation cleanly when #clean enters view
-    const cleanObs = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) playCase(activeCase);
-    }, { threshold: 0.35 });
-    cleanObs.observe(document.getElementById('clean'));
+    // Clean section removed (unified into #showcase)
+    const cleanEl = document.getElementById('clean');
+    if (cleanEl) {
+      const cleanObs = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting) playCase(activeCase);
+      }, { threshold: 0.35 });
+      cleanObs.observe(cleanEl);
+    }
 
     function playCase(idx) {
       activeCase = idx;
+      const spokenEl = document.getElementById('demo-spoken');
+      if (!spokenEl) return;
       const dict = I18N[lang];
       const item = dict.cases[idx];
-      const spokenEl = document.getElementById('demo-spoken');
       const typedEl = document.getElementById('demo-typed');
       const pillEl = document.getElementById('demo-pill');
       const hudEl = document.getElementById('hud-status');
@@ -880,12 +845,19 @@
       playCase(activeCase);
       scrubHero();
       if (typeof renderReel === 'function') renderReel(reelCurrent, true);
+      if (typeof selectCraft === 'function') selectCraft(craftMode);
     }
 
     // -----------------------------------------------------------------------
-    // 4-Act Apple-Style Scroll-Driven Motion Graphics Timeline (#showcase)
+    // 4-Act Apple-Style Scroll-Driven + Mobile Auto-Player Showcase (#showcase)
     // -----------------------------------------------------------------------
     const reelSection = document.getElementById('showcase');
+    const reelDevice = document.getElementById('reel-device');
+    const reelScrubFill = document.getElementById('reel-scrub-fill');
+    const reelScrubCounter = document.getElementById('reel-scrub-counter');
+    const reelPlayBtn = document.getElementById('reel-play-btn');
+    const reelPlayIcon = document.getElementById('reel-play-icon');
+    const reelPlayLabel = document.getElementById('reel-play-label');
     const reelNotch = document.getElementById('reel-notch');
     const reelNotchLabel = document.getElementById('reel-notch-label');
     const reelNotchBadge = document.getElementById('reel-notch-badge');
@@ -902,6 +874,29 @@
     let reelTarget = 0;
     let reelCurrent = 0;
     let reelLastStateKey = '';
+    let reelAutoPlay = window.matchMedia('(max-width: 860px)').matches;
+    let reelLastFrameTs = performance.now();
+
+    function isMobileReel() {
+      return window.matchMedia('(max-width: 860px)').matches;
+    }
+
+    function syncPlayBtn() {
+      if (!reelPlayBtn) return;
+      const isKo = (lang === 'ko');
+      reelPlayIcon.textContent = reelAutoPlay ? '⏸' : '▶';
+      reelPlayLabel.textContent = reelAutoPlay
+        ? (isKo ? '재생 중' : 'Playing')
+        : (isKo ? '자동 재생' : 'Auto play');
+      reelPlayBtn.classList.toggle('active', reelAutoPlay);
+    }
+
+    if (reelPlayBtn) {
+      reelPlayBtn.addEventListener('click', () => {
+        reelAutoPlay = !reelAutoPlay;
+        syncPlayBtn();
+      });
+    }
 
     function computeReelTarget() {
       if (!reelSection) return 0;
@@ -915,11 +910,25 @@
       const local = (p - act * 0.25) / 0.25;
       const isKo = (lang === 'ko');
 
+      // Continuous physical feedback: timeline bar + subtle 3D tilt/scale + notch width interpolation
+      if (reelScrubFill) reelScrubFill.style.width = (p * 100).toFixed(2) + '%';
+      if (reelScrubCounter) {
+        const pct = Math.round(p * 100);
+        reelScrubCounter.textContent = `0${act + 1} / 04 · ${pct}%`;
+      }
+      if (reelDevice && !isMobileReel()) {
+        const tilt = Math.sin(p * Math.PI * 2) * 1.4;
+        const scale = 0.985 + Math.sin(local * Math.PI) * 0.018;
+        reelDevice.style.transform = `perspective(1200px) rotateX(${tilt.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      } else if (reelDevice) {
+        reelDevice.style.transform = 'none';
+      }
+
       reelActCopies.forEach((el, i) => el.classList.toggle('active', i === act));
       reelStepBtns.forEach((btn, i) => btn.classList.toggle('active', i === act));
       reelBars.forEach((bar, i) => {
         if (!bar) return;
-        const fill = i < act ? 100 : (i > act ? 0 : Math.max(6, Math.min(100, local * 100)));
+        const fill = i < act ? 100 : (i > act ? 0 : Math.max(4, Math.min(100, local * 100)));
         bar.style.width = fill.toFixed(1) + '%';
       });
 
@@ -927,15 +936,20 @@
       const t = performance.now() * 0.008;
       reelWaveBars.forEach((bar, i) => {
         const amp = listening
-          ? (5 + Math.abs(Math.sin(t + i * 0.85 + p * 18)) * 10)
+          ? (5 + Math.abs(Math.sin(t + i * 0.85 + p * 20)) * 11)
           : (act === 2 ? (4 + Math.abs(Math.sin(t * 0.7 + i)) * 5) : 3.5);
         bar.style.height = amp.toFixed(1) + 'px';
       });
 
-      const sub = Math.min(9, Math.floor(local * 10));
+      // Continuous notch breathing width
+      const notchBaseW = act === 2 && local < 0.40 ? 210 : (act === 0 || act === 3 ? 290 + Math.sin(local * Math.PI) * 28 : 276);
+      reelNotch.style.minWidth = `${Math.round(notchBaseW)}px`;
+
+      const sub = Math.min(15, Math.floor(local * 16));
       const stateKey = `${lang}|${act}|${sub}`;
       if (!force && stateKey === reelLastStateKey) return;
       reelLastStateKey = stateKey;
+      syncPlayBtn();
 
       reelEditorTitle.textContent = isKo ? '메모 — 개발 노트' : 'Notes — Dev Log';
 
@@ -953,34 +967,38 @@
         const rawTokens = isKo
           ? ['<span class="tok-filler">어</span>', '<span class="tok-filler">음</span>', '내일 ', '파이토치랑 ', '리액트 커리 ', '<span class="tok-filler">어</span>', 'PR 올려둘게']
           : ['<span class="tok-filler">uh</span>', '<span class="tok-filler">um</span>', 'I will push the ', 'pie torch and ', 'react curry ', '<span class="tok-filler">uh</span>', 'PR tomorrow'];
-        const showCount = Math.max(1, Math.min(rawTokens.length, Math.ceil((local + 0.08) * rawTokens.length)));
+        const showCount = Math.max(1, Math.min(rawTokens.length, Math.ceil((local + 0.06) * rawTokens.length)));
         reelLine1.innerHTML = rawTokens.slice(0, showCount).join('') + '<span class="reel-caret"></span>';
 
       } else if (act === 1) {
         reelNotch.className = 'reel-notch expanded';
-        reelNotchLabel.textContent = isKo ? 'Clean 정제 완료' : 'Cleaned in 1 pass';
+        reelNotchLabel.textContent = isKo ? 'Clean 정제 중…' : 'Cleaning in 1 pass…';
+        if (local > 0.65) reelNotchLabel.textContent = isKo ? 'Clean 정제 완료' : 'Cleaned in 1 pass';
         reelNotchBadge.textContent = '0.16s · v0.8';
         reelNotchBadge.className = 'reel-notch-badge show';
         reelKeycap.classList.remove('pressed');
         reelChip.className = 'reel-chip accent';
-        reelChip.textContent = isKo ? '추임새 3개 제거 · 영문 표기 정리' : '3 fillers removed · punctuation fixed';
+        reelChip.textContent = isKo ? '추임새 3개 순차 제거 · 영문 표기 정리' : '3 fillers stripped · punctuation fixed';
         reelLine2.classList.remove('show');
         reelLine2.innerHTML = '';
 
-        const fClass = local < 0.35 ? 'tok-filler striking' : 'tok-filler gone';
-        const rq = local >= 0.45
+        // Sequential staggered filler removal for tangible motion feel
+        const f1 = local < 0.16 ? 'tok-filler striking' : 'tok-filler gone';
+        const f2 = local < 0.24 ? 'tok-filler' : (local < 0.38 ? 'tok-filler striking' : 'tok-filler gone');
+        const f3 = local < 0.44 ? 'tok-filler' : (local < 0.58 ? 'tok-filler striking' : 'tok-filler gone');
+        const rq = local >= 0.62
           ? '<span class="tok-term learned">React Query</span> '
           : (isKo ? '리액트 커리 ' : 'react curry ');
-        const dot = local >= 0.60 ? '.' : '';
+        const dot = local >= 0.78 ? '.' : '';
 
         if (isKo) {
           reelLine1.innerHTML =
-            `<span class="${fClass}">어</span><span class="${fClass}">음</span>내일 ` +
-            `<span class="tok-term">파이토치</span>랑 ${rq}<span class="${fClass}">어</span>PR 올려둘게${dot}`;
+            `<span class="${f1}">어</span><span class="${f2}">음</span>내일 ` +
+            `<span class="tok-term">파이토치</span>랑 ${rq}<span class="${f3}">어</span>PR 올려둘게${dot}`;
         } else {
           reelLine1.innerHTML =
-            `<span class="${fClass}">uh</span><span class="${fClass}">um</span>I will push the ` +
-            `<span class="tok-term">pie torch</span> and ${rq}<span class="${fClass}">uh</span>PR tomorrow${dot}`;
+            `<span class="${f1}">uh</span><span class="${f2}">um</span>I will push the ` +
+            `<span class="tok-term">pie torch</span> and ${rq}<span class="${f3}">uh</span>PR tomorrow${dot}`;
         }
 
       } else if (act === 2) {
@@ -1039,27 +1057,190 @@
       }
     }
 
-    function reelTick() {
-      reelTarget = computeReelTarget();
-      reelCurrent += (reelTarget - reelCurrent) * 0.14;
-      if (Math.abs(reelTarget - reelCurrent) < 0.0005) reelCurrent = reelTarget;
+    function reelTick(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - reelLastFrameTs) / 1000));
+      reelLastFrameTs = now;
+
+      if (isMobileReel() || reelAutoPlay) {
+        // Smooth 14-second full 4-act loop on mobile or when Auto Play is ON
+        reelTarget = (reelTarget + dt / 14.0) % 1.0;
+        reelCurrent = reelTarget;
+      } else {
+        reelTarget = computeReelTarget();
+        reelCurrent += (reelTarget - reelCurrent) * 0.16;
+        if (Math.abs(reelTarget - reelCurrent) < 0.0005) reelCurrent = reelTarget;
+      }
       renderReel(reelCurrent, false);
       requestAnimationFrame(reelTick);
     }
 
+    // Chapter buttons: jump scroll on desktop, jump act immediately on mobile/autoplay
     reelStepBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-jump') || 0);
         if (!reelSection) return;
-        const scrollable = Math.max(1, reelSection.offsetHeight - window.innerHeight);
-        const targetY = reelSection.offsetTop + scrollable * (idx * 0.25 + 0.14);
-        window.scrollTo({ top: targetY, behavior: 'smooth' });
+        if (isMobileReel() || reelAutoPlay) {
+          reelTarget = idx * 0.25 + 0.02;
+          reelCurrent = reelTarget;
+          renderReel(reelCurrent, true);
+        } else {
+          const scrollable = Math.max(1, reelSection.offsetHeight - window.innerHeight);
+          const targetY = reelSection.offsetTop + scrollable * (idx * 0.25 + 0.12);
+          window.scrollTo({ top: targetY, behavior: 'smooth' });
+        }
       });
     });
 
+    // Touch swipe support on mobile device mockup
+    if (reelDevice) {
+      let touchStartX = 0;
+      reelDevice.addEventListener('touchstart', e => {
+        if (e.touches.length) touchStartX = e.touches[0].clientX;
+      }, { passive: true });
+      reelDevice.addEventListener('touchend', e => {
+        if (!e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) > 36) {
+          const curAct = Math.min(3, Math.floor(reelCurrent * 4));
+          const nextAct = dx < 0 ? (curAct + 1) % 4 : (curAct + 3) % 4;
+          reelTarget = nextAct * 0.25 + 0.02;
+          reelCurrent = reelTarget;
+          renderReel(reelCurrent, true);
+        }
+      }, { passive: true });
+    }
+
     if (reelSection) requestAnimationFrame(reelTick);
 
+    // -----------------------------------------------------------------------
+    // Interactive MacBook + Live Audio DSP Waveform Stage (#audio-craft)
+    // -----------------------------------------------------------------------
+    const craftCanvas = document.getElementById('craft-canvas');
+    const craftTabs = Array.from(document.querySelectorAll('.craft-tab'));
+    const craftBadge = document.getElementById('craft-hw-badge');
+    const craftLeg1 = document.getElementById('craft-leg-1');
+    const craftLeg2 = document.getElementById('craft-leg-2');
+    const craftDot1 = document.getElementById('craft-dot-1');
+    const craftDot2 = document.getElementById('craft-dot-2');
+
+    let craftMode = 0;
+    let craftUserInteracted = false;
+
+    const CRAFT_META = {
+      ko: [
+        { badge: 'CoreAudio HAL · A2DP 보호', l1: 'AirPods 출력: A2DP 48kHz 스테레오 그대로 유지', l2: 'MacBook 내장 마이크: 내 목소리만 분리 수음', c1: '#60a5fa', c2: '#4ade80' },
+        { badge: 'Rust PBFDAF AEC · 실시간 에코 제거', l1: '스피커 출력(유튜브·음악): 위상 반전으로 상쇄', l2: '정제된 마이크 입력: 내 목소리 파형만 통과', c1: '#f59e0b', c2: '#4ade80' },
+        { badge: 'Adaptive Wiener · 무음 자동 바이패스', l1: '카페·에어컨 배경 잡음: 80Hz HPF + 적응형 억제', l2: '출력 음성: 잡음 바닥 제거 · 조용한 방은 무손실 통과', c1: '#9ca3af', c2: '#4ade80' },
+      ],
+      en: [
+        { badge: 'CoreAudio HAL · A2DP Protected', l1: 'AirPods Output: Full 48kHz stereo music untouched', l2: 'MacBook Built-in Mic: Isolated voice capture only', c1: '#60a5fa', c2: '#4ade80' },
+        { badge: 'Rust PBFDAF AEC · Live Echo Cancel', l1: 'Speaker Output (YouTube/Music): Cancelled in real time', l2: 'Cleaned Mic Feed: Only your voice passes through', c1: '#f59e0b', c2: '#4ade80' },
+        { badge: 'Adaptive Wiener · Quiet-Room Bypass', l1: 'Cafe / Fan Noise: 80Hz HPF + adaptive suppression', l2: 'Cleaned Speech: Noise floor stripped, bit-exact when quiet', c1: '#9ca3af', c2: '#4ade80' },
+      ],
+    };
+
+    function selectCraft(idx) {
+      craftMode = idx;
+      craftTabs.forEach((b, i) => b.classList.toggle('active', i === idx));
+      const m = (CRAFT_META[lang] || CRAFT_META.ko)[idx];
+      if (craftBadge) craftBadge.textContent = m.badge;
+      if (craftLeg1) craftLeg1.textContent = m.l1;
+      if (craftLeg2) craftLeg2.textContent = m.l2;
+      if (craftDot1) craftDot1.style.background = m.c1;
+      if (craftDot2) craftDot2.style.background = m.c2;
+    }
+
+    craftTabs.forEach(btn => {
+      btn.addEventListener('click', () => {
+        craftUserInteracted = true;
+        selectCraft(Number(btn.getAttribute('data-craft') || 0));
+      });
+    });
+
+    // Gentle auto-cycle every 5.5s until user picks a tab
+    setInterval(() => {
+      if (!craftUserInteracted) selectCraft((craftMode + 1) % 3);
+    }, 5500);
+
+    function drawCraftWave(now) {
+      if (!craftCanvas) return;
+      const ctx = craftCanvas.getContext('2d');
+      const w = craftCanvas.width;
+      const h = craftCanvas.height;
+      const t = now * 0.0032;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle center divider grid
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.34);
+      ctx.lineTo(w, h * 0.34);
+      ctx.moveTo(0, h * 0.70);
+      ctx.lineTo(w, h * 0.70);
+      ctx.stroke();
+
+      // Track 1 (Top: AirPods / Speaker music / Cafe noise)
+      ctx.beginPath();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = craftMode === 0 ? '#60a5fa' : (craftMode === 1 ? '#f59e0b' : 'rgba(156,163,175,0.85)');
+      for (let x = 0; x <= w; x += 3) {
+        const nx = x / w;
+        let y = h * 0.34;
+        if (craftMode === 0) {
+          // Smooth hi-fi stereo music wave
+          y += Math.sin(nx * 14 - t * 2.2) * 18 * (0.6 + 0.4 * Math.sin(nx * 4 + t));
+        } else if (craftMode === 1) {
+          // Speaker echo wave cancelled on the right half
+          const fade = nx < 0.52 ? 1.0 : Math.max(0.04, 1.0 - (nx - 0.52) * 4.2);
+          y += (Math.sin(nx * 18 - t * 2.6) * 16 + Math.cos(nx * 9 + t) * 7) * fade;
+        } else {
+          // High-frequency cafe hiss suppressed on the right half
+          const fade = nx < 0.52 ? 1.0 : Math.max(0.05, 1.0 - (nx - 0.52) * 4.5);
+          const hiss = Math.sin(nx * 90 + t * 9) * 10 + Math.cos(nx * 140 - t * 7) * 7;
+          y += hiss * fade;
+        }
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Center DSP Gate line for AEC & Denoise modes
+      if (craftMode !== 0) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.52, 14);
+        ctx.lineTo(w * 0.52, h - 14);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Track 2 (Bottom: Clean user voice passing cleanly to Idiolect)
+      ctx.beginPath();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#4ade80';
+      for (let x = 0; x <= w; x += 3) {
+        const nx = x / w;
+        const env = Math.pow(Math.max(0, Math.sin(nx * Math.PI)), 0.7);
+        const voice = (Math.sin(nx * 22 - t * 3.1) * 16 + Math.sin(nx * 11 - t * 1.9) * 9) * env;
+        const y = h * 0.70 + voice;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      requestAnimationFrame(drawCraftWave);
+    }
+
+    if (craftCanvas) {
+      selectCraft(0);
+      requestAnimationFrame(drawCraftWave);
+    }
+
     setLang(lang);
+    selectCraft(craftMode);
     window.addEventListener('load', scrubHero);
   </script>
 </body>
