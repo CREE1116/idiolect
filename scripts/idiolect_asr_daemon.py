@@ -49,6 +49,7 @@ try:
         EngineContext,
         MemoryRecommender,
         PersonalPhonemeLexicon,
+        audio_verified_post_rescue,
         to_phonemes,
         weighted_phoneme_similarity,
     )
@@ -135,7 +136,10 @@ def format_system_prompt(
     style: str = "",
     context: str = "",
 ) -> str:
-    parts = ["mode=clean"]
+    m = (mode or "clean").strip().lower()
+    if m not in ("clean", "verbatim", "structured"):
+        m = "clean"
+    parts = [f"mode={m}"]
     s = (style or "").strip().lower()
     if s == "casual":
         parts.append("style=casual")
@@ -187,6 +191,100 @@ def extract_audio_windows(af_np: np.ndarray, win: int = 6, stride: int = 3) -> n
     mat = np.stack(chunks, axis=0)
     norms = np.linalg.norm(mat, axis=-1, keepdims=True) + 1e-8
     return (mat / norms).astype(np.float32)
+
+
+def _spoken_char_weight(ch: str) -> float:
+    if ch.isspace():
+        return 0.25
+    o = ord(ch)
+    if 0xAC00 <= o <= 0xD7A3 or 0x30A0 <= o <= 0x30FF or 0x3040 <= o <= 0x309F or 0x4E00 <= o <= 0x9FFF:
+        return 1.0
+    if ch.isascii() and ch.isalnum():
+        return 0.45
+    return 0.0
+
+
+def extract_term_audio_vector(
+    af_np: np.ndarray,
+    text: str,
+    term: str,
+    *,
+    two_tower=None,
+    min_win: int = 3,
+    max_win: int = 10,
+) -> np.ndarray | None:
+    """Slice a syllable-proportional audio window for `term` inside `text` (with optional Two-Tower peak refinement)."""
+    if af_np.ndim != 2 or af_np.shape[0] == 0:
+        return None
+    af = af_np.astype(np.float32, copy=False)
+    t_len = af.shape[0]
+    pad = min(2, t_len // 8)
+    active_start = pad
+    active_end = max(active_start + 1, t_len - pad)
+    active_len = active_end - active_start
+
+    clean_text = (text or "").strip()
+    clean_term = (term or "").strip()
+    if not clean_text or not clean_term or active_len <= min_win:
+        v = af[active_start:active_end].mean(axis=0)
+        return (v / (np.linalg.norm(v) + 1e-8)).astype(np.float32)
+
+    cum_w = [0.0]
+    for ch in clean_text:
+        cum_w.append(cum_w[-1] + _spoken_char_weight(ch))
+    total_w = cum_w[-1]
+
+    pos = clean_text.lower().find(clean_term.lower())
+    if pos >= 0 and total_w > 0.0:
+        end_pos = pos + len(clean_term)
+        r0 = cum_w[pos] / total_w
+        r1 = cum_w[end_pos] / total_w
+        f0 = active_start + int(math.floor(r0 * active_len))
+        f1 = active_start + int(math.ceil(r1 * active_len))
+        term_w = max(1.0, cum_w[end_pos] - cum_w[pos])
+        target_w = max(min_win, min(max_win, int(round(term_w * 1.8))))
+        cur_w = max(1, f1 - f0)
+        if cur_w < target_w:
+            grow = target_w - cur_w
+            f0 = max(active_start, f0 - grow // 2)
+            f1 = min(active_end, f0 + target_w)
+            f0 = max(active_start, f1 - target_w)
+        elif cur_w > max_win:
+            mid = (f0 + f1) // 2
+            f0 = max(active_start, mid - max_win // 2)
+            f1 = min(active_end, f0 + max_win)
+    else:
+        target_w = max(min_win, min(max_win, 6))
+        mid = active_start + active_len // 2
+        f0 = max(active_start, mid - target_w // 2)
+        f1 = min(active_end, f0 + target_w)
+
+    # Optional Two-Tower peak refinement within a ±25% search margin around the proportional span
+    if two_tower is not None and active_len >= min_win + 2:
+        margin = max(2, int(round(active_len * 0.20)))
+        s0 = max(active_start, f0 - margin)
+        s1 = min(active_end, f1 + margin)
+        win_len = max(min_win, min(max_win, f1 - f0))
+        sub = af[s0:s1]
+        if sub.shape[0] > win_len:
+            try:
+                q = two_tower.encode_audio_windows(sub, win=win_len, stride=2)
+                if q.shape[0] > 0:
+                    item_v = two_tower.encode_term(clean_term)
+                    best_i = int(np.argmax(q @ item_v))
+                    starts = list(range(0, sub.shape[0] - win_len + 1, 2))
+                    if starts[-1] + win_len < sub.shape[0]:
+                        starts.append(sub.shape[0] - win_len)
+                    if best_i < len(starts):
+                        bf0 = s0 + starts[best_i]
+                        bf1 = min(active_end, bf0 + win_len)
+                        v = af[bf0:bf1].mean(axis=0)
+                        return (v / (np.linalg.norm(v) + 1e-8)).astype(np.float32)
+            except Exception:
+                pass
+
+    v = af[f0:f1].mean(axis=0)
+    return (v / (np.linalg.norm(v) + 1e-8)).astype(np.float32)
 
 
 def extract_salient_terms(text: str, max_terms: int = 6) -> list[str]:
@@ -269,24 +367,20 @@ class AcousticRAGMemory:
         language: str = "Korean",
         is_correction: bool = False,
         terms: list[str] | None = None,
+        two_tower=None,
     ) -> int:
         terms = terms if terms is not None else extract_salient_terms(text)
         if not terms:
             return 0
-        wins = extract_audio_windows(af_np)
-        if wins.shape[0] == 0:
+        if af_np.ndim != 2 or af_np.shape[0] == 0:
             return 0
+        dim = int(af_np.shape[1])
         # Auto-reset if audio encoder dimension changed (e.g. Qwen3-ASR 1024 <-> Cohere Nano 768)
-        if self.vectors.size > 0 and self.vectors.shape[1] != wins.shape[1]:
+        if self.vectors.size > 0 and self.vectors.shape[1] != dim:
             self.vectors = np.zeros((0, 0), dtype=np.float32)
             self.meta = []
 
-        if wins.shape[0] > 8:
-            idxs = np.linspace(0, wins.shape[0] - 1, 8, dtype=int)
-            wins = wins[idxs]
-
         now_ts = int(time.time())
-        dim = wins.shape[1]
         if self.vectors.size == 0 or self.vectors.shape[1] != dim:
             self.vectors = np.zeros((0, dim), dtype=np.float32)
             self.meta = []
@@ -295,10 +389,10 @@ class AcousticRAGMemory:
         new_meta: list[dict] = []
         updated = False
 
-        for w_idx in range(wins.shape[0]):
-            w_vec = wins[w_idx]
-            t_idx = min(len(terms) - 1, int(w_idx * len(terms) / max(1, wins.shape[0])))
-            term = terms[t_idx]
+        for term in terms[:6]:
+            w_vec = extract_term_audio_vector(af_np, text, term, two_tower=two_tower)
+            if w_vec is None or w_vec.shape[0] != dim:
+                continue
 
             merged = False
             if self.vectors.shape[0] > 0:
@@ -348,6 +442,56 @@ class AcousticRAGMemory:
             self._save()
         return len(new_vecs)
 
+    def consolidate(self, *, max_clusters_per_term: int = 3) -> dict:
+        """Zero Hard-Drop online K-means consolidation: keeps up to `max_clusters_per_term`
+        multi-modal pronunciation prototypes per (term, app_bundle, language) by greedily
+        merging the closest pair whenever a group exceeds K."""
+        if self.vectors.shape[0] == 0 or not self.meta:
+            return {"before": 0, "after": 0, "pruned": 0, "merged": 0}
+        before = len(self.meta)
+        groups: dict[tuple[str, str, str], list[int]] = {}
+        for i, m in enumerate(self.meta):
+            key = (m.get("term", "").lower(), m.get("app_bundle", ""), m.get("language", ""))
+            groups.setdefault(key, []).append(i)
+
+        kept_vecs: list[np.ndarray] = []
+        kept_meta: list[dict] = []
+        merged = 0
+
+        for _, idxs in groups.items():
+            clusters: list[tuple[np.ndarray, dict]] = [
+                (self.vectors[i].astype(np.float32), dict(self.meta[i])) for i in idxs
+            ]
+            while len(clusters) > max_clusters_per_term:
+                mat = np.stack([c[0] for c in clusters], axis=0)
+                sims = mat @ mat.T
+                np.fill_diagonal(sims, -2.0)
+                flat_idx = int(np.argmax(sims))
+                ci, cj = divmod(flat_idx, len(clusters))
+                if ci > cj:
+                    ci, cj = cj, ci
+                v1, m1 = clusters[ci]
+                v2, m2 = clusters.pop(cj)
+                c1 = max(1, int(m1.get("count", 1)))
+                c2 = max(1, int(m2.get("count", 1)))
+                nv = (v1 * c1 + v2 * c2) / (c1 + c2)
+                nv /= max(float(np.linalg.norm(nv)), 1e-8)
+                m1["count"] = c1 + c2
+                m1["is_correction"] = bool(m1.get("is_correction") or m2.get("is_correction"))
+                m1["updated_at"] = max(int(m1.get("updated_at", 0)), int(m2.get("updated_at", 0)))
+                clusters[ci] = (nv.astype(np.float32), m1)
+                merged += 1
+            for cv, cm in clusters:
+                kept_vecs.append(cv)
+                kept_meta.append(cm)
+
+        if kept_vecs:
+            self.vectors = np.stack(kept_vecs, axis=0)
+            self.meta = kept_meta
+            if merged > 0:
+                self._save()
+        return {"before": before, "after": len(self.meta), "pruned": 0, "merged": merged}
+
     def retrieve(
         self,
         af_np: np.ndarray,
@@ -393,8 +537,8 @@ class AcousticRAGMemory:
         ranked = sorted(term_best_score.items(), key=lambda kv: -kv[1])
         return [t for t, _ in ranked[:max_terms]]
 
-    def build_2d_map(self, max_nodes: int = 120) -> dict:
-        """Project stored acoustic word centroids to 2D via numpy SVD (PCA) + compute nearest phonetic edges."""
+    def build_2d_map(self, max_nodes: int = 120, two_tower=None) -> dict:
+        """Project stored acoustic word centroids into 2D phonetic space (Two-Tower 128-dim + UPA phoneme similarity)."""
         if self.vectors.shape[0] == 0 or not self.meta:
             return {"nodes": [], "edges": [], "total_vectors": 0}
 
@@ -432,37 +576,73 @@ class AcousticRAGMemory:
         if not items:
             return {"nodes": [], "edges": [], "total_vectors": len(self.meta)}
 
-        mat = np.stack([g["vec_sum"] / (np.linalg.norm(g["vec_sum"]) + 1e-8) for g in items], axis=0).astype(np.float32)
-        n = mat.shape[0]
+        raw_mat = np.stack([g["vec_sum"] / (np.linalg.norm(g["vec_sum"]) + 1e-8) for g in items], axis=0).astype(np.float32)
+        n = raw_mat.shape[0]
+
+        # Project raw 1024-dim audio_tower centroids into speaker/noise-invariant 128-dim Two-Tower phonetic space when available
+        proj_mat = raw_mat
+        used_tt = False
+        if two_tower is not None and raw_mat.shape[1] == getattr(two_tower, "audio_dim", -1):
+            try:
+                tt_vecs = []
+                for idx_i, g in enumerate(items):
+                    a_vec = two_tower.encode_audio_windows(raw_mat[idx_i : idx_i + 1], win=1, stride=1)[0]
+                    t_vec = two_tower.encode_term(g["term"])
+                    # Blend spoken acoustic projection with canonical phonetic anchor for clean pronunciation topology
+                    blended = 0.65 * a_vec + 0.35 * t_vec
+                    blended = blended / (np.linalg.norm(blended) + 1e-8)
+                    tt_vecs.append(blended)
+                proj_mat = np.stack(tt_vecs, axis=0).astype(np.float32)
+                used_tt = True
+            except Exception:
+                proj_mat = raw_mat
 
         if n == 1:
             coords = np.array([[0.0, 0.0]], dtype=np.float32)
         elif n == 2:
-            coords = np.array([[-0.55, 0.0], [0.55, 0.0]], dtype=np.float32)
+            coords = np.array([[-0.42, 0.0], [0.42, 0.0]], dtype=np.float32)
         else:
-            centered = mat - mat.mean(axis=0, keepdims=True)
+            centered = proj_mat - proj_mat.mean(axis=0, keepdims=True)
             _, _, vt = np.linalg.svd(centered, full_matrices=False)
             proj = centered @ vt[:2].T  # [N, 2]
             max_abs = float(np.max(np.abs(proj))) + 1e-6
-            coords = (proj / max_abs) * 0.86
+            # Avoid stretching tiny graphs (3~6 nodes) to the extreme edges
+            span_scale = min(0.84, 0.36 + 0.08 * n)
+            coords = (proj / max_abs) * span_scale
 
-        cos_mat = mat @ mat.T
-        np.fill_diagonal(cos_mat, -1.0)
+        # Pairwise phonetic-acoustic similarity matrix
+        cos_mat = proj_mat @ proj_mat.T
+        if _HAS_IDIOLECT_CORE:
+            phs = [to_phonemes(g["term"]) for g in items]
+            ph_mat = np.zeros((n, n), dtype=np.float32)
+            for i in range(n):
+                for j in range(i + 1, n):
+                    s = float(weighted_phoneme_similarity(phs[i], phs[j])) if (phs[i] and phs[j]) else 0.0
+                    ph_mat[i, j] = s
+                    ph_mat[j, i] = s
+            sim_mat = (0.65 * cos_mat + 0.35 * ph_mat) if used_tt else (0.45 * cos_mat + 0.55 * ph_mat)
+        else:
+            ph_mat = None
+            sim_mat = cos_mat
+        np.fill_diagonal(sim_mat, -1.0)
 
         nodes = []
         edge_set: set[tuple[int, int]] = set()
         edges = []
 
         for i, g in enumerate(items):
-            order = np.argsort(-cos_mat[i])
+            order = np.argsort(-sim_mat[i])
             neighbors = []
             for j in order[:8]:
-                sim = float(cos_mat[i, j])
-                if sim <= 0.05:
+                ji = int(j)
+                sim = float(sim_mat[i, ji])
+                if sim <= 0.10:
                     continue
-                neighbors.append({"term": items[int(j)]["term"], "similarity": round(sim, 3)})
-                if len(neighbors) <= 2 and sim >= 0.65:
-                    a, b = (i, int(j)) if i < int(j) else (int(j), i)
+                neighbors.append({"term": items[ji]["term"], "similarity": round(sim, 3)})
+                # Link ONLY genuinely phonetically similar words (blocks same-speaker raw-vector false links)
+                ph_ok = (ph_mat is None) or (float(ph_mat[i, ji]) >= 0.48) or (used_tt and float(cos_mat[i, ji]) >= 0.74)
+                if len(neighbors) <= 2 and sim >= 0.62 and ph_ok:
+                    a, b = (i, ji) if i < ji else (ji, i)
                     if (a, b) not in edge_set:
                         edge_set.add((a, b))
                         edges.append({"from": a, "to": b, "similarity": round(sim, 3)})
@@ -906,6 +1086,9 @@ class MLXRuntimeState:
             return
         if self.rag_pipeline is not None:
             qwen_tt_candidates = [
+                self.model_dir / "qwen_two_tower_v0.3.npz",
+                Path(__file__).resolve().parent / "qwen_two_tower_v0.3.npz",
+                Path(__file__).resolve().parents[1] / "training" / "idiolect-asr" / "checkpoints" / "qwen_two_tower_v0.3.npz",
                 self.model_dir / "qwen_two_tower_v0.1.npz",
                 Path(__file__).resolve().parent / "qwen_two_tower_v0.1.npz",
                 Path(__file__).resolve().parents[1] / "training" / "idiolect-asr" / "checkpoints" / "qwen_two_tower_v0.1.npz",
@@ -1169,6 +1352,8 @@ class MLXRuntimeState:
                 )
                 if lang_arg == "Korean" and mode == "clean":
                     text = clean_korean_disfluency(text)
+                if _HAS_IDIOLECT_CORE and audio_hits and text:
+                    text = audio_verified_post_rescue(text, audio_hits)
                 self.last_latency_ms = ms
                 self.last_used_at = time.monotonic()
                 try:
@@ -1195,6 +1380,7 @@ class MLXRuntimeState:
         sample_kind: str = "correction",
         style: str = "",
         context: str = "",
+        misheard_term: str = "",
     ) -> dict:
         """Extract audio_tower feature tensors from temporary PCM and discard raw audio immediately (on-device 0600)."""
         corrected = corrected_text.strip()
@@ -1280,11 +1466,15 @@ class MLXRuntimeState:
                     app_bundle=app_bundle,
                     language=lang_arg,
                     is_correction=not is_positive,
+                    misheard_term=(misheard_term if not is_positive else ""),
                 )
 
             # Store ONLY clean salient terms into AcousticRAGMemory (zero generic Korean verb pollution!)
+            if not salient_terms and not is_positive:
+                salient_terms = extract_salient_terms(corrected, max_terms=4)
             rag_added = 0
             if salient_terms:
+                tt_model = self.rag_pipeline.two_tower if self.rag_pipeline is not None else None
                 rag_added = self.acoustic_rag.add_utterance(
                     feat_f32,
                     text=corrected,
@@ -1292,6 +1482,7 @@ class MLXRuntimeState:
                     language=lang_arg,
                     is_correction=not is_positive,
                     terms=salient_terms,
+                    two_tower=tt_model,
                 )
 
             all_jsons = self._list_sample_jsons()
@@ -1331,6 +1522,7 @@ class MLXRuntimeState:
                             "h0_file": h0_name,
                             "num_audio_tokens": int(num_audio_tokens),
                             "corrected_text": corrected,
+                            "misheard_term": (misheard_term.strip() if not is_positive else ""),
                             "language": lang_arg,
                             "app_bundle": app_bundle,
                             "kind": sample_kind,
@@ -1490,6 +1682,7 @@ class MLXRuntimeState:
                         "a_pos": a_pos,
                         "p_len": len(p_ids),
                         "text": meta["corrected_text"],
+                        "misheard_term": meta.get("misheard_term", ""),
                         "app_bundle": meta.get("app_bundle", ""),
                         "language": meta.get("language", "Korean"),
                         "is_correction": (meta.get("kind", "correction") != "positive"),
@@ -1572,11 +1765,12 @@ class MLXRuntimeState:
                 self._save_personal_audio_ln_locked()
 
                 # Joint Co-Adaptation: recompute audio features with the newly adapted audio_tower
-                # and jointly refine Two-Tower personal accent prototypes + Wide+FM reranker (<0.3s)
+                # and jointly refine Two-Tower personal accent prototypes + Wide+FM reranker + AcousticRAG (<0.3s)
                 rec_stats = {"refined_terms": 0, "fm_updates": 0}
                 if self.rag_pipeline is not None:
                     try:
                         refined_samples = []
+                        tt_model = self.rag_pipeline.two_tower
                         for ex in examples:
                             if ex["h0"] is not None:
                                 h = ex["h0"][None, :, :]
@@ -1588,14 +1782,42 @@ class MLXRuntimeState:
                                     h = layer(h, mask=None)
                             af_new = at.proj2(nn.gelu(at.proj1(at.ln_post(h[0]))))
                             mx.eval(af_new)
+                            af_np = np.array(af_new.astype(mx.float32))
                             refined_samples.append({
-                                "af_new": np.array(af_new.astype(mx.float32)),
+                                "af_new": af_np,
                                 "text": ex["text"],
+                                "misheard_term": ex.get("misheard_term", ""),
                                 "app_bundle": ex["app_bundle"],
                                 "language": ex["language"],
                                 "is_correction": ex["is_correction"],
                             })
+                            # Sync AcousticRAG memory with the newly adapted audio_tower features
+                            salient = self.rag_pipeline.learn(
+                                af_np,
+                                corrected_text=ex["text"],
+                                app_bundle=ex["app_bundle"],
+                                language=ex["language"],
+                                is_correction=ex["is_correction"],
+                                misheard_term=ex.get("misheard_term", ""),
+                            )
+                            if salient:
+                                self.acoustic_rag.add_utterance(
+                                    af_np,
+                                    text=ex["text"],
+                                    app_bundle=ex["app_bundle"],
+                                    language=ex["language"],
+                                    is_correction=ex["is_correction"],
+                                    terms=salient,
+                                    two_tower=tt_model,
+                                )
                         rec_stats = self.rag_pipeline.refine_from_history(refined_samples, epochs=2)
+                        cons_stats = self.acoustic_rag.consolidate()
+                        if cons_stats["pruned"] > 0 or cons_stats["merged"] > 0:
+                            print(
+                                f"[IdiolectMLX] AcousticRAG consolidated: {cons_stats['before']} -> {cons_stats['after']} "
+                                f"(pruned={cons_stats['pruned']}, merged={cons_stats['merged']})",
+                                flush=True,
+                            )
                     except Exception as rec_exc:
                         print(f"[IdiolectMLX] Recommender co-adaptation warning: {rec_exc}", flush=True)
 
@@ -1673,7 +1895,8 @@ def make_handler(state: MLXRuntimeState, shutdown_cb=None):
             if self.path == "/health":
                 self._send_json(200, state.status())
             elif self.path == "/rag_map":
-                self._send_json(200, state.acoustic_rag.build_2d_map())
+                tt_model = state.rag_pipeline.two_tower if state.rag_pipeline is not None else None
+                self._send_json(200, state.acoustic_rag.build_2d_map(two_tower=tt_model))
             else:
                 self._send_json(404, {"error": "not_found"})
 
@@ -1710,7 +1933,7 @@ def make_handler(state: MLXRuntimeState, shutdown_cb=None):
                         context=context,
                     ).result()
                     self._send_json(200, res)
-                elif self.path == "/capture_correction":
+                elif self.path == "/capture_correction" or self.path.startswith("/capture_correction?"):
                     corrected = unquote(self.headers.get("X-Corrected-Text", ""))
                     lang = unquote(self.headers.get("X-Language", "Korean"))
                     mode = unquote(self.headers.get("X-Mode", "clean"))
@@ -1718,6 +1941,11 @@ def make_handler(state: MLXRuntimeState, shutdown_cb=None):
                     style = unquote(self.headers.get("X-Style", ""))
                     context = unquote(self.headers.get("X-Context", ""))
                     sample_kind = unquote(self.headers.get("X-Sample-Kind", "correction"))
+                    misheard_term = unquote(self.headers.get("X-Misheard-Term", ""))
+                    if not misheard_term and "?" in self.path:
+                        from urllib.parse import parse_qs, urlsplit
+                        qs = parse_qs(urlsplit(self.path).query)
+                        misheard_term = unquote((qs.get("misheard_term") or [""])[0])
                     vocab_raw = unquote(self.headers.get("X-Vocab", ""))
                     vocab_list = [w.strip() for w in vocab_raw.split(",") if w.strip()] if vocab_raw else []
                     res = mlx_executor.submit(
@@ -1731,6 +1959,7 @@ def make_handler(state: MLXRuntimeState, shutdown_cb=None):
                         sample_kind=sample_kind,
                         style=style,
                         context=context,
+                        misheard_term=misheard_term,
                     ).result()
                     self._send_json(200, res)
                 elif self.path == "/train_personal":

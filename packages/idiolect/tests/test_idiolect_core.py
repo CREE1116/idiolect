@@ -161,6 +161,71 @@ def test_audio_rag_pipeline_and_coadaptation():
         assert stats["refined_terms"] >= 1
         assert stats["fm_updates"] >= 1
 
+        # Pure-Korean correction ("팀호 -> 티모") must be extracted when is_correction=True
+        salient_ko = rag.learn(
+            af,
+            corrected_text="티모 유튜버.",
+            vocab_pool=["Google", "YouTube"],
+            app_bundle="com.citrolabs.ego.lite",
+            language="Korean",
+            is_correction=True,
+        )
+        assert "티모" in salient_ko, salient_ko
+
+        # Term-aligned variable audio slicing must isolate the target word span (not smear across full utterance)
+        from idiolect import extract_term_audio_vector
+
+        v_noise = rng.standard_normal(dim).astype(np.float32)
+        v_target = rng.standard_normal(dim).astype(np.float32)
+        v_target /= np.linalg.norm(v_target)
+        # Utterance layout: [noise(12 frames), target(6 frames), noise(12 frames)]
+        af_long = np.vstack([
+            np.tile(v_noise, (12, 1)),
+            np.tile(v_target, (6, 1)),
+            np.tile(v_noise, (12, 1)),
+        ]).astype(np.float32)
+        vec_mid = extract_term_audio_vector(af_long, "오늘 회의에서 티모 얘기만 했어", "티모")
+        assert vec_mid is not None
+        assert float(vec_mid @ v_target) > 0.70, float(vec_mid @ v_target)
+
+        # Contrastive Push test: misheard term must be pushed away from spoken audio & respect guardrails
+        class _DummyTT:
+            def encode_audio_windows(self, af_in, win=6, stride=3):
+                v = np.zeros((1, 8), dtype=np.float32)
+                v[0, 0] = 1.0
+                return v
+
+            def encode_term(self, term):
+                v = np.zeros(8, dtype=np.float32)
+                v[0] = 0.8
+                v[1] = 0.6 if term == "티모" else -0.6
+                return v / np.linalg.norm(v)
+
+        rag.two_tower = _DummyTT()
+        q0 = rag.two_tower.encode_audio_windows(af)[0]
+        sim_before = float(q0 @ rag.two_tower.encode_term("팀호"))
+        rag.learn(
+            af,
+            corrected_text="티모 유튜버.",
+            vocab_pool=["티모"],
+            app_bundle="com.citrolabs.ego.lite",
+            language="Korean",
+            is_correction=True,
+            misheard_term="팀호",
+        )
+        assert "팀호" in rag.personal_tt
+        sim_after = float(q0 @ rag.personal_tt["팀호"])
+        assert sim_after < sim_before - 0.05, (sim_before, sim_after)
+
+        # Guardrail: >2 words must be ignored
+        assert not rag.push_away_misheard_prototype(af, "세 어절 이상 문장", pos_term="티모")
+        # Attenuation: high confirm count reduces push step
+        rag.personal_tt.pop("팀호", None)
+        rag.confirm["팀호"] = 10
+        rag.push_away_misheard_prototype(af, "팀호", pos_term="티모")
+        sim_attenuated = float(q0 @ rag.personal_tt["팀호"])
+        assert sim_attenuated > sim_after, (sim_attenuated, sim_after)
+
 
 if __name__ == "__main__":
     test_multilingual_phoneme_equivalence()

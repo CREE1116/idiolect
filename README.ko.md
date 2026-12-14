@@ -132,9 +132,9 @@ Idiolect는 오픈소스 온디바이스 모델([`Idiolect-ASR Global v0.6`](htt
 </p>
 
 - **1. 목소리 정돈해서 듣기**: Rust DSP로 스피커 에코 제거(AEC) → 배경 소음 억제 → 긴 침묵 압축을 거친 뒤, 내 목소리에 적응된 `audio_tower` 18-layer LayerNorm(`personal_audio_ln`)이 내 발성·억양을 표준 소리 특징(`[T, 1024]`)으로 정렬합니다.
-- **2. 해석 직전, 이전 목소리 + 단어 매칭으로 힌트 고르기 (`<1ms`)**: Two-Tower + Accent 프로토타입(멀티스케일 `4/6/9`)과 AcousticRAG(교정·기억해둔 실제 내 목소리 구간 벡터, 가변 슬라이싱)를 동시에 조회하고, `OnlineFMReranker` + 자동 조절 `rank_w` + 음소 NMS로 현재 앱·언어·직전 문맥에 맞는 상위 `vocab=` 힌트를 추립니다.
-- **3. 힌트 기반 해석 + 이중 검증 보정**: `Idiolect-ASR 0.6B` 디코더가 `mode=clean | vocab=...` 힌트와 소리 특징을 함께 보고 문장을 생성한 뒤, 오디오·음소 이중 검증 Post-Rescue(놓친 희귀어 `클로드렛 → Claudlet` 구제)와 Rust 앱별 스타일·치환 사전을 적용해 입력합니다.
-- **4. 입력 후 조용한 학습 루프**: `PostEditWatcher`가 주입 후 ~20초간 입력창을 지켜보다가 오인식을 고치면 치환 사전 + AcousticRAG + Two-Tower 프로토타입 + 온라인 `rank_w`/FM에 즉시 반영합니다. 샘플이 쌓이면 백그라운드에서 Audio-Tower LayerNorm을 재학습하고 프로토타입·FM·AcousticRAG를 한 번에 재동기화(Joint Co-Adaptation)합니다.
+- **2. 해석 직전, 이전 목소리 + 단어 매칭으로 힌트 고르기 (`<1ms`)**: 멀티스케일(`4/6/9`) `Two-Tower v0.3` + Z-score 피크 가드(카운트 기반 Pull · 오인식 Contrastive Push · 탄성 표준음소 앵커)와 가변 음절 슬라이싱 AcousticRAG(Zero Hard-Drop `K=3` 온라인 K-means)를 동시에 조회하고, `OnlineFMReranker` + 자동 조절 `rank_w` + 음소 NMS로 상위 `vocab=` 힌트를 추립니다.
+- **3. 힌트 기반 해석 + 이중 검증 보정**: `Idiolect-ASR 0.6B` 디코더가 `mode=clean | vocab=...` 힌트와 소리 특징을 함께 보고 문장을 생성한 뒤, 오디오·음소 이중 검증 Post-Rescue(일반 한국어 오탐 `0건`)와 Rust 앱별 스타일·치환 사전을 적용해 입력합니다.
+- **4. 입력 후 조용한 학습 루프**: `PostEditWatcher`가 주입 후 ~20초간 입력창을 지켜보다가(25초 PCM 유지, 중첩 에디터 2단계 AX 읽기) 오인식을 고치면 치환 사전 + 가변 슬라이싱 AcousticRAG + Two-Tower Pull/Push + 온라인 `rank_w`/FM에 즉시 반영합니다. 샘플이 쌓이면 백그라운드에서 Audio-Tower LayerNorm을 재학습하고 Joint Co-Adaptation · `K=3` 병합 · Self-Verify 롤백 게이트로 안전하게 재동기화합니다.
 
 <p align="center">
   <img src="assets/readme/pipeline-diagram-ko.svg" alt="Idiolect 온디바이스 실시간 음성 파이프라인" width="100%" />

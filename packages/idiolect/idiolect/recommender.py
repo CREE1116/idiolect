@@ -33,12 +33,16 @@ from .types import EngineContext
 
 _EN_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+|[-_][A-Za-z0-9]+)*")
 _JA_KATA_RE = re.compile(r"[\u30a0-\u30ff]{2,16}")
-_KO_NOUN_RE = re.compile(r"[가-힣]{3,12}")
+_KO_NOUN_RE = re.compile(r"[가-힣]{2,12}")
 _GENERIC_STOPWORDS = frozenset({
     "the", "and", "for", "with", "this", "that", "from", "have", "will", "your", "just", "like",
     "먼저", "확인해", "볼게요", "같아요", "있나요", "있어요", "없어요", "할게요", "줄게요", "해주세요",
     "올려서", "빌드해", "볼까요", "정리되어", "생각보다", "빠르게", "끝났어요", "찾아야", "자꾸", "꼬이는",
     "그리고", "그래서", "하지만", "그런데", "때문에", "대해서", "통해서", "오늘", "내일", "어제", "지금",
+    "그냥", "진짜", "정말", "너무", "조금", "많이", "다시", "일단", "우리", "내가", "제가", "여기",
+    "거기", "이거", "그거", "저거", "거야", "거지", "건가", "것들", "것도", "뭔가", "한번", "맞아",
+    "있는", "없는", "되는", "하는", "있어", "없어", "돼야", "되면", "하면", "하지", "하고", "해서",
+    "싶다", "싶어", "되나", "하나", "정도", "어느", "보고", "해봐", "그래", "화장", "예쁘",
 })
 _KO_VERB_SUFFIXES = (
     "게요", "까요", "어요", "아요", "해요", "네요", "군요", "세요", "니다", "니까", "는데", "지만",
@@ -51,7 +55,7 @@ _KO_PARTICLES = (
 )
 
 
-def extract_memory_terms(text: str, max_terms: int = 6) -> list[str]:
+def extract_memory_terms(text: str, max_terms: int = 6, min_ko_len: int = 3) -> list[str]:
     """Extract only salient proper nouns / domain terms (never generic verbs/adverbs or 2-letter EN stopwords)."""
     out: list[str] = []
     seen: set[str] = set()
@@ -78,7 +82,7 @@ def extract_memory_terms(text: str, max_terms: int = 6) -> list[str]:
             if len(stem) >= len(p) + 2 and stem.endswith(p):
                 stem = stem[: -len(p)]
                 break
-        if len(stem) >= 3 and not any(stem.endswith(suf) for suf in _KO_VERB_SUFFIXES):
+        if len(stem) >= min_ko_len and not any(stem.endswith(suf) for suf in _KO_VERB_SUFFIXES):
             add(stem)
     return out[:max_terms]
 

@@ -61,6 +61,93 @@ def extract_audio_windows(af_np: np.ndarray, win: int = 6, stride: int = 3) -> n
     return (v / norms).astype(np.float32)
 
 
+def _spoken_char_weight(ch: str) -> float:
+    """Approximate spoken duration weight per character (syllable-proportional)."""
+    if ch.isspace():
+        return 0.25
+    o = ord(ch)
+    if 0xAC00 <= o <= 0xD7A3 or 0x30A0 <= o <= 0x30FF or 0x3040 <= o <= 0x309F or 0x4E00 <= o <= 0x9FFF:
+        return 1.0
+    if ch.isascii() and ch.isalnum():
+        return 0.45
+    return 0.0
+
+
+def extract_term_audio_vector(
+    af_np: np.ndarray,
+    text: str,
+    term: str,
+    *,
+    pad_frames: int | None = None,
+    min_win: int = 3,
+    max_win: int = 10,
+) -> np.ndarray | None:
+    """Extract a variable-length L2-normalized audio vector aligned to `term`'s syllable span in `text`.
+
+    Instead of smearing a single term across every fixed-size window of the utterance,
+    this locates `term` inside `text` by spoken-duration weight and slices only the
+    proportional frame span (sized to the term's estimated syllable duration).
+    """
+    arr = np.asarray(af_np, dtype=np.float32)
+    if arr.ndim == 3 and arr.shape[0] == 1:
+        arr = arr[0]
+    if arr.ndim != 2 or arr.shape[0] == 0:
+        return None
+
+    t_len = arr.shape[0]
+    pad = min(2, t_len // 8) if pad_frames is None else max(0, min(pad_frames, t_len // 4))
+    active_start = pad
+    active_end = max(active_start + 1, t_len - pad)
+    active_len = active_end - active_start
+
+    clean_text = (text or "").strip()
+    clean_term = (term or "").strip()
+    if not clean_text or not clean_term or active_len <= min_win:
+        v = arr[active_start:active_end].mean(axis=0)
+        nrm = float(np.linalg.norm(v))
+        return (v / max(nrm, 1e-8)).astype(np.float32)
+
+    # Compute cumulative spoken weights across clean_text
+    cum_w = [0.0]
+    for ch in clean_text:
+        cum_w.append(cum_w[-1] + _spoken_char_weight(ch))
+    total_w = cum_w[-1]
+
+    low_text = clean_text.lower()
+    low_term = clean_term.lower()
+    pos = low_text.find(low_term)
+
+    if pos >= 0 and total_w > 0.0:
+        end_pos = pos + len(low_term)
+        r0 = cum_w[pos] / total_w
+        r1 = cum_w[end_pos] / total_w
+        f0 = active_start + int(math.floor(r0 * active_len))
+        f1 = active_start + int(math.ceil(r1 * active_len))
+        # Ensure span width is proportional to the term's syllable weight (clamped to [min_win, max_win])
+        term_w = max(1.0, cum_w[end_pos] - cum_w[pos])
+        target_w = max(min_win, min(max_win, int(round(term_w * 1.8))))
+        cur_w = max(1, f1 - f0)
+        if cur_w < target_w:
+            grow = target_w - cur_w
+            f0 = max(active_start, f0 - grow // 2)
+            f1 = min(active_end, f0 + target_w)
+            f0 = max(active_start, f1 - target_w)
+        elif cur_w > max_win:
+            mid = (f0 + f1) // 2
+            f0 = max(active_start, mid - max_win // 2)
+            f1 = min(active_end, f0 + max_win)
+    else:
+        # Term not literally present in text: fall back to central window
+        mid = active_start + active_len // 2
+        half = min(active_len, max(min_win, 6)) // 2
+        f0 = max(active_start, mid - half)
+        f1 = min(active_end, max(f0 + 1, mid + half))
+
+    v = arr[f0:f1].mean(axis=0)
+    nrm = float(np.linalg.norm(v))
+    return (v / max(nrm, 1e-8)).astype(np.float32)
+
+
 def extract_rag_terms(text: str) -> list[str]:
     """Extract salient content words (EN / KO / JA Katakana / CJK) from an utterance."""
     if not text or not text.strip():
@@ -156,12 +243,14 @@ class AcousticRAG:
 
         now = time.time()
         added = 0
-        # Map each term proportionally to its approximate temporal window in the utterance
+        # Map each term to its syllable-proportional temporal span in the utterance
         n_w = wins.shape[0]
         n_t = len(term_list)
         for idx, term in enumerate(term_list):
-            w_idx = min(n_w - 1, int(round((idx + 0.5) * n_w / n_t - 0.5)))
-            vec = wins[w_idx]
+            vec = extract_term_audio_vector(audio_features, text, term)
+            if vec is None:
+                w_idx = min(n_w - 1, int(round((idx + 0.5) * n_w / n_t - 0.5)))
+                vec = wins[w_idx]
             lang = ctx.lang or detect_script_lang(term)
 
             # Online centroid merge for identical (term, app, lang) with high cosine similarity
@@ -207,6 +296,56 @@ class AcousticRAG:
 
         self._save()
         return added
+
+    def consolidate(self, *, max_clusters_per_term: int = 3) -> dict:
+        """Zero Hard-Drop online K-means consolidation: keeps up to `max_clusters_per_term`
+        multi-modal pronunciation prototypes per (term, app, lang) by greedily merging the
+        closest pair whenever a group exceeds K. No magic outlier cutoff, never drops real variants."""
+        if self.vectors is None or not self.meta:
+            return {"before": 0, "after": 0, "pruned": 0, "merged": 0}
+        before = len(self.meta)
+        groups: dict[tuple[str, str, str], list[int]] = {}
+        for i, m in enumerate(self.meta):
+            key = (m["term"].lower(), m.get("app", ""), m.get("lang", ""))
+            groups.setdefault(key, []).append(i)
+
+        kept_vecs: list[np.ndarray] = []
+        kept_meta: list[dict] = []
+        merged = 0
+
+        for _, idxs in groups.items():
+            clusters: list[tuple[np.ndarray, dict]] = [
+                (self.vectors[i].astype(np.float32), dict(self.meta[i])) for i in idxs
+            ]
+            while len(clusters) > max_clusters_per_term:
+                mat = np.stack([c[0] for c in clusters], axis=0)
+                sims = mat @ mat.T
+                np.fill_diagonal(sims, -2.0)
+                flat_idx = int(np.argmax(sims))
+                ci, cj = divmod(flat_idx, len(clusters))
+                if ci > cj:
+                    ci, cj = cj, ci
+                v1, m1 = clusters[ci]
+                v2, m2 = clusters.pop(cj)
+                c1 = max(1, int(m1.get("count", 1)))
+                c2 = max(1, int(m2.get("count", 1)))
+                nv = (v1 * c1 + v2 * c2) / (c1 + c2)
+                nv /= max(float(np.linalg.norm(nv)), 1e-8)
+                m1["count"] = c1 + c2
+                m1["is_correction"] = bool(m1.get("is_correction") or m2.get("is_correction"))
+                m1["updated_at"] = max(m1.get("updated_at", 0.0), m2.get("updated_at", 0.0))
+                clusters[ci] = (nv.astype(np.float32), m1)
+                merged += 1
+            for cv, cm in clusters:
+                kept_vecs.append(cv)
+                kept_meta.append(cm)
+
+        if kept_vecs:
+            self.vectors = np.stack(kept_vecs, axis=0)
+            self.meta = kept_meta
+            if merged > 0:
+                self._save()
+        return {"before": before, "after": len(self.meta), "pruned": 0, "merged": merged}
 
     def retrieve_spans(
         self,

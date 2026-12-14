@@ -75,7 +75,9 @@ mkdir -p "$APP_DIR/Contents/Resources"
 if [ -f "$ROOT_DIR/scripts/idiolect_asr_daemon.py" ]; then
     cp "$ROOT_DIR/scripts/idiolect_asr_daemon.py" "$APP_DIR/Contents/Resources/idiolect_asr_daemon.py"
 fi
-if [ -f "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.1.npz" ]; then
+if [ -f "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.3.npz" ]; then
+    cp "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.3.npz" "$APP_DIR/Contents/Resources/qwen_two_tower_v0.3.npz"
+elif [ -f "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.1.npz" ]; then
     cp "$ROOT_DIR/training/idiolect-asr/checkpoints/qwen_two_tower_v0.1.npz" "$APP_DIR/Contents/Resources/qwen_two_tower_v0.1.npz"
 fi
 if [ -f "$ROOT_DIR/scripts/idiolect_nano_tcpgen.py" ]; then

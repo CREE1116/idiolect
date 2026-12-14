@@ -429,6 +429,41 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         }
     }
 
+    /// Stops any running MLX daemon and cleanly removes the isolated Python runtime and downloaded models.
+    /// Optionally also removes `personal_lora` (voice adaptation & acoustic RAG data) when `includePersonalData` is true.
+    /// Returns total freed bytes on disk.
+    func wipeRuntimeAndModels(includePersonalData: Bool = false) async -> Int64 {
+        await stopDaemon()
+        let fm = FileManager.default
+        var targets: [URL] = [Self.runtimeBaseDirectory, Self.modelsBaseDirectory]
+        if includePersonalData {
+            targets.append(Self.personalLoraDirectory)
+        }
+        var freedBytes: Int64 = 0
+        for dir in targets {
+            guard fm.fileExists(atPath: dir.path) else { continue }
+            freedBytes += Self.directoryByteSize(dir)
+            try? fm.removeItem(at: dir)
+        }
+        return freedBytes
+    }
+
+    private static func directoryByteSize(_ url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey],
+            options: []
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            guard let vals = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey]),
+                  vals.isRegularFile == true else { continue }
+            total += Int64(vals.totalFileAllocatedSize ?? vals.fileSize ?? 0)
+        }
+        return total
+    }
+
     // MARK: - Daemon Lifecycle
 
     /// Child-process environment with stale TLS/proxy settings removed. A leftover `SSL_CERT_FILE` (etc.) pointing at a
@@ -700,7 +735,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         vocab: [String],
         language: String = "Korean",
         appBundle: String = "",
-        sampleKind: String = "correction"
+        sampleKind: String = "correction",
+        misheardTerm: String = ""
     ) async {
         guard pcm16k.count >= 1600,
               !correctedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -723,6 +759,11 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
             if let encText = correctedText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
                 req.setValue(encText, forHTTPHeaderField: "X-Corrected-Text")
+            }
+            let trimmedMisheard = misheardTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+            if sampleKind == "correction", !trimmedMisheard.isEmpty,
+               let encMisheard = trimmedMisheard.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                req.setValue(encMisheard, forHTTPHeaderField: "X-Misheard-Term")
             }
             if cfg.vocabBiasingEnabled, !vocab.isEmpty,
                let encVocab = vocab.prefix(14).joined(separator: ", ").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {

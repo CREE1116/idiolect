@@ -109,6 +109,58 @@ final class DictationCoordinator {
         }
     }
 
+    // Global default writing style & punctuation preferences (overridden per-app when useCustomStyle is on)
+    var globalAppendPeriod: Bool {
+        didSet { UserDefaults.standard.set(globalAppendPeriod, forKey: "idiolect.global_append_period") }
+    }
+    var globalSmartPunctuation: Bool {
+        didSet { UserDefaults.standard.set(globalSmartPunctuation, forKey: "idiolect.global_smart_punctuation") }
+    }
+    var globalEndingTone: EndingTone {
+        didSet { UserDefaults.standard.set(globalEndingTone.rawValue, forKey: "idiolect.global_ending_tone") }
+    }
+
+    func effectiveOutputStyle(for bundleId: String?) -> (appendPeriod: Bool, smartPunctuation: Bool, endingTone: EndingTone, isCustom: Bool) {
+        if let bid = bundleId,
+           let ov = snapshot.appOverrides.first(where: { $0.bundleId == bid }),
+           ov.useCustomStyle {
+            return (ov.appendPeriod, ov.smartPunctuation, ov.endingTone, true)
+        }
+        return (globalAppendPeriod, globalSmartPunctuation, globalEndingTone, false)
+    }
+
+    /// Applies user's period & punctuation preferences consistently across both MLX and Apple engines.
+    /// Preserves internal dots (e.g. "3.14", "Next.js") and ellipses ("...").
+    func applyOutputStylePreferences(to text: String, bundleId: String?) -> String {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return s }
+        let eff = effectiveOutputStyle(for: bundleId)
+
+        if !eff.smartPunctuation {
+            // Strip sentence/clause punctuation while keeping word-internal dots (Next.js, 3.14)
+            s = s.replacingOccurrences(of: #"[,，、。！？!?]+"#, with: "", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"(?<!\.)\.(?!\w|\.)"#, with: "", options: .regularExpression)
+            s = s.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return s
+        }
+
+        if !eff.appendPeriod {
+            // Remove a single trailing period ('.' or '。') without touching ellipses ('...') or '?' / '!'
+            if s.hasSuffix(".") && !s.hasSuffix("..") {
+                s.removeLast()
+            } else if s.hasSuffix("。") {
+                s.removeLast()
+            }
+        } else {
+            // Ensure a trailing period when no terminal punctuation exists
+            if let last = s.last, ![".", "?", "!", "。", "？", "！", "…"].contains(last) {
+                s.append(".")
+            }
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func t(_ ko: String, _ en: String, ja: String? = nil, zh: String? = nil) -> String {
         L10n.t(ko, en, ja: ja, zh: zh, lang: uiLanguage)
     }
@@ -432,6 +484,10 @@ final class DictationCoordinator {
             .flatMap(AppUILanguage.init(rawValue:)) ?? .system
         let savedDictLang = UserDefaults.standard.string(forKey: "idiolect.dictation_language")
             .flatMap(DictationLanguage.init(rawValue:)) ?? (savedUILang.resolvedIsKorean ? .koreanEnglish : .english)
+        let savedGlobalAppendPeriod = UserDefaults.standard.object(forKey: "idiolect.global_append_period") as? Bool ?? true
+        let savedGlobalSmartPunct = UserDefaults.standard.object(forKey: "idiolect.global_smart_punctuation") as? Bool ?? true
+        let savedGlobalEndingTone = UserDefaults.standard.string(forKey: "idiolect.global_ending_tone")
+            .flatMap(EndingTone.init(rawValue:)) ?? .preserve
 
         let mlxCfg: IdiolectMLXConfig = Self.loadJSON(key: "idiolect.mlx_config") ?? .defaultConfig
         let savedRecVocab: [RecognitionVocabEntry] = {
@@ -450,6 +506,9 @@ final class DictationCoordinator {
         self.hotkeyBinding = savedBinding
         self.uiLanguage = savedUILang
         self.dictationLanguage = savedDictLang
+        self.globalAppendPeriod = savedGlobalAppendPeriod
+        self.globalSmartPunctuation = savedGlobalSmartPunct
+        self.globalEndingTone = savedGlobalEndingTone
         self.speechEngineKind = savedSpeech
         self.refinementEngineKind = savedRefine
         self.refinementTimeoutMs = savedTimeout
@@ -999,7 +1058,8 @@ final class DictationCoordinator {
                     } else {
                         routedVocab = Array(self.transientLastVocab.prefix(5))
                     }
-                    let styleName = (self.activeCategory == .messenger) ? "casual" : ""
+                    let effStyle = self.effectiveOutputStyle(for: anchor.bundleId)
+                    let styleName = (effStyle.endingTone == .casual || (effStyle.endingTone == .preserve && self.activeCategory == .messenger)) ? "casual" : ""
                     let curBundle = anchor.bundleId ?? ""
                     let prevCtx: String
                     if !self.lastContextText.isEmpty,
@@ -1069,7 +1129,7 @@ final class DictationCoordinator {
                     bridge: self.bridge
                 )
 
-                let finalText = refRes.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let finalText = self.applyOutputStylePreferences(to: refRes.text, bundleId: anchor.bundleId)
                 guard !finalText.isEmpty else {
                     self.phase = .idle
                     self.hudController?.hide()
@@ -1131,7 +1191,8 @@ final class DictationCoordinator {
                     self.transientLastPCM = compactedPCM
                     self.transientPCMClearTask?.cancel()
                     self.transientPCMClearTask = Task { @MainActor [weak self] in
-                        try? await Task.sleep(for: .seconds(15))
+                        // Keep PCM slightly longer than PostEditWatcher's ~19.8s watch window
+                        try? await Task.sleep(for: .seconds(25))
                         self?.transientLastPCM = []
                     }
 
@@ -1174,9 +1235,15 @@ final class DictationCoordinator {
                             if ev.decision == .autoApplied,
                                !self.transientLastPCM.isEmpty {
                                 let pcmCopy = self.transientLastPCM
-                                let vocabCopy = self.transientLastVocab
+                                var vocabCopy = self.transientLastVocab
+                                let learnedTerm = ev.afterTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !learnedTerm.isEmpty,
+                                   !vocabCopy.contains(where: { $0.caseInsensitiveCompare(learnedTerm) == .orderedSame }) {
+                                    vocabCopy.insert(learnedTerm, at: 0)
+                                }
                                 let langName = self.dictationLanguage.mlxLanguageName
                                 let appBundle = origin.bundleId ?? ""
+                                let misheardCopy = ev.beforeTerm.trimmingCharacters(in: .whitespacesAndNewlines)
                                 self.transientLastPCM = []
                                 self.transientPCMClearTask?.cancel()
                                 Task { [weak self] in
@@ -1186,10 +1253,11 @@ final class DictationCoordinator {
                                         vocab: vocabCopy,
                                         language: langName,
                                         appBundle: appBundle,
-                                        sampleKind: "correction"
+                                        sampleKind: "correction",
+                                        misheardTerm: misheardCopy
                                     )
                                     await self?.refreshMLXStatus()
-                                self?.schedulePostCaptureTrainingCheck()
+                                    self?.schedulePostCaptureTrainingCheck()
                                 }
                             }
                         }
@@ -1229,8 +1297,6 @@ final class DictationCoordinator {
         bundleId: String? = nil,
         appName: String? = nil
     ) -> LearningEvent? {
-        // Post-edit corrections belong in the Replacement Dictionary (before -> after),
-        // while Recognition Vocabulary is mined from recurring spoken terms.
         let ev = try? bridge.analyzeCorrection(
             injectedText: injectedText,
             editedText: editedText,
@@ -1238,8 +1304,36 @@ final class DictationCoordinator {
             appName: appName,
             categoryOverride: category
         )
-        if let ev, ev.decision == .autoApplied, let lexId = ev.createdLexiconId {
-            unseenLexiconIds.insert(lexId)
+        if let ev, ev.decision == .autoApplied {
+            if speechEngineKind == .idiolectMLX {
+                // In MLX vector mode, do NOT pollute the text-replacement lexicon (A -> B).
+                // Instead, pronunciation-to-word mapping is stored in AcousticRAG / Two-Tower,
+                // and clean word-level corrections are added to Recognition Vocab as acoustic candidates.
+                if let lexId = ev.createdLexiconId {
+                    try? bridge.deleteLexicon(id: lexId)
+                }
+                let term = ev.afterTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+                let wordCount = term.split(whereSeparator: \.isWhitespace).count
+                if term.count >= 2, term.count <= 18, wordCount <= 2 {
+                    let scope = bundleId ?? RecognitionVocabEntry.globalScopeKey
+                    let scopeName = (scope == RecognitionVocabEntry.globalScopeKey) ? "공통" : (appName ?? scope)
+                    var updated = recognitionVocab
+                    if !updated.contains(where: { $0.scopeKey == scope && $0.term.caseInsensitiveCompare(term) == .orderedSame }) {
+                        let entry = RecognitionVocabEntry(
+                            term: term,
+                            scopeKey: scope,
+                            appName: scopeName,
+                            isAutoLearned: true,
+                            useCount: 1
+                        )
+                        updated.insert(entry, at: 0)
+                        recognitionVocab = updated
+                        unseenVocabIds.insert(entry.id)
+                    }
+                }
+            } else if let lexId = ev.createdLexiconId {
+                unseenLexiconIds.insert(lexId)
+            }
         }
         refreshSnapshot()
         return ev
@@ -1358,6 +1452,23 @@ final class DictationCoordinator {
     func clearAcousticRAG() async {
         await idiolectMLXSpeech.clearAcousticRAG()
         await refreshMLXStatus()
+    }
+
+    func wipeMLXRuntimeAndModels(includePersonalData: Bool = false) async -> String {
+        cancelMLXInstall()
+        mlxLastError = nil
+        let freedBytes = await idiolectMLXSpeech.wipeRuntimeAndModels(includePersonalData: includePersonalData)
+        if speechEngineKind == .idiolectMLX {
+            speechEngineKind = .appleOnDevice
+        }
+        await refreshMLXStatus(verifyPython: true)
+        let mb = Double(freedBytes) / (1024.0 * 1024.0)
+        let sizeText = mb >= 1024.0 ? String(format: "%.2f GB", mb / 1024.0) : String(format: "%.0f MB", mb)
+        let summary = includePersonalData
+            ? t("런타임·모델·목소리 학습 데이터를 모두 삭제했습니다 (\(sizeText) 확보).", "Removed runtime, models, and voice data (\(sizeText) freed).")
+            : t("런타임과 모델 파일을 모두 삭제했습니다 (\(sizeText) 확보).", "Removed runtime and models (\(sizeText) freed).")
+        mlxCheckSummary = summary
+        return summary
     }
 
     func clearHistory() {
@@ -1836,7 +1947,12 @@ final class DictationCoordinator {
         "내용", "문제", "방법", "생각", "느낌", "시간", "사람", "이야기", "말씀", "확인", "진행",
         "사용", "추가", "수정", "삭제", "변경", "설정", "적용", "작업", "필요", "가능", "중요",
         "다른", "모든", "어떤", "이런", "그런", "저런", "무슨", "어디", "언제", "누구", "어떻게",
-        "원래", "사실", "보통", "아마", "혹시", "결국", "특히", "직접", "따로", "함께", "같이", "혼자"
+        "원래", "사실", "보통", "아마", "혹시", "결국", "특히", "직접", "따로", "함께", "같이", "혼자",
+        // Common conversational fillers / pronouns / light verbs that pollute recognition vocab
+        "거야", "거지", "건가", "것들", "것도", "것이", "것은", "것을", "뭔가", "한번", "맞아", "맞지",
+        "있는", "없는", "되는", "하는", "있어", "없어", "돼야", "되면", "하면", "하지", "하고", "해서",
+        "되나", "하나", "싶다", "싶어", "봅시다", "이렇게", "그렇게", "저렇게", "수가", "대해", "쓰고",
+        "말할", "관련", "관련된", "없을까", "있을까", "할까", "될까", "어쩔", "이건", "그건", "저건"
     ]
 
     private static let koreanParticles: [String] = [
@@ -1845,10 +1961,12 @@ final class DictationCoordinator {
     ]
 
     private static let koreanPredicateEndings: [String] = [
-        "하는", "되는", "했어", "해요", "니다", "세요", "거든", "잖아", "는데", "해서", "하면",
-        "하고", "이고", "이다", "있다", "없다", "같아", "싶어", "봐야", "해야", "할게", "될까",
-        "인가", "일까", "네요", "군요", "지요", "어요", "아요", "였어", "겠어", "지만", "면서",
-        "니까", "려고", "다가", "도록", "다면", "라면", "거나", "했다", "된다", "한다", "겠다"
+        "하는", "되는", "있는", "없는", "했어", "해요", "니다", "세요", "시다", "거든", "잖아",
+        "는데", "은데", "해서", "하면", "하고", "이고", "이다", "있다", "없다", "같아", "싶어",
+        "싶다", "봐야", "해야", "할게", "될까", "할까", "을까", "인가", "일까", "는가", "네요",
+        "군요", "지요", "어요", "아요", "였어", "겠어", "지만", "면서", "니까", "려고", "다가",
+        "도록", "다면", "라면", "거나", "했다", "된다", "한다", "겠다", "되나", "지나", "나서",
+        "가서", "어서", "아서", "야지", "는지", "은지", "는데"
     ]
 
     private static func extractMeaningfulSpokenTerms(from text: String) -> [String] {

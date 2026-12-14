@@ -175,9 +175,9 @@ brew install --cask idiolect</code></pre>
             <td>스피커 에코 제거(AEC) + <strong>자동 감지 배경 소음 억제</strong> (조용한 방 <code>&lt;-47dBFS</code> 무손실 바이패스, 시끄러울 때만 80Hz HPF + Wiener 자동 활성, <code>&lt;0.3ms</code>)</td>
           </tr>
           <tr>
-            <td><strong>3. Audio RAG V5 검색</strong></td>
+            <td><strong>3. Audio RAG V5+ 검색</strong></td>
             <td>NumPy · <code>packages/idiolect</code></td>
-            <td><code>Qwen Two-Tower (0.71 MB)</code> + <code>Clean Acoustic RAG</code> + <code>Confirmed-Only Phonetic NMS (≥0.70)</code> + <code>Online Wide+FM Reranker</code>로 핵심 후보 최대 8개 선별 (<code>&lt;1ms</code>)</td>
+            <td><code>Two-Tower v0.3 (0.71 MB, 4/6/9 멀티스케일 + Z-Score)</code> + <code>가변 슬라이싱 Acoustic RAG (K=3 K-Means)</code> + <code>Confirmed-Only Phonetic NMS (≥0.70)</code> + <code>Online Wide+FM &amp; 자동 rank_w</code>로 핵심 후보 최대 8개 선별 (<code>&lt;1ms</code>)</td>
           </tr>
           <tr>
             <td><strong>4. 1-Pass 음성 인식</strong></td>
@@ -185,9 +185,9 @@ brew install --cask idiolect</code></pre>
             <td><code>18층 Audio-Tower LN-Only (132 KB)</code> + <strong>100% 동결 28층 LLM 디코더</strong>로 <code>mode=clean | style=casual | vocab=… | ctx=…</code> 단일 추론 (<code>~158ms</code>, 5분 미사용 시 자동 메모리 해제)</td>
           </tr>
           <tr>
-            <td><strong>5. 결정론적 안전망</strong></td>
-            <td>Rust · <code>codeswitch.rs</code></td>
-            <td>MLX 모드에서는 Rust 텍스트 정제 휴리스틱(<code>polish.rs</code>)을 바이패스하고, 확정 개인 사전 치환만 적용 (기본 Apple 모드에서만 경량 <code>polish.rs</code> 사용)</td>
+            <td><strong>5. 이중 검증 보정</strong></td>
+            <td>NumPy + Rust · <code>audio_verified_post_rescue</code></td>
+            <td>디코더가 놓친 희귀어에 대해 <strong>오디오 매칭 + 음소 유사도(≥0.72) 이중 검증 Post-Rescue</strong>(일반 한국어 오탐 0건)와 확정 개인 사전 치환만 적용 (<code>polish.rs</code> 바이패스)</td>
           </tr>
           <tr>
             <td><strong>6. 커서 안전 입력</strong></td>
@@ -203,16 +203,16 @@ brew install --cask idiolect</code></pre>
         <strong>백그라운드 공동 적응(~8초)</strong>으로 흘러들어가도록 설계되었습니다.
       </p>
 
-      <h3>루프 1 · 어휘 자동 편입 &amp; Audio RAG V5 (<code>packages/idiolect</code>)</h3>
+      <h3>루프 1 · 어휘 자동 편입 &amp; Audio RAG V5+ (<code>packages/idiolect</code>)</h3>
       <ul>
-        <li><strong>Qwen Two-Tower (<code>0.71 MB</code>) + 1-Shot 발음 프로토타입 EMA</strong>: 방금 말한 <code>audio_tower</code> 특징 벡터를 전체 사전과 직접 매칭하고, 확정·교정된 용어는 내 실제 발음 벡터로 즉시 EMA 보정합니다.</li>
-        <li><strong>Clean Salient-Only Acoustic RAG</strong>: 일반 동사·부사의 메모리 오염을 차단하고 핵심 고유명사·전문용어만 저장합니다.</li>
-        <li><strong>Confirmed-Only Phonetic NMS (<code>≥0.70</code>) + Online Wide+FM 리랭커</strong>: 발음이 충돌하는 오답 후보(<code>Superbase</code> vs <code>Supabase</code>)를 확정 이력 기준으로 억제하고 <code>(app × term, ctx × term, lang × term)</code> 교차 특징으로 상위 8개(<code>vocab ≤ 8</code>)만 주입합니다.</li>
+        <li><strong>Two-Tower <code>v0.3</code> (<code>0.71 MB</code>, 멀티스케일 <code>4/6/9</code> + Z-Score) + Pull/Push</strong>: 방금 말한 <code>audio_tower</code> 특징을 짧은/중간/긴 3가지 폭으로 잘라 전체 사전과 매칭합니다. 교정 시 정답은 카운트 기반 수축으로 당기고(<strong>Positive Pull</strong>), 오인식 단어는 밀어내며(<strong>Contrastive Push</strong>), 표준 음소 탄성 앵커로 장기 드리프트를 방지합니다.</li>
+        <li><strong>가변 음절 슬라이싱 + Zero Hard-Drop <code>K=3</code> K-Means Acoustic RAG</strong>: 문장 내 단어 위치와 음절 길이에 맞는 구간만 잘라 저장(순수 한글 2글자 이상 교정어 포함)하고, 4개 이상 쌓이면 아웃라이어 삭제 없이 가장 가까운 두 클러스터만 가중 병합합니다.</li>
+        <li><strong>Confirmed-Only Phonetic NMS (<code>≥0.70</code>) + Online Wide+FM · 자동 <code>rank_w</code></strong>: 발음이 충돌하는 오답 후보를 확정 이력 기준으로 억제하고 온라인 학습 가중치(<code>rank_w</code>)와 FM 교차 특징으로 상위 8개(<code>vocab ≤ 8</code>)만 주입합니다.</li>
       </ul>
 
-      <h3>루프 2 · Electron/Chromium 3-Tier 사후 수정 감지 &amp; Anti-Poisoning</h3>
+      <h3>루프 2 · 중첩 에디터 AX 사후 수정 감지 &amp; Anti-Poisoning</h3>
       <ul>
-        <li>입력 후 20초간 <code>120ms</code> 주기로 포커스 필드를 관찰합니다. Electron/Chromium 리치 에디터(Antigravity, VS Code, Notion 등)를 위해 3-Tier AX 추출(<code>kAXValue</code> → <code>kAXStringForRange</code> → 재귀 <code>AXStaticText</code>)과 NBSP/ZWSP 정규화 범위 탐색을 사용합니다.</li>
+        <li>입력 후 20초간(PCM 버퍼 25초 유지) <code>120ms</code> 주기로 포커스 필드를 관찰합니다. Electron/Chromium·Lexical·ProseMirror 리치 에디터 대응을 위해 최대 2단계 부모 컨테이너 탐색, 자식 <code>kAXStringForRange</code> 조회, NBSP/ZWSP 정규화 범위 탐색을 사용합니다.</li>
         <li>AX baseline 확보에 실패한 경우에는 오답을 정상 발화(<code>positive</code>)로 오염시키지 않고 안전하게 스킵하며, <code>learning.rs</code>가 오타 교정과 단순 의도 변경(<code>화요일 → 목요일</code>)을 분리합니다.</li>
       </ul>
 
@@ -220,7 +220,7 @@ brew install --cask idiolect</code></pre>
       <ul>
         <li><strong>28층 LLM 디코더 100% 동결</strong>: 기존 디코더 LoRA가 소수 문장에 과적합되어 한영 혼용·RAG 능력을 해치던 문제를 해결하기 위해, LLM 디코더는 완전히 동결하고 <code>audio_tower</code> 전체 18개 레이어의 <strong>LayerNorm(<code>66,304</code> params = <code>132 KB</code>)</strong>만 학습합니다.</li>
         <li><strong>Audio-Feature L2 Anchor (<code>L = L_CE + λ·‖af − af₀‖₂²</code>, <code>λ=2.0</code>)</strong>: 매 학습마다 원본 가중치에서 시작해 <code>~8초</code> 안에 본인 발음에만 적응하며(유성 <code>pron_k30</code> CER <strong>-36.8%</strong>), 다른 화자·일반 문장 회귀를 원천 차단합니다.</li>
-        <li><strong>Joint Co-Adaptation (<code>refine_from_history()</code>)</strong>: LayerNorm 학습 직후 새 <code>audio_tower</code>로 누적 샘플의 <code>af'</code>를 재계산해 Two-Tower 프로토타입과 Wide+FM 리랭커를 <code>&lt;0.3초</code> 안에 함께 재정렬합니다.</li>
+        <li><strong>Joint Co-Adaptation + Self-Verify Rollback Gate (<code>refine_from_history()</code>)</strong>: LayerNorm 학습 직후 새 <code>audio_tower</code>로 누적 샘플의 <code>af'</code>를 재계산해 Two-Tower(Pull/Push), Wide+FM, AcousticRAG(<code>K=3</code> 병합)를 <code>&lt;0.3초</code> 안에 재동기화하며, 리플레이 후 평균 정렬 마진이 악화되면 프로토타입을 자동 롤백합니다.</li>
         <li><strong>Voice Wiki (음향 지식 그래프)</strong>: 홈 화면의 <code>발음 맵</code>에서 Obsidian 스타일 2D 지식 그래프와 백링크 인스펙터로 내 발음 이웃을 탐색하고, 원클릭으로 메모리를 초기화할 수 있습니다.</li>
       </ul>
 

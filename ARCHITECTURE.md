@@ -35,13 +35,13 @@
 |                   80Hz HPF + Wiener     |  |   스레드 고정 + lock-free /health|
 | - aec.rs        : 스피커 에코 제거       |  | - Idiolect-ASR 0.6B Global v0.6|
 | - cadence.rs    : 긴 무음 압축 + EWMA   |  |   (8-bit MLX, KO/EN/JA/ZH)     |
-| - phonetic.rs   : 자모 분해 + 영한 음차  |  | - Audio RAG V5 (packages/      |
+| - phonetic.rs   : 자모 분해 + 영한 음차  |  | - Audio RAG V5+ (packages/     |
 | - codeswitch.rs : 조사 보존형 사전 치환  |  |   idiolect 순수 NumPy, <1ms)   |
-| - polish.rs     : 기본(Apple) 엔진 전용  |  |   · Qwen Two-Tower (0.71MB)    |
-|                   최소 정제 (MLX 바이패스)|  |   · 1-Shot Accent EMA          |
-| - learning.rs   : 사후 수정 diff +      |  |   · Clean Salient Acoustic RAG |
-|                   Anti-Poisoning 분류기 |  |   · Confirmed-Only Phonetic NMS|
-| - storage.rs    : 내장 libsqlite3 (0600)|  |   · Online Wide+FM Reranker    |
+| - polish.rs     : 기본(Apple) 엔진 전용  |  |   · Qwen Two-Tower v0.3 (0.71MB|
+|                   최소 정제 (MLX 바이패스)|  |     멀티스케일 4/6/9 + Z-Score) |
+| - learning.rs   : 사후 수정 diff +      |  |   · Pull + Contrastive Push    |
+|                   Anti-Poisoning 분류기 |  |   · 가변 슬라이싱 + K=3 K-Means|
+| - storage.rs    : 내장 libsqlite3 (0600)|  |   · Online FM/rank_w + Rescue  |
 +-----------------------------------------+  | - 18-Layer Audio-Tower LN-Only |
                                              |   발음 적응 (132KB, ~8초,       |
                                              |   LLM 디코더 100% 동결)        |
@@ -67,22 +67,25 @@
 
 ## 3. Audio RAG V5 & 18층 Audio-Tower LayerNorm 공동 적응
 
-### Audio RAG V5 (`packages/idiolect`, 순수 NumPy)
-1. **Qwen `audio_tower` Two-Tower (`qwen_two_tower_v0.1.npz`, `0.71 MB`)**:
-   - Qwen `audio_tower` 1024차원 프레임 윈도우와 텍스트 자모/문자 임베딩을 InfoNCE로 정렬한 초경량 2-Tower 모델입니다.
-   - 샤프 피크 가드(`top >= 0.62`, `top - median >= 0.14`, 최대 2개)로 오삽입을 막으면서 전체 사전에서 `<0.5ms` 만에 용어를 검색합니다.
-2. **1-Shot Accent Prototype EMA**:
-   - 사용자가 특정 용어를 확정하거나 교정하면, 해당 발화의 `audio_tower` 최고 유사 윈도우 벡터를 EMA(`0.55 * v_old + 0.45 * best_q`)로 블렌딩해 다음 발화부터 본인 발음에 즉시 맞춰집니다.
-3. **Clean Salient-Only Acoustic RAG**:
-   - 일반 한국어 동사/부사(`보자`, `할게`, `같아요`)의 메모리 오염을 차단하고 핵심 고유명사·전문용어만 저장해 평균 주입 후보 수를 `8.02 → 2.64`개로 압축합니다.
-4. **Confirmed-Only Phonetic NMS (`>= 0.70`) + Online Wide+FM Reranker**:
-   - 발음 유사도 `>= 0.70`으로 충돌하는 후보(`Supabase` vs `Superbase`, `Lancet` vs `Lance`)가 함께 잡힐 때, 사용자 확정/교정 이력이 더 강한 쪽만 남기고 방해 후보를 제거합니다.
-   - `OnlineFMReranker`가 `(app × term, prev × term, lang × term)` 교차 특징으로 최종 우선순위를 정렬해 최대 8개의 `vocab=`을 선별합니다.
+### Audio RAG V5+ (`packages/idiolect`, 순수 NumPy)
+1. **Qwen `audio_tower` Two-Tower `v0.3` (`qwen_two_tower_v0.3.npz`, `0.71 MB`)**:
+   - Qwen `audio_tower` 1024차원 **멀티스케일 윈도우(`win=4/6/9`, ~0.32s / 0.48s / 0.72s)**와 공용 음소(UPA) 임베딩을 4,689개 음소 하드 네거티브 InfoNCE로 정렬한 초경량 2-Tower 모델입니다.
+   - 고정 임계값 대신 후보군 분포 기반 **Z-Score 피크 가드**로 `<0.5ms` 만에 유력 후보(최대 4개)를 선별합니다 (`real_self_v1` 88-way Zero-Shot Top-1 `12.9% → 32.3%`, Top-4 `67.7%`).
+2. **Count-Adaptive Positive Pull + Contrastive Push + 탄성 앵커**:
+   - **Positive Pull**: 교정·확정 시 고정 `0.55/0.45` EMA 대신 관측 횟수 기반 Empirical Bayes 수축(`obs_w / (1 + n)`)으로 1-shot은 빠르게, 다회 관측은 안정적으로 수렴합니다.
+   - **Contrastive Push**: 사용자가 `"팀호 → 티모"`를 교정하면 오인식 단어(`misheard_term`)의 프로토타입을 해당 오디오 윈도우에서 `beta = 0.25 / (1 + 0.5 * confirm)`만큼 밀어내며, `OnlineFMReranker` 네거티브 1-step을 함께 적용합니다.
+   - **Zero Hard-Drop & 탄성 앵커**: 하드 컷오프로 개인화 샘플을 버리지 않고 100% 수용하되, 원래 표준 음소 임베딩으로의 약한 탄성 앵커(`+ 0.08 * std_v`)를 유지해 300발화 이상 장기 사용에서도 드리프트를 방지합니다.
+3. **가변 음절 슬라이싱 + Zero Hard-Drop `K=3` K-Means Acoustic RAG**:
+   - 고정 0.48초 1/N 균등 배분 대신, `extract_term_audio_vector()`가 문장 내 단어 위치 비율과 추정 음절 길이에 맞는 구간만 잘라내 저장합니다(순수 한글 2글자 이상 교정어 포함).
+   - 단어당 최대 `K=3`개 다중 발음 클러스터를 유지하며, 4개 이상 쌓이면 아웃라이어 삭제 없이 가장 가까운 두 클러스터만 가중 병합(`consolidate()`)합니다.
+4. **Online Wide+FM Reranker + 자동 조절 `rank_w` + 오디오·음소 이중 검증 Post-Rescue**:
+   - `OnlineFMReranker`와 온라인 로지스틱 가중치 `rank_w`(`[w_vocab, w_audio, w_fm, w_hist]`)가 매 발화 피드백으로 자동 최적화됩니다.
+   - 디코더가 `vocab=` 힌트를 놓친 희귀어라도, **실제 오디오 매칭(`audio_hits`) + 음소 유사도(`>= 0.72`)** 이중 검증을 통과하면 안전하게 구제합니다(일반 한국어 오탐 `0건`).
 
 ### 18층 Audio-Tower LayerNorm-Only 발음 적응 & Joint Co-Adaptation (`personal_audio_ln.safetensors`, `132 KB`)
 - 기존 28층 LLM 디코더 LoRA 방식이 소수 문장에 과적합되어 한영 혼용(`mix`)과 전문용어 능력을 해치던 문제를 해결하기 위해, **28층 LLM 디코더는 100% 동결**하고 **`audio_tower` 전체 18개 레이어의 LayerNorm(`66,304` 파라미터 = `132 KB`)**만 학습합니다.
 - 학습 시 매번 원본 LayerNorm 가중치에서 시작해 누적 드리프트를 방지하며, **Audio-Feature L2 Anchor (`L = L_CE + λ·‖af − af₀‖₂²`, `λ=2.0`, `lr=1.5e-4`, `3 epochs`, `~8초`)**로 다른 화자 및 일반 문장 회귀를 원천 차단합니다.
-- **Joint Co-Adaptation (`AudioRAGPipeline.refine_from_history`)**: 18층 LayerNorm 학습 직후 새 `audio_tower`로 누적 샘플의 `af'`를 재계산해 Two-Tower 발음 프로토타입과 Wide+FM 리랭커를 `<0.3초` 안에 함께 재정렬하여 표현 드리프트를 방지합니다.
+- **Joint Co-Adaptation + Self-Verify Rollback Gate (`AudioRAGPipeline.refine_from_history`)**: 18층 LayerNorm 학습 직후 새 `audio_tower`로 누적 샘플의 `af'`를 재계산해 Two-Tower 프로토타입(Pull/Push), Wide+FM, AcousticRAG(`consolidate()`)를 `<0.3초` 안에 함께 재동기화하며, 리플레이 후 평균 정렬 마진이 `0.02` 이상 악화되면 프로토타입을 이전 안전 스냅샷으로 자동 롤백합니다.
 - 원본 PCM 오디오는 디스크에 절대 저장하지 않으며, 전단 Conv 출력(`h0`)과 기준 음향 특징(`af0`)만 `0600` 권한으로 저장합니다.
 
 ---

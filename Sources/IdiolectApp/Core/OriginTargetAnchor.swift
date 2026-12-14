@@ -218,20 +218,25 @@ struct OriginTargetAnchor: @unchecked Sendable {
         if let role, standardSingleLineRoles.contains(role) || nonEditablePageRoles.contains(role) {
             return nil
         }
-        // Tier 4: If focused element is an inline leaf inside a rich-text editor, try its parent container once,
-        // but never scrape whole-page containers (AXWebArea / AXWindow / AXScrollArea).
-        var parentRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parentRef) == .success,
-           let pRef = parentRef,
-           CFGetTypeID(pRef) == AXUIElementGetTypeID() {
+        // Tier 4: If focused element is an inline leaf inside a rich-text editor (e.g. Lexical/ProseMirror/Slate),
+        // walk up at most 2 ancestor containers, never scraping whole-page containers (AXWebArea / AXWindow / AXScrollArea).
+        var cursor = element
+        for _ in 0..<2 {
+            var parentRef: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(cursor, kAXParentAttribute as CFString, &parentRef) == .success,
+                  let pRef = parentRef,
+                  CFGetTypeID(pRef) == AXUIElementGetTypeID() else {
+                break
+            }
             let parentElem = unsafeDowncast(pRef, to: AXUIElement.self)
             let parentRole = axRole(of: parentElem)
             if let parentRole, nonEditablePageRoles.contains(parentRole) {
-                return nil
+                break
             }
-            if let parentText = readTextDirect(from: parentElem, role: parentRole) {
+            if let parentText = readTextDirect(from: parentElem, role: parentRole), !parentText.isEmpty {
                 return parentText
             }
+            cursor = parentElem
         }
         return nil
     }
@@ -334,6 +339,28 @@ struct OriginTargetAnchor: @unchecked Sendable {
                    !text.isEmpty {
                     chunks.append(text)
                     continue
+                }
+                if role != (kAXStaticTextRole as String) {
+                    var countRef: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(child, kAXNumberOfCharactersAttribute as CFString, &countRef) == .success,
+                       let charCount = (countRef as? NSNumber)?.intValue,
+                       charCount > 0 {
+                        var range = CFRange(location: 0, length: min(charCount, 4000))
+                        if let axRange = AXValueCreate(.cfRange, &range) {
+                            var strRef: CFTypeRef?
+                            if AXUIElementCopyParameterizedAttributeValue(
+                                child,
+                                kAXStringForRangeParameterizedAttribute as CFString,
+                                axRange,
+                                &strRef
+                            ) == .success,
+                               let text = strRef as? String,
+                               !text.isEmpty {
+                                chunks.append(text)
+                                continue
+                            }
+                        }
+                    }
                 }
             }
             if depth < maxDepth {
