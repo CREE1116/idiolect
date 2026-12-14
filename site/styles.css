@@ -2521,3 +2521,53 @@ footer a:hover {
     gap: 18px;
   }
 }
+
+/* Declutter tiny technical badges & raise readable typography floor */
+.reel-notch-badge,
+.reel-scrub-counter {
+  display: none !important;
+}
+
+.craft-screen-light {
+  height: 204px;
+}
+
+.craft-scene {
+  justify-content: center;
+  gap: 18px;
+}
+
+.craft-scene-pill {
+  font-size: 14px;
+}
+
+.craft-route-label {
+  font-size: 12.5px;
+}
+
+.craft-route-card strong {
+  font-size: 15.5px;
+}
+
+.craft-meter-name,
+.craft-meter-val {
+  font-size: 13.5px;
+  font-family: var(--font);
+}
+
+.craft-env-btn {
+  font-size: 12.5px;
+  padding: 5px 11px;
+}
+
+.reel-chip {
+  font-size: 13.5px;
+}
+
+.vec-action-btn strong {
+  font-size: 15.5px;
+}
+
+.vec-action-btn span {
+  font-size: 14px;
+}
