@@ -14,6 +14,16 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.5",
+            date: "2026-12-15",
+            headline: "빈 시간 자동 목소리 학습 완성 · 단어 인식 및 맞춤법 보호 대폭 강화",
+            highlights: [
+                "Mac을 쓰지 않는 빈 시간에 내 발음·억양과 자주 쓰는 표기·말투를 자동으로 정리하고 반영하는 온디바이스 학습을 완성했습니다 (빈 시간에 자동 / 충전 중만 / 직접 누를 때만 선택 가능, 받아쓰기 시작 시 즉시 멈춤)",
+                "전용 음성 엔진에서 전체 단어장 풀을 소리 특징으로 직접 검색하도록 개선해 한영 전문용어(예: Supabase, PyTorch)가 누락되던 문제를 해결했습니다",
+                "한국어 맞춤법 보정기가 영문·코드·단위 철자를 건드리지 못하도록 보호 장치를 추가하고, 사용자가 보정 결과를 원복하면 오학습하지 않도록 개선했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.4",
             date: "2026-12-15",
             headline: "경량 온디바이스 한국어 맞춤법 보정기(네이티브 MLX BART · ~30ms) 추가",
