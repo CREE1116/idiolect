@@ -2597,3 +2597,74 @@ footer a:hover {
     pointer-events: auto;
   }
 }
+
+/* Sleek Dark Glass MacBook Audio Visualizer */
+.craft-screen-dark {
+  background: radial-gradient(circle at 50% 0%, #19221e 0%, #0e1013 78%) !important;
+  padding: 26px 18px 14px !important;
+  height: 248px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.craft-viz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.craft-viz-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: -0.01em;
+}
+
+.craft-env-switch.dark {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.craft-env-switch.dark .craft-env-btn {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.craft-env-switch.dark .craft-env-btn.active {
+  background: #ffffff;
+  color: #141416;
+}
+
+#craft-wave-canvas {
+  display: block;
+  width: 100%;
+  height: 150px;
+}
+
+.craft-viz-legend {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.craft-viz-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.craft-viz-legend em {
+  font-style: normal;
+}
+
+.leg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
