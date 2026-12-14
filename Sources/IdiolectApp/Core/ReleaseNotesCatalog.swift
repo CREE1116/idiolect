@@ -14,6 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.2",
+            date: "2026-12-15",
+            headline: "네이티브 MLX 전용 단일 OS 스레드 고정(스레드 로컬 스트림 오류 해결)",
+            highlights: [
+                "워밍업과 받아쓰기 추론이 서로 다른 GCD 워커 스레드에서 실행될 때 libmlx 스레드 로컬 스트림 누락으로 '네이티브 MLX 음성 인식에 실패했습니다'가 뜨던 문제를 전용 단일 OS 스레드(DedicatedMLXThread) 고정으로 완전히 해결했습니다",
+                "통합 셀프 테스트(--self-test)에 크로스 스레드 Clean/Verbatim 실제 추론 검증을 추가했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.1",
             date: "2026-12-15",
             headline: "Zero-Python 네이티브 MLX 런타임 감지 및 업그레이드 마이그레이션 핫픽스",

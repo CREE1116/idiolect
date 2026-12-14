@@ -201,9 +201,20 @@ private enum SelfTestRunner {
                let native = NativeMLXSpeechEngine(statePath: tmpState) {
                 let loaded = native.ensureModelLoaded(modelDir: modelDir.path)
                 assertOrFail(loaded && native.isModelLoaded, "Expected NativeMLXSpeechEngine to load \(modelDir.lastPathComponent)")
+                // Verify cross-thread transcribe works (DedicatedMLXThread pins libmlx streams to 1 OS pthread)
+                let modelPath = modelDir.path
+                let crossThreadOk: Bool = await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let testPCM = [Float](repeating: 0.0, count: 16000)
+                        let outClean = native.transcribe(pcm16k: testPCM, modelDir: modelPath, language: "Korean", mode: "clean", maxTokens: 16)
+                        let outVerb = native.transcribe(pcm16k: testPCM, modelDir: modelPath, language: "Korean", mode: "verbatim", maxTokens: 16)
+                        continuation.resume(returning: outClean != nil && outVerb != nil)
+                    }
+                }
+                assertOrFail(crossThreadOk, "Expected cross-thread NativeMLXSpeechEngine.transcribe (clean & verbatim) to succeed")
                 native.unloadModel()
                 assertOrFail(!native.isModelLoaded, "Expected NativeMLXSpeechEngine unloadModel to release model")
-                nativeStatusNote = "native MLX loaded & unloaded \(modelDir.lastPathComponent)"
+                nativeStatusNote = "native MLX cross-thread clean+verbatim verified on \(modelDir.lastPathComponent)"
             }
             print("  PASS [9] Zero-Python Rust harness persistence + Post-Rescue + Native MLX (\(nativeStatusNote))")
 

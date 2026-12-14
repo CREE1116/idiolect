@@ -1,6 +1,71 @@
 import Darwin
 import Foundation
 
+/// Dedicated single OS thread (`Foundation.Thread`) so Apple's `libmlx.dylib` thread-local
+/// Metal/CPU streams always run on the exact same pthread (GCD queues hop across pthreads).
+private final class DedicatedMLXThread: @unchecked Sendable {
+    private let cond = NSCondition()
+    private var queue: [() -> Void] = []
+    private var stopped = false
+    private var thread: Thread?
+
+    init() {
+        let t = Thread { [weak self] in
+            self?.runLoop()
+        }
+        t.name = "com.leejongmin.idiolect.native-mlx"
+        t.qualityOfService = .userInitiated
+        self.thread = t
+        t.start()
+    }
+
+    deinit {
+        cond.lock()
+        stopped = true
+        cond.signal()
+        cond.unlock()
+    }
+
+    private func runLoop() {
+        while true {
+            cond.lock()
+            while queue.isEmpty && !stopped {
+                cond.wait()
+            }
+            if stopped && queue.isEmpty {
+                cond.unlock()
+                return
+            }
+            let work = queue.removeFirst()
+            cond.unlock()
+            work()
+        }
+    }
+
+    func sync<T>(_ body: @escaping () -> T) -> T {
+        let done = NSCondition()
+        var result: T?
+        cond.lock()
+        queue.append {
+            let r = body()
+            done.lock()
+            result = r
+            done.signal()
+            done.unlock()
+        }
+        cond.signal()
+        cond.unlock()
+
+        done.lock()
+        while result == nil {
+            done.wait()
+        }
+        let out = result!
+        done.unlock()
+        return out
+    }
+}
+
 /// Zero-Python Native MLX + Rust PersonalHarness Speech Engine.
 ///
 /// Dynamically loads `libidiolect_mlx.dylib` (which links Apple's `libmlx.dylib` + `mlx.metallib`)
@@ -32,7 +97,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
 
     private var enginePtr: OpaquePointer?
     private var loadedModelDir: String = ""
-    private let lock = NSLock()
+    private let worker = DedicatedMLXThread()
     private let harness: RustPersonalHarnessHandle?
     private let harnessStatePath: String
 
@@ -155,14 +220,16 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     }
 
     deinit {
-        if let ptr = enginePtr {
-            fnFree(ptr)
+        let ptr = enginePtr
+        let freeFn = fnFree
+        if let ptr {
+            worker.sync { freeFn(ptr) }
         }
         dlclose(dylibHandle)
     }
 
     var isModelLoaded: Bool {
-        lock.withLock { enginePtr != nil }
+        worker.sync { self.enginePtr != nil }
     }
 
     var uniqueTermCount: Int {
@@ -170,29 +237,29 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     }
 
     func unloadModel() {
-        lock.withLock {
-            if let old = enginePtr {
-                fnFree(old)
-                enginePtr = nil
-                loadedModelDir = ""
+        worker.sync {
+            if let old = self.enginePtr {
+                self.fnFree(old)
+                self.enginePtr = nil
+                self.loadedModelDir = ""
             }
         }
     }
 
     func ensureModelLoaded(modelDir: String) -> Bool {
-        lock.withLock {
-            if enginePtr != nil && loadedModelDir == modelDir {
+        worker.sync {
+            if self.enginePtr != nil && self.loadedModelDir == modelDir {
                 return true
             }
-            if let old = enginePtr {
-                fnFree(old)
-                enginePtr = nil
+            if let old = self.enginePtr {
+                self.fnFree(old)
+                self.enginePtr = nil
             }
-            guard let ptr = modelDir.withCString({ fnLoad($0) }) else {
+            guard let ptr = modelDir.withCString({ self.fnLoad($0) }) else {
                 return false
             }
-            enginePtr = ptr
-            loadedModelDir = modelDir
+            self.enginePtr = ptr
+            self.loadedModelDir = modelDir
             return true
         }
     }
@@ -208,17 +275,28 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         appBundleId: String = "",
         maxTokens: Int32 = 192
     ) -> (text: String, audioMatchedTerms: [String], rescuedCount: Int)? {
-        guard !pcm16k.isEmpty, ensureModelLoaded(modelDir: modelDir) else { return nil }
+        guard !pcm16k.isEmpty else { return nil }
 
-        return lock.withLock {
-            guard let ptr = enginePtr else { return nil }
+        return worker.sync {
+            if self.enginePtr == nil || self.loadedModelDir != modelDir {
+                if let old = self.enginePtr {
+                    self.fnFree(old)
+                    self.enginePtr = nil
+                }
+                guard let loaded = modelDir.withCString({ self.fnLoad($0) }) else {
+                    return nil
+                }
+                self.enginePtr = loaded
+                self.loadedModelDir = modelDir
+            }
+            guard let ptr = self.enginePtr else { return nil }
             var frames: Int = 0
             guard let afPtr = pcm16k.withUnsafeBufferPointer({ buf in
-                fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
+                self.fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
             }), frames > 0 else {
                 return nil
             }
-            defer { fnFreeFloats(afPtr) }
+            defer { self.fnFreeFloats(afPtr) }
 
             let totalFloats = frames * 1024
             let afArray = Array(UnsafeBufferPointer(start: afPtr, count: totalFloats))
@@ -226,7 +304,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             // 2. Rust PersonalHarness retrieval (<1.2ms, zero Python)
             var hints: [String] = []
             var audioMatched: [String] = []
-            if let h = harness, !vocabPool.isEmpty {
+            if let h = self.harness, !vocabPool.isEmpty {
                 let res = h.retrieve(
                     audioFeatures: afArray,
                     frames: frames,
@@ -248,7 +326,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             }
 
             // 2.5 Dynamically toggle verbatim LoRA adapter (<5ms, zero model reload)
-            if let setLora = fnSetLora {
+            if let setLora = self.fnSetLora {
                 if mode == "verbatim", let loraPath = Self.locateVerbatimLoRAPath() {
                     _ = loraPath.withCString { setLora(ptr, $0, 1.0) }
                 } else {
@@ -259,12 +337,12 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             // 3. 28-layer 8-bit Qwen3 decode on Metal GPU
             guard let cText = language.withCString({ cLang in
                 sysPrompt.withCString { cSp in
-                    fnDecode(ptr, afPtr, frames, cLang, cSp, maxTokens)
+                    self.fnDecode(ptr, afPtr, frames, cLang, cSp, maxTokens)
                 }
             }) else {
                 return nil
             }
-            defer { fnFreeStr(cText) }
+            defer { self.fnFreeStr(cText) }
             let rawDecoded = String(cString: cText).trimmingCharacters(in: .whitespacesAndNewlines)
 
             // 4. Rust Audio-Phonetic Dual-Verified Post-Rescue (0.038ms)
@@ -289,19 +367,30 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         appBundleId: String = "",
         language: String = "Korean"
     ) -> (acousticVectors: Int, uniqueTerms: Int)? {
-        guard !pcm16k.isEmpty, let h = harness, ensureModelLoaded(modelDir: modelDir) else { return nil }
+        guard !pcm16k.isEmpty, let h = harness else { return nil }
         let targetTerms = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !targetTerms.isEmpty else { return nil }
 
-        return lock.withLock {
-            guard let ptr = enginePtr else { return nil }
+        return worker.sync {
+            if self.enginePtr == nil || self.loadedModelDir != modelDir {
+                if let old = self.enginePtr {
+                    self.fnFree(old)
+                    self.enginePtr = nil
+                }
+                guard let loaded = modelDir.withCString({ self.fnLoad($0) }) else {
+                    return nil
+                }
+                self.enginePtr = loaded
+                self.loadedModelDir = modelDir
+            }
+            guard let ptr = self.enginePtr else { return nil }
             var frames: Int = 0
             guard let afPtr = pcm16k.withUnsafeBufferPointer({ buf in
-                fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
+                self.fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
             }), frames > 0 else {
                 return nil
             }
-            defer { fnFreeFloats(afPtr) }
+            defer { self.fnFreeFloats(afPtr) }
 
             let afArray = Array(UnsafeBufferPointer(start: afPtr, count: frames * 1024))
             h.learn(
@@ -315,7 +404,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                 app: appBundleId,
                 lang: language
             )
-            _ = h.save(to: harnessStatePath)
+            _ = h.save(to: self.harnessStatePath)
             let st = h.stats()
             return (st.acousticVectors, st.uniqueTerms)
         }
