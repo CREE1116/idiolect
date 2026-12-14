@@ -1678,7 +1678,17 @@ final class DictationCoordinator {
         do {
             try await idiolectMLXSpeech.triggerPersonalTraining()
             await refreshMLXStatus()
-            ensurePersonalTrainingPolling()
+            if NativeMLXSpeechEngine.isRuntimeAvailable {
+                recentlyCompletedPersonalTraining = true
+                personalTrainingCompletionTask?.cancel()
+                personalTrainingCompletionTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(6000))
+                    guard let self, !Task.isCancelled else { return }
+                    self.recentlyCompletedPersonalTraining = false
+                }
+            } else {
+                ensurePersonalTrainingPolling()
+            }
         } catch {
             mlxLastError = error.localizedDescription
         }

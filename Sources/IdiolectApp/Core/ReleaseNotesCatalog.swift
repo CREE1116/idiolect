@@ -14,6 +14,14 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.3",
+            date: "2026-12-15",
+            headline: "목소리 적응 학습 네이티브 인프로세스 연동",
+            highlights: [
+                "목소리 적응 화면에서 '지금 학습하기'를 눌렀을 때 이전 HTTP 데몬에 연결하려다 실패하던 문제를 수정해, 네이티브 Rust 개인화 하네스가 즉시 발음 기억을 동기화·저장하도록 연결했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.2",
             date: "2026-12-15",
             headline: "네이티브 MLX 전용 단일 OS 스레드 고정(스레드 로컬 스트림 오류 해결)",

@@ -419,4 +419,22 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         harness?.clear()
         try? FileManager.default.removeItem(atPath: harnessStatePath)
     }
+
+    /// Saves the current Rust PersonalHarness memory state to disk and returns the formatted timestamp.
+    func syncPersonalMemory() -> String {
+        _ = harness?.save(to: harnessStatePath)
+        let df = DateFormatter()
+        df.dateFormat = "MM-dd HH:mm"
+        return df.string(from: Date())
+    }
+
+    var lastAdaptedAtLabel: String {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: harnessStatePath),
+              let modDate = attrs[.modificationDate] as? Date else {
+            return ""
+        }
+        let df = DateFormatter()
+        df.dateFormat = "MM-dd HH:mm"
+        return df.string(from: modDate)
+    }
 }

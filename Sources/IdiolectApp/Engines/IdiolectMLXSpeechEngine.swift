@@ -292,6 +292,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             let native = getOrCreateNativeEngine()
             let nativeLoaded = (native?.isModelLoaded ?? false) && modelValid
             let nativeRagTerms = native?.uniqueTermCount ?? 0
+            let lastAdapted = native?.lastAdaptedAtLabel ?? ""
             return IdiolectMLXRuntimeStatus(
                 runtimeInstalled: true,
                 pythonFound: true,
@@ -310,7 +311,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 personalTrainStep: 0,
                 personalTrainTotalSteps: 0,
                 personalTrainLoss: 0.0,
-                lastPersonalTrainAt: "",
+                lastPersonalTrainAt: lastAdapted,
                 acousticRagCount: nativeRagTerms,
                 diagnosticDetail: nil
             )
@@ -917,6 +918,14 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
     }
 
     func triggerPersonalTraining() async throws {
+        // Zero-Python Native MLX + Rust PersonalHarness learns continuously online in real time;
+        // sync and persist the harness state directly in-process without any HTTP daemon.
+        if NativeMLXSpeechEngine.isRuntimeAvailable, let native = getOrCreateNativeEngine() {
+            let ts = native.syncPersonalMemory()
+            mlxLogger.info("Native Rust personal memory synced in-process at \(ts)")
+            return
+        }
+
         let cfg = lock.withLock { config }
         try await ensureDaemonAndWarmup()
         let url = URL(string: "http://127.0.0.1:\(cfg.port)/train_personal")!
