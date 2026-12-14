@@ -900,40 +900,45 @@
       const endY = (slotRect.top - stickyRect.top) + slotRect.height / 2;
       const endScale = slotRect.width / 420;
 
-      // Shrink & glide (p: 0.02 -> 0.74)
-      const moveP = easeInOutCubic(clamp01((p - 0.02) / 0.72));
+      // Phase 1 (p: 0.02 -> 0.30): Happy "Woof!" hop & single crisp head shake in place (NO shrinking yet)
+      const barkP = clamp01((p - 0.02) / 0.28);
+      const barkEnv = Math.sin(barkP * Math.PI);
+      const barkHopY = -14 * barkEnv;
+      const barkPopScale = 1 + 0.06 * barkEnv;
+      const wagDeg = (p >= 0.02 && p <= 0.30)
+        ? Math.sin(barkP * Math.PI * 2) * 11 * barkEnv
+        : 0;
+
+      // Phase 2 (p: 0.32 -> 0.80): Shake is done; glide & shrink cleanly into the hero slot
+      const moveP = easeInOutCubic(clamp01((p - 0.32) / 0.48));
       const x = startX + (endX - startX) * moveP;
-      const y = startY + (endY - startY) * moveP;
-      const scale = startScale + (endScale - startScale) * moveP;
+      const y = startY + barkHopY + (endY - startY) * moveP;
+      const scale = (startScale + (endScale - startScale) * moveP) * barkPopScale;
 
       mascotEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+      rotatorEl.style.transform = `rotate(${wagDeg.toFixed(2)}deg)`;
 
-      // Smile + perk ears + wag head left-right-left while shrinking
-      const wagWindow = clamp01((p - 0.04) / 0.68);
-      const isSmiling = p > 0.05 && p < 0.78;
+      // Smile & perk ears during the "Woof!" greeting
+      const isSmiling = p > 0.03 && p < 0.34;
       if (!clickTimer) {
         mascotEl.classList.toggle('smiling', isSmiling);
       }
 
-      const wagEnv = Math.sin(wagWindow * Math.PI);
-      const wagDeg = Math.sin(wagWindow * Math.PI * 4) * 14 * wagEnv;
-      rotatorEl.style.transform = `rotate(${wagDeg.toFixed(2)}deg)`;
-
-      // Trigger spatial soundwave rings once as it starts smiling & shrinking
-      if (p > 0.12 && p < 0.7 && !ringTriggered) {
+      // Trigger spatial soundwave rings right at the "Woof!" peak
+      if (p > 0.08 && p < 0.34 && !ringTriggered) {
         ringTriggered = true;
         pulseRings();
-      } else if (p < 0.03) {
+      } else if (p < 0.02) {
         ringTriggered = false;
       }
 
       // Opening scroll cue fades out quickly
-      const cueOut = clamp01(p / 0.16);
+      const cueOut = clamp01(p / 0.14);
       introCueEl.style.opacity = (1 - cueOut).toFixed(3);
       introCueEl.style.pointerEvents = cueOut > 0.5 ? 'none' : 'auto';
 
-      // Original hero copy & CTA smoothly reveal as the dog settles into its slot (p: 0.48 -> 0.88)
-      const copyP = easeOutCubic(clamp01((p - 0.48) / 0.40));
+      // Original hero copy & CTA smoothly reveal as the dog settles into its slot (p: 0.54 -> 0.90)
+      const copyP = easeOutCubic(clamp01((p - 0.54) / 0.36));
       copyBlockEl.style.opacity = copyP.toFixed(3);
       copyBlockEl.style.transform = `translate3d(0, ${(30 * (1 - copyP)).toFixed(1)}px, 0)`;
       copyBlockEl.style.pointerEvents = copyP > 0.35 ? 'auto' : 'none';
