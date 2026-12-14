@@ -67,7 +67,7 @@ struct OverviewPlaygroundView: View {
                 zh: "正在适应你的发音与表达习惯 (\(step)/\(total))"
             )
         }
-        let key = coordinator.hotkeyBinding.displayLabel
+        let key = coordinator.hotkeyBinding.localizedLabel(lang: coordinator.uiLanguage)
         if coordinator.mlxRuntimeStatus.personalLoraActive {
             return coordinator.t(
                 "내 말투와 어휘를 기억하고 있어요. \(key) 키로 바로 말해보세요.",
@@ -370,11 +370,12 @@ struct OverviewPlaygroundView: View {
                     ))
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(IdiolectTheme.textSecondary)
+                    let keyLabel = coordinator.hotkeyBinding.localizedLabel(lang: coordinator.uiLanguage)
                     Text(coordinator.t(
-                        "\(coordinator.hotkeyBinding.displayLabel) 키를 누르고 아무 앱에서나 말하면 이곳에 차곡차곡 쌓입니다.",
-                        "Hold \(coordinator.hotkeyBinding.displayLabel) and speak in any app — your dictations will appear here.",
-                        ja: "\(coordinator.hotkeyBinding.displayLabel) キーを押して任意のアプリで話すと、ここに履歴が残ります。",
-                        zh: "在任意应用中按住 \(coordinator.hotkeyBinding.displayLabel) 键说话，记录都会显示在这里。"
+                        "\(keyLabel) 키를 누르고 아무 앱에서나 말하면 이곳에 차곡차곡 쌓입니다.",
+                        "Hold \(keyLabel) and speak in any app — your dictations will appear here.",
+                        ja: "\(keyLabel) キーを押して任意のアプリで話すと、ここに履歴が残ります。",
+                        zh: "在任意应用中按住 \(keyLabel) 键说话，记录都会显示在这里。"
                     ))
                         .font(.system(size: 12.5))
                         .foregroundStyle(IdiolectTheme.textMuted)
@@ -395,6 +396,8 @@ struct OverviewPlaygroundView: View {
                 }
             }
         }
+        .frame(maxWidth: 920, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear {
             coordinator.refreshPermissions()
         }

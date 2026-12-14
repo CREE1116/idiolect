@@ -108,6 +108,64 @@ struct IdiolectGhostButton: View {
     }
 }
 
+/// Compact icon button with instant hover highlight and crisp floating tooltip label.
+struct IdiolectIconTooltipButton: View {
+    let systemImage: String
+    let tooltip: String
+    var destructive: Bool = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(
+                    isHovered
+                        ? (destructive ? IdiolectTheme.statusAmber : IdiolectTheme.textPrimary)
+                        : IdiolectTheme.textMuted
+                )
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isHovered ? IdiolectTheme.selectionFill : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(tooltip)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
+        .overlay(alignment: .top) {
+            if isHovered {
+                Text(tooltip)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(IdiolectTheme.textPrimary)
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(IdiolectTheme.surfaceElevated)
+                            .shadow(color: Color.black.opacity(0.22), radius: 6, y: 2)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(IdiolectTheme.borderHairline, lineWidth: 0.8)
+                    )
+                    .offset(y: -30)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .zIndex(isHovered ? 50 : 0)
+    }
+}
+
 struct IdiolectTextField: View {
     let placeholder: String
     @Binding var text: String
@@ -336,6 +394,7 @@ struct IdiolectSectionHeader: View {
 struct HotkeyRecorderControl: View {
     @Binding var binding: HotkeyBinding
     let hotkeyManager: HotkeyManager
+    var uiLanguage: AppUILanguage = .system
 
     @State private var isRecording = false
     @State private var pendingModifierKeyCode: UInt16?
@@ -353,17 +412,17 @@ struct HotkeyRecorderControl: View {
                 HStack(spacing: 7) {
                     if isRecording {
                         IdiolectStatusDot(tone: .warning)
-                        Text("원하는 키 또는 조합을 누르세요 (Esc 취소)")
+                        Text(L10n.t("원하는 키 또는 조합을 누르세요 (Esc 취소)", "Press any key or combo (Esc to cancel)", ja: "キーまたは組み合わせを押してください (Escでキャンセル)", zh: "按下任意键或组合键 (Esc取消)", lang: uiLanguage))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(IdiolectTheme.textPrimary)
                     } else {
                         Image(systemName: "keyboard")
                             .font(.system(size: 11.5))
                             .foregroundStyle(IdiolectTheme.textSecondary)
-                        Text(binding.displayLabel)
+                        Text(binding.localizedLabel(lang: uiLanguage))
                             .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundStyle(IdiolectTheme.textPrimary)
-                        Text("클릭해 변경")
+                        Text(L10n.t("클릭해 변경", "Click to change", ja: "クリックで変更", zh: "点击修改", lang: uiLanguage))
                             .font(.system(size: 11))
                             .foregroundStyle(IdiolectTheme.textMuted)
                     }
@@ -386,7 +445,7 @@ struct HotkeyRecorderControl: View {
             .buttonStyle(.plain)
 
             if binding != .defaultRightOption && !isRecording {
-                IdiolectGhostButton(title: "기본값") {
+                IdiolectGhostButton(title: L10n.t("기본값", "Reset", ja: "デフォルト", zh: "恢复默认", lang: uiLanguage)) {
                     binding = .defaultRightOption
                 }
             }

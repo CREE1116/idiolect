@@ -396,6 +396,7 @@ struct PcmSummaryData: Codable, Sendable {
 enum HudPlacement: String, Codable, CaseIterable, Identifiable, Sendable {
     case notch
     case bottom
+    case menuBarOnly
 
     var id: String { rawValue }
 
@@ -403,6 +404,15 @@ enum HudPlacement: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .notch: return "상단 노치"
         case .bottom: return "하단 캡슐"
+        case .menuBarOnly: return "메뉴바만"
+        }
+    }
+
+    func localizedLabel(lang: AppUILanguage) -> String {
+        switch self {
+        case .notch: return L10n.t("상단 노치", "Top Notch", ja: "上部ノッチ", zh: "顶部刘海", lang: lang)
+        case .bottom: return L10n.t("하단 캡슐", "Bottom Pill", ja: "下部カプセル", zh: "底部胶囊", lang: lang)
+        case .menuBarOnly: return L10n.t("메뉴바만", "Menu Bar Only", ja: "メニューバーのみ", zh: "仅菜单栏", lang: lang)
         }
     }
 }
@@ -449,6 +459,23 @@ struct HotkeyBinding: Codable, Equatable, Sendable {
     )
 
     var shortHint: String { displayLabel }
+
+    func localizedLabel(lang: AppUILanguage) -> String {
+        if isModifierOnly {
+            switch keyCode {
+            case 61: return L10n.t("우측 ⌥ Option", "Right ⌥ Option", ja: "右 ⌥ Option", zh: "右 ⌥ Option", lang: lang)
+            case 58: return L10n.t("좌측 ⌥ Option", "Left ⌥ Option", ja: "左 ⌥ Option", zh: "左 ⌥ Option", lang: lang)
+            case 54: return L10n.t("우측 ⌘ Command", "Right ⌘ Command", ja: "右 ⌘ Command", zh: "右 ⌘ Command", lang: lang)
+            case 55: return L10n.t("좌측 ⌘ Command", "Left ⌘ Command", ja: "左 ⌘ Command", zh: "左 ⌘ Command", lang: lang)
+            case 62: return L10n.t("우측 ⌃ Control", "Right ⌃ Control", ja: "右 ⌃ Control", zh: "右 ⌃ Control", lang: lang)
+            case 59: return L10n.t("좌측 ⌃ Control", "Left ⌃ Control", ja: "左 ⌃ Control", zh: "左 ⌃ Control", lang: lang)
+            case 60: return L10n.t("우측 ⇧ Shift", "Right ⇧ Shift", ja: "右 ⇧ Shift", zh: "右 ⇧ Shift", lang: lang)
+            case 56: return L10n.t("좌측 ⇧ Shift", "Left ⇧ Shift", ja: "左 ⇧ Shift", zh: "左 ⇧ Shift", lang: lang)
+            default: return displayLabel
+            }
+        }
+        return displayLabel
+    }
 
     static func keyName(for keyCode: UInt16) -> String {
         switch keyCode {

@@ -183,14 +183,89 @@ private enum SelfTestRunner {
 @MainActor
 final class IdiolectAppDelegate: NSObject, NSApplicationDelegate {
     var coordinator: DictationCoordinator?
+    private var statusItem: NSStatusItem?
+    private var popover: NSPopover?
 
     func applicationDidFinishLaunching(_: Notification) {
+        setupStatusBarPopover()
         guard let coordinator else { return }
         if coordinator.shouldAutoPresentOnboarding {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(150))
                 AppWindowManager.shared.showOnboarding(coordinator: coordinator)
             }
+        }
+    }
+
+    private func setupStatusBarPopover() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            button.target = self
+            button.action = #selector(toggleStatusPopover(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        statusItem = item
+
+        let pop = NSPopover()
+        pop.behavior = .transient
+        pop.animates = true
+        if let coordinator {
+            let hosting = NSHostingController(rootView: MenuBarPopoverView(coordinator: coordinator))
+            hosting.sizingOptions = .preferredContentSize
+            pop.contentViewController = hosting
+        } else {
+            let hosting = NSHostingController(rootView: Text("Idiolect 코어 초기화 실패").padding())
+            hosting.sizingOptions = .preferredContentSize
+            pop.contentViewController = hosting
+        }
+        popover = pop
+
+        updateStatusIcon()
+        observeStatusIconState()
+    }
+
+    private func observeStatusIconState() {
+        guard let coordinator else { return }
+        withObservationTracking {
+            _ = coordinator.phase
+            _ = coordinator.isPersonalTrainingActive
+            _ = coordinator.personalTrainingProgress
+            _ = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.updateStatusIcon()
+                self?.observeStatusIconState()
+            }
+        }
+    }
+
+    private func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        if let coordinator, coordinator.isPersonalTrainingActive {
+            let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
+            let progress = total > 0 ? coordinator.personalTrainingProgress : 0.15
+            button.image = IdiolectTheme.menuBarDogIcon(active: false, progress: progress)
+        } else {
+            let active: Bool
+            if let coordinator {
+                switch coordinator.phase {
+                case .recording, .refining, .injecting: active = true
+                default: active = false
+                }
+            } else {
+                active = false
+            }
+            button.image = IdiolectTheme.menuBarDogIcon(active: active)
+        }
+    }
+
+    @objc private func toggleStatusPopover(_ sender: AnyObject?) {
+        guard let button = statusItem?.button, let popover else { return }
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
         }
     }
 
@@ -230,6 +305,13 @@ struct IdiolectApp: App {
             exit(exitCode)
         }
 
+        if let snapIdx = CommandLine.arguments.firstIndex(of: "--render-snapshots"),
+           snapIdx + 1 < CommandLine.arguments.count {
+            let outDir = URL(fileURLWithPath: CommandLine.arguments[snapIdx + 1], isDirectory: true)
+            Self.renderStudioSnapshots(to: outDir)
+            exit(0)
+        }
+
         if let bridge = try? RustBridge() {
             let coord = DictationCoordinator(bridge: bridge)
             _coordinator = State(initialValue: coord)
@@ -238,31 +320,46 @@ struct IdiolectApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
-            if let coordinator {
-                MenuBarPopoverView(coordinator: coordinator)
-            } else {
-                Text("Idiolect 코어 초기화 실패")
-                    .padding()
-            }
-        } label: {
-            if let coordinator, coordinator.isPersonalTrainingActive {
-                let total = coordinator.mlxRuntimeStatus.personalTrainTotalSteps
-                let progress = total > 0 ? coordinator.personalTrainingProgress : 0.15
-                Image(nsImage: IdiolectTheme.menuBarDogIcon(active: false, progress: progress))
-            } else {
-                Image(nsImage: IdiolectTheme.menuBarDogIcon(active: isMenuBarActive))
-            }
+        Settings {
+            EmptyView()
         }
-        .menuBarExtraStyle(.window)
     }
 
-    private var isMenuBarActive: Bool {
-        guard let coordinator else { return false }
-        if coordinator.isPersonalTrainingActive { return true }
-        switch coordinator.phase {
-        case .recording, .refining, .injecting: return true
-        default: return false
+    @MainActor
+    private static func renderStudioSnapshots(to outDir: URL) {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: outDir, withIntermediateDirectories: true)
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+
+        guard let bridge = try? RustBridge() else { return }
+        let coord = DictationCoordinator(bridge: bridge, isHeadlessTest: true)
+        coord.uiLanguage = .korean
+
+        let specs: [(StudioTab, String)] = [
+            (.personalization, "vocabulary.png"),
+            (.writingStyle, "writing-style.png"),
+            (.inputSettings, "input-keys.png"),
+        ]
+        let size = NSSize(width: 1000, height: 680)
+        for (tab, filename) in specs {
+            let view = IdiolectStudioView(coordinator: coord, initialTab: tab)
+                .frame(width: size.width, height: size.height)
+                .background(IdiolectTheme.canvasBg)
+                .preferredColorScheme(.dark)
+            let hosting = NSHostingView(rootView: view)
+            hosting.appearance = NSAppearance(named: .darkAqua)
+            hosting.frame = NSRect(origin: .zero, size: size)
+            hosting.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
+            hosting.layoutSubtreeIfNeeded()
+
+            guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { continue }
+            hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            if let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: outDir.appendingPathComponent(filename))
+            }
         }
     }
 }

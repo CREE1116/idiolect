@@ -3,6 +3,7 @@ import SwiftUI
 enum StudioTab: String, CaseIterable, Identifiable {
     case overview
     case personalization
+    case writingStyle
     case voiceAdaptation
     case inputSettings
     case modelSettings
@@ -16,7 +17,9 @@ enum StudioTab: String, CaseIterable, Identifiable {
         case .overview:
             return coordinator.t("홈", "Home", ja: "ホーム", zh: "首页")
         case .personalization:
-            return coordinator.t("단어 · 문체", "Words & Style", ja: "単語・スタイル", zh: "词库与文风")
+            return coordinator.t("단어장", "Vocabulary", ja: "単語帳", zh: "词库")
+        case .writingStyle:
+            return coordinator.t("문체 · 문장부호", "Style & Punctuation", ja: "文体・句読点", zh: "文风与标点")
         case .voiceAdaptation:
             return coordinator.t("목소리 학습", "Voice Learning", ja: "声の学習", zh: "语音适应")
         case .inputSettings:
@@ -32,6 +35,7 @@ enum StudioTab: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "circle.grid.2x2"
         case .personalization: return "text.book.closed"
+        case .writingStyle: return "text.quote"
         case .voiceAdaptation: return "wand.and.stars"
         case .inputSettings: return "keyboard"
         case .modelSettings: return "cpu"
@@ -39,7 +43,7 @@ enum StudioTab: String, CaseIterable, Identifiable {
         }
     }
 
-    static let studioTabs: [StudioTab] = [.overview, .personalization, .voiceAdaptation]
+    static let studioTabs: [StudioTab] = [.overview, .personalization, .writingStyle, .voiceAdaptation]
     static let settingsTabs: [StudioTab] = [.inputSettings, .modelSettings, .privacySettings]
 }
 
@@ -96,7 +100,7 @@ struct IdiolectStudioView: View {
                 sidebarFooter
             }
             .padding(12)
-            .frame(width: 224)
+            .frame(width: 204)
             .frame(maxHeight: .infinity)
             .background(IdiolectTheme.surfaceSidebar)
 
@@ -112,7 +116,12 @@ struct IdiolectStudioView: View {
                         onNavigate: { selectedTab = $0 }
                     )
                 case .personalization:
-                    PersonalizationView(coordinator: coordinator)
+                    PersonalizationView(
+                        coordinator: coordinator,
+                        onOpenVoiceAdaptation: { selectedTab = .voiceAdaptation }
+                    )
+                case .writingStyle:
+                    WritingStyleView(coordinator: coordinator)
                 case .voiceAdaptation:
                     VoiceAdaptationView(
                         coordinator: coordinator,
@@ -201,6 +210,9 @@ struct IdiolectStudioView: View {
                     .padding(.vertical, 1.5)
                     .background(Capsule().fill(IdiolectTheme.statusEmerald))
             }
+
+        case .writingStyle:
+            EmptyView()
 
         case .voiceAdaptation:
             if coordinator.mlxRuntimeStatus.isTrainingPersonal {
@@ -348,33 +360,24 @@ struct IdiolectStudioView: View {
                 .buttonStyle(.plain)
             }
 
-            // Quiet bottom status strip: active engine + hotkey
-            Button {
-                selectedTab = .modelSettings
-            } label: {
-                HStack(spacing: 7) {
-                    IdiolectStatusDot(tone: coordinator.eventTapActive ? .active : .warning)
-                    Text(coordinator.speechEngineKind.shortBadge)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(IdiolectTheme.textSecondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    IdiolectKeycap(text: coordinator.hotkeyBinding.shortHint)
+            // Subtle, quiet footer line (no distracting status card/dot in normal state)
+            HStack(spacing: 6) {
+                Text("v\(AppUpdateChecker.currentVersion)")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(IdiolectTheme.textMuted.opacity(0.7))
+                Spacer()
+                Button {
+                    selectedTab = .inputSettings
+                } label: {
+                    Text(coordinator.hotkeyBinding.localizedLabel(lang: coordinator.uiLanguage))
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(IdiolectTheme.textMuted)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(IdiolectTheme.surfaceCard)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(IdiolectTheme.borderHairline, lineWidth: 0.8)
-                        )
-                )
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .help(coordinator.t("단축키 설정으로 이동", "Open shortcut settings"))
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
     }
 }

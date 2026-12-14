@@ -33,7 +33,7 @@ final class AppWindowManager: NSObject, NSWindowDelegate {
 
         let window = makeWindow(
             title: "Idiolect 시작하기",
-            size: NSSize(width: 600, height: 460),
+            size: NSSize(width: 640, height: 560),
             resizable: false,
             rootView: view
         )
@@ -73,11 +73,14 @@ final class AppWindowManager: NSObject, NSWindowDelegate {
 
         let window = makeWindow(
             title: "Idiolect Studio",
-            size: NSSize(width: 960, height: 650),
+            size: NSSize(width: 1000, height: 680),
             resizable: true,
             rootView: view
         )
-        window.minSize = NSSize(width: 860, height: 580)
+        let minStudioSize = NSSize(width: 880, height: 600)
+        window.contentMinSize = minStudioSize
+        window.minSize = minStudioSize
+        window.collectionBehavior.insert(.fullScreenPrimary)
         let controller = NSWindowController(window: window)
         studioController = controller
         controller.showWindow(nil)
@@ -112,6 +115,7 @@ final class AppWindowManager: NSObject, NSWindowDelegate {
         window.delegate = self
 
         let hosting = NSHostingView(rootView: rootView)
+        hosting.sizingOptions = []
         hosting.frame = NSRect(origin: .zero, size: size)
         window.contentView = hosting
         return window

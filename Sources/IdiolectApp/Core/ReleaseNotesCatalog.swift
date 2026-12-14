@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.0-preview",
+            date: "2026-12-14",
+            headline: "적응형 개인화 하네스 v0.3 · 문체 전용 탭 및 UI 전면 개편 (Preview)",
+            highlights: [
+                "멀티스케일 Two-Tower v0.3(윈도우 4/6/9 + Z-score 피크 가드)와 음절 비례 가변 오디오 슬라이싱을 적용해 고유명사 검색 정확도와 발음 기억 품질을 대폭 끌어올렸습니다",
+                "오인식 밀어내기(Contrastive Push), Empirical Bayes 횟수 적응형 Pull, 탄성 표준 발음 테더, Zero Hard-Drop K=3 온라인 K-means 통합 및 Self-Verify 롤백 게이트로 장기 사용 드리프트를 방지합니다",
+                "오디오·음소 이중 검증 Post-Rescue, 한국어 2글자 교정 단어 자동 학습, Lexical/ProseMirror 리치 에디터(Muse 등) AX 앵커 탐색과 PCM 버퍼 25초 연장을 반영했습니다",
+                "스튜디오에 '문체 · 문장부호' 전용 탭을 신설하고 단어장·입력·모델·개인정보 설정 화면을 전면 정리했으며, HUD '메뉴바만' 모드와 4개국어 단축키 라벨을 추가했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.5.8",
             date: "2026-12-09",
             headline: "모델 다운로드 실시간 진행률 · 데몬 동시 기동 충돌 수정 · 런타임 상태 정합성 보강",

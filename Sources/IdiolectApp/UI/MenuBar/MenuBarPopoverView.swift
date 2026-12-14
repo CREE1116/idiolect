@@ -197,6 +197,7 @@ struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 280)
+        .fixedSize(horizontal: false, vertical: true)
         .background(IdiolectTheme.canvasBg)
         .task {
             await coordinator.refreshMLXStatus()

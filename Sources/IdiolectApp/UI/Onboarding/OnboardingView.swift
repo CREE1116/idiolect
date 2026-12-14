@@ -56,20 +56,23 @@ struct OnboardingView: View {
             .padding(.top, 18)
             .padding(.bottom, 10)
 
-            Group {
-                if step == 0 {
-                    languageSelectionStep
-                } else if step == 1 {
-                    permissionsStep
-                } else if step == 2 {
-                    engineAndHotkeyStep
-                } else {
-                    voiceCalibrationStep
+            ScrollView(.vertical, showsIndicators: false) {
+                Group {
+                    if step == 0 {
+                        languageSelectionStep
+                    } else if step == 1 {
+                        permissionsStep
+                    } else if step == 2 {
+                        engineAndHotkeyStep
+                    } else {
+                        voiceCalibrationStep
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 12)
 
             Divider().overlay(IdiolectTheme.borderHairline)
 

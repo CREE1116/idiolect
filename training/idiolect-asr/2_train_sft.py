@@ -27,6 +27,7 @@ import numpy as np
 import soundfile as sf
 from mlx.utils import tree_flatten, tree_map
 from mlx_audio.stt import load as load_stt
+from mlx_lm.tuner.lora import LoRALinear
 from mlx_lm.tuner.utils import linear_to_lora_layers
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -106,6 +107,7 @@ def main():
     parser.add_argument("--grad-accum", type=int, default=8)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--augment", action="store_true", help="Apply speed/noise/muffle augmentation to 50% of train audio")
+    parser.add_argument("--warm-start-scale", default="", help="Optional prior scale (e.g. v0.6) to fuse into base weights before attaching new LoRA")
     args = parser.parse_args()
 
     manifest_path = DATA_DIR / f"manifest_{args.scale}.json"
@@ -132,6 +134,27 @@ def main():
             print(f"      precomputed {i}/{len(manifest['train'])} ({time.perf_counter() - t_pre:.1f}s)")
     eval_cached = [encode_sample(model, item, eos_id, aug_rng=None) for item in manifest["eval"]]
     print(f"[SFT] Precompute complete in {time.perf_counter() - t_pre:.1f}s")
+
+    # Optional Warm-Start: fuse a previous SFT LoRA (e.g. v0.6) into base weights before new LoRA
+    if args.warm_start_scale:
+        ws_meta_path = CKPT_DIR / f"sft_meta_{args.warm_start_scale}.json"
+        ws_meta = json.loads(ws_meta_path.read_text(encoding="utf-8"))
+        ws_cfg = dict(ws_meta["lora_config"])
+        ws_cfg["dropout"] = 0.0
+        linear_to_lora_layers(model.model, num_layers=len(model.model.layers), config=ws_cfg)
+        model.model.load_weights(ws_meta["adapter_path"], strict=False)
+        mx.eval(model.parameters())
+        fused = 0
+        for name, module in model.model.named_modules():
+            if isinstance(module, LoRALinear):
+                parts = name.split(".")
+                parent = model.model
+                for p in parts[:-1]:
+                    parent = parent[int(p)] if p.isdigit() else getattr(parent, p)
+                setattr(parent, parts[-1], module.fuse())
+                fused += 1
+        mx.eval(model.parameters())
+        print(f"[SFT] Warm-started from '{args.warm_start_scale}': fused {fused} LoRA layers into base decoder.")
 
     # Freeze entire model, attach LoRA ONLY to Qwen3 LLM decoder
     model.freeze()
@@ -171,8 +194,9 @@ def main():
         losses = [float(loss_fn(model.model, ex).item()) for ex in eval_cached]
         return sum(losses) / max(1, len(losses))
 
-    best_val = eval_val_loss()
-    print(f"[SFT] Initial val_loss={best_val:.4f}")
+    init_val = eval_val_loss()
+    best_val = float("inf")
+    print(f"[SFT] Initial val_loss={init_val:.4f}")
 
     rng = np.random.default_rng(args.seed)
     t_train = time.perf_counter()
@@ -202,6 +226,10 @@ def main():
             if step_i % 200 == 0:
                 recent = sum(ep_losses[-200:]) / len(ep_losses[-200:])
                 print(f"      Epoch {ep} [{step_i}/{len(order)}] recent_loss={recent:.4f} elapsed={time.perf_counter()-t_train:.1f}s")
+            if step_i % 6000 == 0:
+                weights = dict(tree_flatten(model.model.trainable_parameters()))
+                mx.save_safetensors(str(CKPT_DIR / f"sft_lora_{args.scale}_step{step_i}.safetensors"), weights)
+                print(f"      -> Saved periodic checkpoint at step {step_i}")
 
         if accum_grads is not None:
             optimizer.update(model.model, tree_map(lambda g: g / accum_count, accum_grads))
@@ -217,11 +245,18 @@ def main():
             mx.save_safetensors(str(adapter_path), weights)
             print(f"      -> Saved new best SFT checkpoint (val_loss={best_val:.4f}) -> {adapter_path.name}")
 
+    if not adapter_path.exists():
+        weights = dict(tree_flatten(model.model.trainable_parameters()))
+        mx.save_safetensors(str(adapter_path), weights)
+        print(f"      -> Saved final SFT checkpoint -> {adapter_path.name}")
+
     meta = {
         "model": args.model,
         "scale": args.scale,
+        "warm_start_scale": args.warm_start_scale or None,
         "lora_config": lora_cfg,
         "epochs": args.epochs,
+        "init_val_loss": round(init_val, 4),
         "best_val_loss": round(best_val, 4),
         "train_time_s": round(time.perf_counter() - t_train, 1),
         "peak_memory_gb": round(mx.get_peak_memory() / 1e9, 2),

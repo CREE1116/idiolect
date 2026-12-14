@@ -6,6 +6,10 @@ struct SettingsPrivacyAdvancedView: View {
     var onOpenOnboarding: () -> Void = {}
 
     @State private var exportedPathMessage: String?
+    @State private var showWipeRuntimeConfirm = false
+    @State private var showWipeAllConfirm = false
+    @State private var isWiping = false
+    @State private var wipeResultMessage: String?
 
     var body: some View {
         ScrollView {
@@ -65,10 +69,7 @@ struct SettingsPrivacyAdvancedView: View {
 
                 // Card 2: Privacy & Local Utterance History (Opt-in)
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle(isOn: Binding(
-                        get: { coordinator.snapshot.historyOptIn },
-                        set: { coordinator.setHistoryOptIn($0) }
-                    )) {
+                    HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(coordinator.t("로컬 발화 기록 저장", "Store Local Dictation History", ja: "ローカル発話履歴を保存", zh: "保存本地听写记录"))
                                 .font(.system(size: 13.5, weight: .semibold))
@@ -81,9 +82,17 @@ struct SettingsPrivacyAdvancedView: View {
                             ))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(IdiolectTheme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        Spacer(minLength: 12)
+                        Toggle("", isOn: Binding(
+                            get: { coordinator.snapshot.historyOptIn },
+                            set: { coordinator.setHistoryOptIn($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .controlSize(.small)
                     }
-                    .toggleStyle(.switch)
 
                     Divider().overlay(IdiolectTheme.borderHairline)
 
@@ -190,11 +199,88 @@ struct SettingsPrivacyAdvancedView: View {
                     }
                 }
                 .obsidianCard(padding: 18)
+
+                // Card 4: Clean Storage Reset (Runtime / Models / Voice Data)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(coordinator.t("저장소 · 초기화", "Storage & Cleanup"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+
+                    utilityRow(
+                        title: coordinator.t("런타임 · 모델 삭제", "Remove Runtime & Models"),
+                        detail: coordinator.t(
+                            "Python 가상환경과 모델(~1 GB)만 깔끔하게 지웁니다. 단어장과 목소리 학습 데이터는 유지됩니다.",
+                            "Removes the Python runtime and downloaded models (~1 GB). Keeps your vocabulary and voice data."
+                        ),
+                        buttonTitle: isWiping ? coordinator.t("삭제 중...", "Removing...") : coordinator.t("삭제", "Remove"),
+                        isDisabled: isWiping
+                    ) {
+                        showWipeRuntimeConfirm = true
+                    }
+
+                    Divider().overlay(IdiolectTheme.borderHairline)
+
+                    utilityRow(
+                        title: coordinator.t("런타임 · 모델 · 목소리 데이터 전체 초기화", "Reset Runtime, Models & Voice Data"),
+                        detail: coordinator.t(
+                            "앱을 제거하거나 처음부터 다시 시작할 때 런타임·모델·목소리 적응 데이터까지 한 번에 비웁니다.",
+                            "Clears runtime, models, and personal voice adaptation data in one step before uninstall or fresh start."
+                        ),
+                        buttonTitle: isWiping ? coordinator.t("초기화 중...", "Resetting...") : coordinator.t("전체 초기화", "Reset All"),
+                        isDisabled: isWiping
+                    ) {
+                        showWipeAllConfirm = true
+                    }
+
+                    if let wipeResultMessage {
+                        Text(wipeResultMessage)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
+                    }
+                }
+                .obsidianCard(padding: 18)
             }
             .padding(28)
             .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(IdiolectTheme.canvasBg)
+        .alert(
+            coordinator.t("런타임과 모델을 삭제할까요?", "Remove Runtime & Models?"),
+            isPresented: $showWipeRuntimeConfirm
+        ) {
+            Button(coordinator.t("취소", "Cancel"), role: .cancel) {}
+            Button(coordinator.t("삭제", "Remove"), role: .destructive) {
+                isWiping = true
+                Task {
+                    wipeResultMessage = await coordinator.wipeMLXRuntimeAndModels(includePersonalData: false)
+                    isWiping = false
+                }
+            }
+        } message: {
+            Text(coordinator.t(
+                "~/Library/Application Support/Idiolect/의 runtime과 Models 폴더를 삭제하고 Apple 기본 엔진으로 전환합니다.",
+                "Deletes the runtime and Models folders under Application Support and switches to Apple Speech."
+            ))
+        }
+        .alert(
+            coordinator.t("런타임·모델·목소리 데이터를 모두 초기화할까요?", "Reset Runtime, Models & Voice Data?"),
+            isPresented: $showWipeAllConfirm
+        ) {
+            Button(coordinator.t("취소", "Cancel"), role: .cancel) {}
+            Button(coordinator.t("전체 초기화", "Reset All"), role: .destructive) {
+                isWiping = true
+                Task {
+                    wipeResultMessage = await coordinator.wipeMLXRuntimeAndModels(includePersonalData: true)
+                    isWiping = false
+                }
+            }
+        } message: {
+            Text(coordinator.t(
+                "runtime, Models, personal_lora(목소리 적응·발음 기억 벡터) 폴더가 영구 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+                "Permanently deletes runtime, Models, and personal_lora (voice adaptation & acoustic memory). This cannot be undone."
+            ))
+        }
         .sheet(isPresented: $showReleaseNotesSheet) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {

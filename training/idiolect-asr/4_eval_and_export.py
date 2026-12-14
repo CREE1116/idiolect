@@ -168,7 +168,21 @@ def main():
     adapter_path = dpo_path if (args.use_dpo and dpo_path.exists()) else Path(sft_meta["adapter_path"])
 
     model = load_stt(args.model)
-    base_eval = eval_model(model, manifest["eval"], label="baseline")
+
+    ws_scale = sft_meta.get("warm_start_scale")
+    if ws_scale:
+        ws_meta = json.loads((CKPT_DIR / f"sft_meta_{ws_scale}.json").read_text(encoding="utf-8"))
+        ws_cfg = dict(ws_meta["lora_config"])
+        ws_cfg["dropout"] = 0.0
+        linear_to_lora_layers(model.model, num_layers=len(model.model.layers), config=ws_cfg)
+        model.model.load_weights(ws_meta["adapter_path"], strict=False)
+        mx.eval(model.parameters())
+        n_ws = fuse_lora_layers(model.model)
+        mx.eval(model.parameters())
+        print(f"[Export] Warm-start base '{ws_scale}' restored ({n_ws} LoRA layers fused).")
+
+    base_label = f"baseline_{ws_scale}" if ws_scale else "baseline"
+    base_eval = eval_model(model, manifest["eval"], label=base_label)
 
     lora_cfg = dict(sft_meta["lora_config"])
     lora_cfg["dropout"] = 0.0

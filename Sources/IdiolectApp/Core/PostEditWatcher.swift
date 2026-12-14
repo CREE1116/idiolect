@@ -123,13 +123,17 @@ final class PostEditWatcher {
             // 165 ticks * 120ms ~= 19.8s total watch window
             let maxTicks = 165
             let settleTicks = 9 // ~1.08s stillness ensures IME composition & backspacing finished
+            // Tolerate brief transient AX focus loss (e.g. macOS screenshot overlay Cmd+Shift+3/4/5, Spotlight, popovers)
+            // for up to ~3.0s before treating the target field as closed.
+            let maxNilGraceTicks = 25
+            var consecutiveNilTicks = 0
 
             for tick in 0..<maxTicks {
                 try? await Task.sleep(for: .milliseconds(120))
                 guard !Task.isCancelled else { return }
 
                 // Periodically refresh focused AX element (every ~0.6s) to handle Electron/web DOM swaps
-                let shouldRefreshAX = (tick % 5 == 4)
+                let shouldRefreshAX = (tick % 5 == 4) || (consecutiveNilTicks > 0)
                 let (currentVal, updatedEl) = Self.readValue(
                     anchor: anchor,
                     element: targetEl,
@@ -141,6 +145,10 @@ final class PostEditWatcher {
                 }
 
                 guard let currentVal else {
+                    consecutiveNilTicks += 1
+                    if consecutiveNilTicks < maxNilGraceTicks {
+                        continue
+                    }
                     if let pending = latestCandidate, Self.isReadyToCommit(candidate: pending, original: injectedTrimmed) {
                         commitOnce(pending, "field closed")
                     } else {
@@ -148,6 +156,7 @@ final class PostEditWatcher {
                     }
                     return
                 }
+                consecutiveNilTicks = 0
 
                 // Messenger Enter-to-send clears the input box right after user edited or accepted a sentence
                 if currentVal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PersonalizationView: View {
     @Bindable var coordinator: DictationCoordinator
+    var onOpenVoiceAdaptation: (() -> Void)? = nil
 
     enum ScopeSelection: Hashable {
         case global
@@ -48,21 +49,15 @@ struct PersonalizationView: View {
     @State private var searchText = ""
     @State private var showBuiltinSeeds = false
 
-    // Unified "+ 단어 추가" inputs
     @State private var newWord = ""
     @State private var newMisheard = ""
 
-    // Inline editing for recognition words
     @State private var editingVocabId: UUID?
     @State private var editingVocabText = ""
 
-    // Global custom fillers
-    @State private var newFiller = ""
-
-    // Add app popover
     @State private var showAddAppPopover = false
+    @State private var showRAGMapSheet = false
 
-    // Highlight newly learned items until user switches away
     @State private var highlightedVocabIds: Set<UUID> = []
     @State private var highlightedLexiconIds: Set<Int64> = []
 
@@ -73,313 +68,48 @@ struct PersonalizationView: View {
         }
     }
 
+    private var activeAppOverride: AppStyleOverride? {
+        if case .app(let bid) = selection {
+            return coordinator.snapshot.appOverrides.first(where: { $0.bundleId == bid })
+        }
+        return nil
+    }
+
+    private var activeApps: [AppStyleOverride] {
+        coordinator.snapshot.appOverrides
+            .filter { $0.bundleId != "com.leejongmin.idiolect" }
+            .sorted { a, b in
+                if a.useCount != b.useCount { return a.useCount > b.useCount }
+                return a.appName.localizedCaseInsensitiveCompare(b.appName) == .orderedAscending
+            }
+    }
+
     private func consumeUnseenForCurrentView() {
         highlightedVocabIds = coordinator.consumeUnseenVocab(scopeKey: activeScopeKey)
         highlightedLexiconIds = coordinator.consumeUnseenLexicon(scopeKey: activeScopeKey)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            IdiolectSectionHeader(
-                coordinator.t("단어 · 문체", "Words & Style", ja: "単語・スタイル", zh: "词库与文风"),
-                subtitle: coordinator.t(
-                    "자주 쓰는 단어와 고친 표현이 앱별로 차곡차곡 쌓이고, 앱별 전용 문체와 습관어를 함께 관리합니다.",
-                    "Manage your personal words, corrections, fillers, and per-app writing tone. Reused terms auto-promote to Global.",
-                    ja: "よく使う単語・修正表現・アプリ別スタイルをまとめて管理します。複数アプリで使われた単語は自動で共通に昇格します。",
-                    zh: "按应用管理个人词库、纠错规则与专属文风，跨应用高频词会自动提升为全局词库。"
-                )
-            )
-            .padding(.horizontal, 28)
-            .padding(.top, 24)
-            .padding(.bottom, 16)
-
-            Divider().overlay(IdiolectTheme.borderHairline)
-
-            HStack(spacing: 0) {
-                masterSidebar
-                    .frame(width: 218)
-
-                Divider().overlay(IdiolectTheme.borderHairline)
-
-                detailPane
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .onAppear {
-            consumeUnseenForCurrentView()
-        }
-        .onChange(of: selection) { _, _ in
-            editingVocabId = nil
-            searchText = ""
-            consumeUnseenForCurrentView()
-        }
+    private var isVectorMode: Bool {
+        coordinator.speechEngineKind == .idiolectMLX
     }
-
-    // MARK: - Left Master Sidebar (공용 + 사용한 앱)
 
     private func combinedCount(for scopeKey: String) -> Int {
         let vocabCount = coordinator.recognitionVocab.filter { $0.scopeKey == scopeKey }.count
+        if isVectorMode {
+            return vocabCount
+        }
         let lexCount = coordinator.snapshot.lexicon.filter { entry in
             entry.source != .builtinSeed && (scopeKey == RecognitionVocabEntry.globalScopeKey ? entry.appScope == nil : entry.appScope == scopeKey)
         }.count
         return vocabCount + lexCount
     }
 
-    private var masterSidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                masterRow(
-                    title: coordinator.t("공용", "Global", ja: "共通", zh: "全局"),
-                    subtitle: coordinator.t("모든 앱 기본", "All apps default", ja: "全アプリ共通", zh: "所有应用默认"),
-                    count: combinedCount(for: RecognitionVocabEntry.globalScopeKey),
-                    isSelected: selection == .global,
-                    hasNew: coordinator.hasUnseenPersonalization(scopeKey: RecognitionVocabEntry.globalScopeKey)
-                ) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(selection == .global ? IdiolectTheme.textPrimary : IdiolectTheme.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(IdiolectTheme.surfaceElevated))
-                } onTap: {
-                    selection = .global
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
+    var body: some View {
+        let scopeAppName = activeAppOverride?.appName ?? coordinator.t("공용", "Global", ja: "共通", zh: "全局")
+        let lexiconScope: String? = activeAppOverride?.bundleId
 
-            HStack {
-                Text(coordinator.t("사용한 앱", "Apps", ja: "使用したアプリ", zh: "已用应用"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(IdiolectTheme.textMuted)
-                Spacer()
-                Button {
-                    showAddAppPopover.toggle()
-                } label: {
-                    HStack(spacing: 2) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 9.5, weight: .semibold))
-                        Text(coordinator.t("추가", "Add", ja: "追加", zh: "添加"))
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
-                    .foregroundStyle(IdiolectTheme.textSecondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(IdiolectTheme.surfaceElevated))
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showAddAppPopover, arrowEdge: .trailing) {
-                    addAppPopoverContent
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 6)
-
-            ScrollView {
-                LazyVStack(spacing: 3) {
-                    if coordinator.snapshot.appOverrides.isEmpty {
-                        Text(coordinator.t(
-                            "다른 앱에서 말하면\n자동으로 이곳에 추가됩니다.",
-                            "Dictate in any app and it will\nappear here automatically.",
-                            ja: "他のアプリで話すと\n自動でここに追加されます。",
-                            zh: "在其他应用中说话后\n会自动添加到这里。"
-                        ))
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(IdiolectTheme.textMuted)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
-                            .padding(.horizontal, 12)
-                    } else {
-                        ForEach(coordinator.snapshot.appOverrides) { app in
-                            masterRow(
-                                title: app.appName,
-                                subtitle: app.useCustomStyle ? "전용 스타일" : app.category.displayName,
-                                count: combinedCount(for: app.bundleId),
-                                isSelected: selection == .app(app.bundleId),
-                                hasNew: coordinator.hasUnseenPersonalization(scopeKey: app.bundleId)
-                            ) {
-                                appIconView(bundleId: app.bundleId, fallbackCategory: app.category, size: 24)
-                            } onTap: {
-                                selection = .app(app.bundleId)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 16)
-            }
-        }
-        .background(IdiolectTheme.surfaceSidebar.opacity(0.45))
-    }
-
-    private var addAppPopoverContent: some View {
-        let candidates = coordinator.runningCandidateApps()
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(coordinator.t("실행 중인 앱 추가", "Add Running App", ja: "起動中のアプリを追加", zh: "添加运行中的应用"))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(IdiolectTheme.textPrimary)
-
-            if candidates.isEmpty {
-                Text(coordinator.t(
-                    "추가할 수 있는 실행 중인 앱이 없습니다.",
-                    "No eligible running apps found.",
-                    ja: "追加できる起動中アプリがありません。",
-                    zh: "没有可添加的运行中应用。"
-                ))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(IdiolectTheme.textMuted)
-                    .padding(.vertical, 8)
-            } else {
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(candidates, id: \.bundleId) { app in
-                            Button {
-                                coordinator.registerManualAppOverride(bundleId: app.bundleId, appName: app.appName)
-                                selection = .app(app.bundleId)
-                                showAddAppPopover = false
-                            } label: {
-                                HStack(spacing: 8) {
-                                    appIconView(bundleId: app.bundleId, fallbackCategory: .general, size: 20)
-                                    Text(app.appName)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(IdiolectTheme.textPrimary)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "plus.circle")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(IdiolectTheme.textMuted)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(IdiolectTheme.surfaceElevated))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .frame(maxHeight: 220)
-            }
-        }
-        .padding(14)
-        .frame(width: 240)
-    }
-
-    private func masterRow<Icon: View>(
-        title: String,
-        subtitle: String,
-        count: Int,
-        isSelected: Bool,
-        hasNew: Bool,
-        @ViewBuilder icon: () -> Icon,
-        onTap: @escaping () -> Void
-    ) -> some View {
-        Button(action: onTap) {
-            HStack(spacing: 9) {
-                icon()
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text(title)
-                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(IdiolectTheme.textPrimary)
-                            .lineLimit(1)
-                        if hasNew {
-                            Circle()
-                                .fill(IdiolectTheme.statusEmerald)
-                                .frame(width: 6, height: 6)
-                        }
-                    }
-                    Text(subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(IdiolectTheme.textMuted)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(IdiolectTheme.textMuted)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(IdiolectTheme.surfaceElevated))
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? IdiolectTheme.surfaceElevated : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? IdiolectTheme.borderHairline : Color.clear, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Right Detail Pane
-
-    @ViewBuilder
-    private var detailPane: some View {
-        switch selection {
-        case .global:
-            unifiedDetailContent(
-                title: coordinator.t("공용 단어", "Global Words", ja: "共通単語", zh: "全局词库"),
-                subtitle: coordinator.t(
-                    "모든 앱에서 공통으로 적용되는 내 단어와 표현입니다.",
-                    "Your personal words and replacements applied across all apps.",
-                    ja: "すべてのアプリで共通に適用される単語と表現です。",
-                    zh: "在所有应用中通用生效的个人词汇与替换规则。"
-                ),
-                scopeKey: RecognitionVocabEntry.globalScopeKey,
-                scopeAppName: coordinator.t("공용", "Global", ja: "共通", zh: "全局"),
-                lexiconScope: nil,
-                appOverride: nil
-            )
-        case .app(let bundleId):
-            if let app = coordinator.snapshot.appOverrides.first(where: { $0.bundleId == bundleId }) {
-                unifiedDetailContent(
-                    title: app.appName,
-                    subtitle: coordinator.t(
-                        "이 앱에서 자주 쓰는 단어와 전용 문체 설정입니다.",
-                        "App-specific vocabulary and writing tone for this app.",
-                        ja: "このアプリでよく使う単語と専用スタイル設定です。",
-                        zh: "该应用专属的常用词汇与文风设置。"
-                    ),
-                    scopeKey: app.bundleId,
-                    scopeAppName: app.appName,
-                    lexiconScope: app.bundleId,
-                    appOverride: app
-                )
-            } else {
-                VStack(spacing: 10) {
-                    Text(coordinator.t("앱을 찾을 수 없습니다.", "App not found.", ja: "アプリが見つかりません。", zh: "未找到该应用。"))
-                        .font(.system(size: 13))
-                        .foregroundStyle(IdiolectTheme.textMuted)
-                    IdiolectSecondaryButton(title: coordinator.t("공용으로 돌아가기", "Back to Global", ja: "共通に戻る", zh: "返回全局")) {
-                        selection = .global
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-    }
-
-    private func unifiedDetailContent(
-        title: String,
-        subtitle: String,
-        scopeKey: String,
-        scopeAppName: String,
-        lexiconScope: String?,
-        appOverride: AppStyleOverride?
-    ) -> some View {
-        let vocabEntries = coordinator.recognitionVocab.filter { $0.scopeKey == scopeKey }
-        let lexiconEntries = coordinator.snapshot.lexicon.filter { entry in
+        let vocabEntries = coordinator.recognitionVocab.filter { $0.scopeKey == activeScopeKey }
+        let lexiconEntries: [LexiconEntry] = isVectorMode ? [] : coordinator.snapshot.lexicon.filter { entry in
             let scopeMatch = (lexiconScope == nil) ? (entry.appScope == nil) : (entry.appScope == lexiconScope)
             guard scopeMatch else { return false }
             if entry.source == .builtinSeed && !showBuiltinSeeds {
@@ -400,107 +130,171 @@ struct PersonalizationView: View {
             return list
         }()
 
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Header
-                HStack(spacing: 12) {
-                    if let app = appOverride {
-                        appIconView(bundleId: app.bundleId, fallbackCategory: app.category, size: 32)
-                    } else {
-                        Image(systemName: "globe")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                IdiolectSectionHeader(
+                    isVectorMode
+                        ? coordinator.t("인식 단어 · 발음 후보", "Acoustic Vocabulary", ja: "認識単語・発音候補", zh: "识别词库 · 发音候选")
+                        : coordinator.t("단어장", "Vocabulary", ja: "単語帳", zh: "词库"),
+                    subtitle: isVectorMode
+                        ? coordinator.t(
+                            "고급 엔진(MLX)은 텍스트 치환 대신 발음 벡터(Acoustic RAG · Two-Tower)로 단어를 직접 인식합니다.",
+                            "Advanced MLX mode matches spoken acoustics directly via Two-Tower & Acoustic RAG instead of text replacement."
+                        )
+                        : coordinator.t(
+                            "자주 쓰는 고유명사와 오인식 교정을 관리합니다.",
+                            "Manage custom names, terms, and misheard replacements."
+                        )
+                )
+
+                // Explicit replacement-lexicon disabled banner + redirect in MLX Acoustic RAG mode
+                if isVectorMode {
+                    HStack(spacing: 12) {
+                        Image(systemName: "waveform.and.magnifyingglass")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(IdiolectTheme.textPrimary)
+                            .foregroundStyle(IdiolectTheme.statusEmerald)
                             .frame(width: 32, height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(IdiolectTheme.surfaceElevated))
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.system(size: 16, weight: .bold))
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(IdiolectTheme.statusEmerald.opacity(0.12))
+                            )
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(coordinator.t(
+                                "텍스트 치환 단어장 비활성화됨 · 발음 RAG 모드",
+                                "Text-Replacement Lexicon Disabled · Acoustic RAG Mode"
+                            ))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(IdiolectTheme.textPrimary)
-                        Text(subtitle)
-                            .font(.system(size: 12))
+
+                            Text(coordinator.t(
+                                "고급 엔진(MLX)에서는 A→B 문자열 치환 대신 발음 기억 벡터로 직접 인식합니다. 아래 목록은 Two-Tower 발음 후보로만 사용됩니다.",
+                                "Advanced MLX mode recognizes terms directly via acoustic vectors instead of A→B replacement. Entries below serve as Two-Tower candidates only."
+                            ))
+                            .font(.system(size: 11))
                             .foregroundStyle(IdiolectTheme.textSecondary)
-                    }
-                    Spacer()
-                    if let app = appOverride {
-                        Button {
-                            coordinator.deleteAppOverride(bundleId: app.bundleId)
-                            selection = .global
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12))
-                                .foregroundStyle(IdiolectTheme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                         }
-                        .buttonStyle(.plain)
-                        .help("앱 목록에서 제거")
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 8) {
+                            IdiolectSecondaryButton(
+                                title: coordinator.t("발음 맵 열기", "Open Voice Map"),
+                                systemImage: "sparkles"
+                            ) {
+                                showRAGMapSheet = true
+                            }
+
+                            if let onOpenVoiceAdaptation {
+                                IdiolectGhostButton(
+                                    title: coordinator.t("음성 적응", "Voice Settings")
+                                ) {
+                                    onOpenVoiceAdaptation()
+                                }
+                            }
+                        }
+                    }
+                    .obsidianCard(cornerRadius: 11, padding: 13)
+                    .sheet(isPresented: $showRAGMapSheet) {
+                        AcousticRAGMapSheet(coordinator: coordinator)
                     }
                 }
 
-                // Inline Per-App Style Strip (apps only)
-                if let app = appOverride {
-                    appStyleStrip(app)
-                }
+                // Horizontal App Scope Filter Bar (replaces nested 218px sidebar)
+                appScopeBar
 
-                // Unified "+ 단어 추가" Bar
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        IdiolectTextField(
-                            placeholder: "기억할 단어 (예: Supabase, 앱별)",
-                            text: $newWord
-                        ) {
-                            commitUnifiedWord(scopeKey: scopeKey, appName: scopeAppName, lexiconScope: lexiconScope)
-                        }
+                // Single-line Quick Add Card
+                HStack(spacing: 8) {
+                    IdiolectTextField(
+                        placeholder: coordinator.t("기억할 단어 (예: 티모, Supabase)", "Term to remember (e.g. Supabase)"),
+                        text: $newWord
+                    ) {
+                        commitUnifiedWord(scopeKey: activeScopeKey, appName: scopeAppName, lexiconScope: lexiconScope)
+                    }
 
+                    if !isVectorMode {
                         IdiolectTextField(
-                            placeholder: "잘못 들리는 말 · 선택 (예: 애별)",
+                            placeholder: coordinator.t("잘못 들리는 말 · 선택 (예: 팀호)", "Misheard as · optional"),
                             text: $newMisheard
                         ) {
-                            commitUnifiedWord(scopeKey: scopeKey, appName: scopeAppName, lexiconScope: lexiconScope)
+                            commitUnifiedWord(scopeKey: activeScopeKey, appName: scopeAppName, lexiconScope: lexiconScope)
                         }
-                        .frame(maxWidth: 210)
-
-                        IdiolectPrimaryButton(title: "추가") {
-                            commitUnifiedWord(scopeKey: scopeKey, appName: scopeAppName, lexiconScope: lexiconScope)
-                        }
+                        .frame(maxWidth: 220)
                     }
 
-                    // Search + Sort + Optional Builtin Toggle
-                    HStack(spacing: 8) {
-                        IdiolectTextField(placeholder: "단어 검색...", text: $searchText)
-                            .frame(width: 190)
-
-                        Spacer()
-
-                        if lexiconScope == nil {
-                            Toggle(isOn: $showBuiltinSeeds) {
-                                Text("기본 사전 포함")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(IdiolectTheme.textMuted)
-                            }
-                            .toggleStyle(.checkbox)
-                        }
-
-                        Picker("", selection: $sortMode) {
-                            ForEach(SortMode.allCases, id: \.self) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 128)
+                    IdiolectPrimaryButton(title: coordinator.t("추가", "Add")) {
+                        commitUnifiedWord(scopeKey: activeScopeKey, appName: scopeAppName, lexiconScope: lexiconScope)
                     }
                 }
-                .obsidianCard(cornerRadius: 11, padding: 14)
+                .obsidianCard(cornerRadius: 11, padding: 12)
 
-                // Unified Word List
+                // List Header: count + compact search + overflow menu
+                HStack(spacing: 10) {
+                    Text("\(scopeAppName) · \(combined.count)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textSecondary)
+
+                    Spacer()
+
+                    IdiolectTextField(placeholder: coordinator.t("검색...", "Search..."), text: $searchText)
+                        .frame(width: 170)
+
+                    Menu {
+                        Section(coordinator.t("정렬", "Sort")) {
+                            ForEach(SortMode.allCases, id: \.self) { mode in
+                                Button {
+                                    sortMode = mode
+                                } label: {
+                                    if sortMode == mode {
+                                        Label(mode.rawValue, systemImage: "checkmark")
+                                    } else {
+                                        Text(mode.rawValue)
+                                    }
+                                }
+                            }
+                        }
+
+                        if lexiconScope == nil {
+                            Divider()
+                            Toggle(coordinator.t("기본 제공 사전 포함", "Show Built-in Dictionary"), isOn: $showBuiltinSeeds)
+                        }
+
+                        if let app = activeAppOverride {
+                            Divider()
+                            Button(role: .destructive) {
+                                coordinator.deleteAppOverride(bundleId: app.bundleId)
+                                selection = .global
+                            } label: {
+                                Label(coordinator.t("이 앱 목록에서 제거", "Remove App"), systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 15))
+                            .foregroundStyle(IdiolectTheme.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+
+                // Word List
                 if combined.isEmpty {
                     VStack(spacing: 6) {
-                        Text(searchText.isEmpty ? "아직 등록된 단어가 없어요" : "검색 결과가 없어요")
+                        Text(searchText.isEmpty
+                             ? coordinator.t("등록된 단어가 없습니다", "No saved terms yet")
+                             : coordinator.t("검색 결과가 없습니다", "No matching terms"))
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(IdiolectTheme.textSecondary)
                         if searchText.isEmpty {
-                            Text("위에서 직접 추가하거나 평소처럼 말하고 오타를 고치면 자동으로 채워집니다.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(IdiolectTheme.textMuted)
+                            Text(coordinator.t(
+                                "위에서 추가하거나 받아쓰기 후 오타를 고치면 자동으로 쌓입니다.",
+                                "Add above or fix typos after dictation to auto-learn."
+                            ))
+                            .font(.system(size: 12))
+                            .foregroundStyle(IdiolectTheme.textMuted)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -518,55 +312,158 @@ struct PersonalizationView: View {
                         }
                     }
                 }
+            }
+            .padding(28)
+            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .onAppear {
+            consumeUnseenForCurrentView()
+        }
+        .onChange(of: selection) { _, _ in
+            editingVocabId = nil
+            searchText = ""
+            consumeUnseenForCurrentView()
+        }
+    }
 
-                // Compact Global Custom Fillers (공용 하단에만 깔끔하게)
-                if lexiconScope == nil {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("제거할 습관어")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(IdiolectTheme.textPrimary)
-                            Spacer()
-                            HStack(spacing: 6) {
-                                IdiolectTextField(placeholder: "예: 그니까, 약간", text: $newFiller) {
-                                    addFiller()
-                                }
-                                .frame(width: 160)
-                                IdiolectSecondaryButton(title: "추가") {
-                                    addFiller()
-                                }
-                            }
-                        }
+    // MARK: - Horizontal App Scope Bar
 
-                        if !coordinator.snapshot.customFillers.isEmpty {
-                            FlowLayout(spacing: 6) {
-                                ForEach(coordinator.snapshot.customFillers, id: \.self) { phrase in
-                                    HStack(spacing: 5) {
-                                        Text(phrase)
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(IdiolectTheme.textPrimary)
-                                        Button {
-                                            coordinator.removeFiller(phrase)
-                                        } label: {
-                                            Image(systemName: "xmark")
-                                                .font(.system(size: 8.5, weight: .bold))
-                                                .foregroundStyle(IdiolectTheme.textMuted)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(Capsule().fill(IdiolectTheme.surfaceElevated))
-                                }
-                            }
-                        }
+    private var appScopeBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                scopeChip(
+                    title: coordinator.t("공용", "Global"),
+                    count: combinedCount(for: RecognitionVocabEntry.globalScopeKey),
+                    isSelected: selection == .global,
+                    hasNew: coordinator.hasUnseenPersonalization(scopeKey: RecognitionVocabEntry.globalScopeKey)
+                ) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(selection == .global ? IdiolectTheme.textPrimary : IdiolectTheme.textSecondary)
+                } onTap: {
+                    selection = .global
+                }
+
+                ForEach(activeApps, id: \.bundleId) { app in
+                    scopeChip(
+                        title: app.appName,
+                        count: combinedCount(for: app.bundleId),
+                        isSelected: selection == .app(app.bundleId),
+                        hasNew: coordinator.hasUnseenPersonalization(scopeKey: app.bundleId)
+                    ) {
+                        appIconView(bundleId: app.bundleId, fallbackCategory: app.category, size: 15)
+                    } onTap: {
+                        selection = .app(app.bundleId)
                     }
-                    .obsidianCard(cornerRadius: 11, padding: 14)
-                    .padding(.top, 4)
+                }
+
+                Button {
+                    showAddAppPopover.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(coordinator.t("앱 추가", "Add App"))
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .foregroundStyle(IdiolectTheme.textMuted)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule()
+                            .strokeBorder(IdiolectTheme.borderHairline, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                    )
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showAddAppPopover, arrowEdge: .bottom) {
+                    addAppPopover
                 }
             }
-            .padding(24)
+            .padding(.vertical, 2)
         }
+    }
+
+    private func scopeChip<Icon: View>(
+        title: String,
+        count: Int,
+        isSelected: Bool,
+        hasNew: Bool,
+        @ViewBuilder icon: () -> Icon,
+        onTap: @escaping () -> Void
+    ) -> some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                icon()
+                Text(title)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? IdiolectTheme.textPrimary : IdiolectTheme.textSecondary)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(IdiolectTheme.textMuted)
+                }
+                if hasNew {
+                    Circle()
+                        .fill(IdiolectTheme.statusEmerald)
+                        .frame(width: 5, height: 5)
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(isSelected ? IdiolectTheme.surfaceElevated : IdiolectTheme.surfaceCard)
+            )
+            .overlay(
+                Capsule()
+                    .stroke(isSelected ? IdiolectTheme.textMuted.opacity(0.45) : IdiolectTheme.borderHairline, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var addAppPopover: some View {
+        let candidates = coordinator.runningCandidateApps()
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(coordinator.t("실행 중인 앱 추가", "Add Running App"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(IdiolectTheme.textPrimary)
+
+            if candidates.isEmpty {
+                Text(coordinator.t("추가할 앱이 없습니다.", "No apps to add."))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(IdiolectTheme.textMuted)
+                    .padding(.vertical, 6)
+            } else {
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(candidates, id: \.bundleId) { cand in
+                            Button {
+                                coordinator.registerManualAppOverride(bundleId: cand.bundleId, appName: cand.appName)
+                                selection = .app(cand.bundleId)
+                                showAddAppPopover = false
+                            } label: {
+                                HStack(spacing: 8) {
+                                    appIconView(bundleId: cand.bundleId, fallbackCategory: .general, size: 18)
+                                    Text(cand.appName)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(IdiolectTheme.textPrimary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 200)
+            }
+        }
+        .padding(14)
+        .frame(width: 230)
     }
 
     // MARK: - Unified Rows
@@ -600,48 +497,34 @@ struct PersonalizationView: View {
                 Spacer()
 
                 if isAppScoped {
-                    Button {
+                    IdiolectIconTooltipButton(
+                        systemImage: "globe",
+                        tooltip: coordinator.t("모든 앱 공용으로 이동", "Move to Global")
+                    ) {
                         coordinator.updateRecognitionVocab(
                             id: entry.id,
                             newTerm: entry.term,
                             newScopeKey: RecognitionVocabEntry.globalScopeKey,
                             newAppName: "공용"
                         )
-                    } label: {
-                        Image(systemName: "globe")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(IdiolectTheme.textMuted)
-                            .padding(5)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .help("공용으로 이동")
                 }
 
-                Button {
+                IdiolectIconTooltipButton(
+                    systemImage: "pencil",
+                    tooltip: coordinator.t("단어 수정", "Edit")
+                ) {
                     editingVocabId = entry.id
                     editingVocabText = entry.term
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(IdiolectTheme.textMuted)
-                        .padding(5)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("수정")
 
-                Button {
+                IdiolectIconTooltipButton(
+                    systemImage: "trash",
+                    tooltip: coordinator.t("삭제", "Delete"),
+                    destructive: true
+                ) {
                     coordinator.removeRecognitionVocab(id: entry.id)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(IdiolectTheme.textMuted)
-                        .padding(5)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("삭제")
             }
         }
         .padding(.horizontal, 14)
@@ -687,30 +570,21 @@ struct PersonalizationView: View {
             Spacer()
 
             if isAppScoped {
-                Button {
+                IdiolectIconTooltipButton(
+                    systemImage: "globe",
+                    tooltip: coordinator.t("모든 앱 공용으로 이동", "Move to Global")
+                ) {
                     coordinator.promoteLexiconToGlobal(id: entry.id)
-                } label: {
-                    Image(systemName: "globe")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(IdiolectTheme.textMuted)
-                        .padding(5)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help("공용으로 이동")
             }
 
-            Button {
+            IdiolectIconTooltipButton(
+                systemImage: "trash",
+                tooltip: coordinator.t("삭제", "Delete"),
+                destructive: true
+            ) {
                 coordinator.deleteLexicon(id: entry.id)
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(IdiolectTheme.textMuted)
-                    .padding(5)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help("삭제")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -733,70 +607,6 @@ struct PersonalizationView: View {
             .background(Capsule().fill(IdiolectTheme.statusEmerald.opacity(0.14)))
     }
 
-    // MARK: - Per-App Style Strip
-
-    private func appStyleStrip(_ item: AppStyleOverride) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: Binding(
-                get: { item.useCustomStyle },
-                set: { enabled in
-                    var updated = item
-                    updated.useCustomStyle = enabled
-                    if enabled, let base = coordinator.snapshot.profiles.first(where: { $0.category == item.category }) {
-                        updated.preferEnglishTechTerms = base.preferEnglishTechTerms
-                        updated.smartPunctuation = base.smartPunctuation
-                        updated.appendPeriod = base.appendPeriod
-                    }
-                    coordinator.saveAppOverride(updated)
-                }
-            )) {
-                Text("이 앱 전용 문체 설정")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(IdiolectTheme.textPrimary)
-            }
-            .toggleStyle(.switch)
-
-            if item.useCustomStyle {
-                HStack(spacing: 16) {
-                    Toggle("기술 용어 영문 우선", isOn: Binding(
-                        get: { item.preferEnglishTechTerms },
-                        set: { val in
-                            var updated = item
-                            updated.preferEnglishTechTerms = val
-                            coordinator.saveAppOverride(updated)
-                        }
-                    ))
-                    .toggleStyle(.checkbox)
-
-                    Toggle("문장부호 복원", isOn: Binding(
-                        get: { item.smartPunctuation },
-                        set: { val in
-                            var updated = item
-                            updated.smartPunctuation = val
-                            coordinator.saveAppOverride(updated)
-                        }
-                    ))
-                    .toggleStyle(.checkbox)
-
-                    Toggle("마침표 자동 추가", isOn: Binding(
-                        get: { item.appendPeriod },
-                        set: { val in
-                            var updated = item
-                            updated.appendPeriod = val
-                            coordinator.saveAppOverride(updated)
-                        }
-                    ))
-                    .toggleStyle(.checkbox)
-
-                    Spacer()
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(IdiolectTheme.textSecondary)
-            }
-        }
-        .obsidianCard(cornerRadius: 11, padding: 14)
-    }
-
     // MARK: - Actions
 
     private func commitUnifiedWord(scopeKey: String, appName: String, lexiconScope: String?) {
@@ -807,7 +617,6 @@ struct PersonalizationView: View {
         if misheard.isEmpty {
             coordinator.addRecognitionVocab(rawInput: word, scopeKey: scopeKey, appName: appName)
         } else {
-            // Register deterministic correction AND also hint the target word to MLX vocab
             let hasLatin = word.unicodeScalars.contains { ($0.value >= 65 && $0.value <= 90) || ($0.value >= 97 && $0.value <= 122) }
             coordinator.addLexiconEntry(
                 spoken: misheard,
@@ -834,26 +643,19 @@ struct PersonalizationView: View {
         editingVocabId = nil
     }
 
-    private func addFiller() {
-        let trimmed = newFiller.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        coordinator.addFiller(trimmed)
-        newFiller = ""
-    }
-
     @ViewBuilder
-    private func appIconView(bundleId: String, fallbackCategory: AppCategory, size: CGFloat = 28) -> some View {
+    private func appIconView(bundleId: String, fallbackCategory: AppCategory, size: CGFloat = 20) -> some View {
         if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
         } else {
             Image(systemName: fallbackCategory.symbolName)
-                .font(.system(size: size * 0.55))
+                .font(.system(size: size * 0.6))
                 .foregroundStyle(IdiolectTheme.textSecondary)
                 .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(IdiolectTheme.surfaceInput))
         }
     }
 }

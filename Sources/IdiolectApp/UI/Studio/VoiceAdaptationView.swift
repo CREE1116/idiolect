@@ -41,7 +41,8 @@ struct VoiceAdaptationView: View {
                 cadenceAndEventsCard
             }
             .padding(28)
-            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: 840, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(IdiolectTheme.canvasBg)
         .task {

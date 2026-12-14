@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsModelsView: View {
     @Bindable var coordinator: DictationCoordinator
     var onNavigate: (StudioTab) -> Void = { _ in }
+    @State private var showWipeConfirm: Bool = false
+    @State private var isWipingMLX: Bool = false
 
     @State private var showExternalAPI = false
 
@@ -152,10 +154,7 @@ struct SettingsModelsView: View {
 
                     Divider().overlay(IdiolectTheme.borderHairline)
 
-                    Toggle(isOn: Binding(
-                        get: { coordinator.idiolectMLXConfig.vocabBiasingEnabled },
-                        set: { coordinator.idiolectMLXConfig.vocabBiasingEnabled = $0 }
-                    )) {
+                    HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(coordinator.t("개인 단어장 실시간 바이어싱 (vocab=)", "Live Vocabulary Biasing (vocab=)", ja: "個人単語帳リアルタイムバイアス (vocab=)", zh: "个人词库实时偏置 (vocab=)"))
                                 .font(.system(size: 12.5, weight: .medium))
@@ -168,9 +167,17 @@ struct SettingsModelsView: View {
                             ))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(IdiolectTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        Spacer(minLength: 12)
+                        Toggle("", isOn: Binding(
+                            get: { coordinator.idiolectMLXConfig.vocabBiasingEnabled },
+                            set: { coordinator.idiolectMLXConfig.vocabBiasingEnabled = $0 }
+                        ))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .controlSize(.small)
                     }
-                    .toggleStyle(.switch)
 
                     Divider().overlay(IdiolectTheme.borderHairline)
 
@@ -226,15 +233,26 @@ struct SettingsModelsView: View {
 
                     Divider().overlay(IdiolectTheme.borderHairline)
 
-                    // Runtime health check (what's installed / what's missing) + one-click repair
+                    // Runtime health check (what's installed / what's missing) + one-click repair / clean wipe
                     let st = coordinator.mlxRuntimeStatus
-                    let isBusy = coordinator.isInstallingMLX || coordinator.isCheckingMLX || coordinator.isWarmingUpMLX
+                    let isBusy = coordinator.isInstallingMLX || coordinator.isCheckingMLX || coordinator.isWarmingUpMLX || isWipingMLX
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(coordinator.t("런타임 점검", "Runtime Check", ja: "ランタイム点検", zh: "运行时检查"))
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(IdiolectTheme.textPrimary)
                             Spacer()
+                            if st.runtimeInstalled || st.modelInstalled {
+                                IdiolectGhostButton(
+                                    title: isWipingMLX
+                                        ? coordinator.t("삭제 중...", "Removing...")
+                                        : coordinator.t("런타임·모델 삭제", "Remove Runtime & Models"),
+                                    systemImage: "trash"
+                                ) {
+                                    showWipeConfirm = true
+                                }
+                                .disabled(isBusy)
+                            }
                             IdiolectSecondaryButton(
                                 title: coordinator.isCheckingMLX
                                     ? coordinator.t("점검 중...", "Checking...", ja: "点検中...", zh: "检查中...")
@@ -292,37 +310,41 @@ struct SettingsModelsView: View {
                 .obsidianCard(padding: 18)
 
                 // Card 4: Deterministic Rust 1st-Layer Polish
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: Binding(
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(coordinator.t("1층 후처리 (Rust 내장 · <1ms)", "1st-Layer Post-Processing (Rust · <1ms)", ja: "1層後処理 (Rust内蔵 · <1ms)", zh: "一层后处理 (内置 Rust · <1ms)"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(IdiolectTheme.textPrimary)
+                            IdiolectBadge(
+                                text: coordinator.refinementEngineKind == .off
+                                    ? "Off"
+                                    : (coordinator.refinementEngineKind == .openAICompatible ? "External API" : coordinator.t("활성 (<1ms)", "Active (<1ms)", ja: "有効 (<1ms)", zh: "已启用 (<1ms)")),
+                                tone: coordinator.refinementEngineKind == .off ? .muted : .active
+                            )
+                        }
+                        Text(coordinator.t(
+                            "단어장 퍼지/연음 치환, 한영 조사 자동 보정, 문장부호 정리를 로컬에서 즉시 적용합니다.",
+                            "Instantly applies fuzzy dictionary replacements, particle fixes, and punctuation cleanup locally.",
+                            ja: "単語帳のあいまい置換、助詞補正、句読点整理をローカルで即座に適用します。",
+                            zh: "在本地毫秒级应用词库模糊替换、中英混排校正与标点整理。"
+                        ))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IdiolectTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    Toggle("", isOn: Binding(
                         get: { coordinator.refinementEngineKind != .off },
                         set: { enabled in
                             coordinator.refinementEngineKind = enabled ? .corePolish : .off
                         }
-                    )) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 8) {
-                                Text(coordinator.t("1층 후처리 (Rust 내장 · <1ms)", "1st-Layer Post-Processing (Rust · <1ms)", ja: "1層後処理 (Rust内蔵 · <1ms)", zh: "一层后处理 (内置 Rust · <1ms)"))
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(IdiolectTheme.textPrimary)
-                                IdiolectBadge(
-                                    text: coordinator.refinementEngineKind == .off
-                                        ? "Off"
-                                        : (coordinator.refinementEngineKind == .openAICompatible ? "External API" : coordinator.t("활성 (<1ms)", "Active (<1ms)", ja: "有効 (<1ms)", zh: "已启用 (<1ms)")),
-                                    tone: coordinator.refinementEngineKind == .off ? .muted : .active
-                                )
-                            }
-                            Text(coordinator.t(
-                                "단어장 퍼지/연음 치환, 한영 조사 자동 보정, 문장부호 정리를 로컬에서 즉시 적용합니다.",
-                                "Instantly applies fuzzy dictionary replacements, particle fixes, and punctuation cleanup locally.",
-                                ja: "単語帳のあいまい置換、助詞補正、句読点整理をローカルで即座に適用します。",
-                                zh: "在本地毫秒级应用词库模糊替换、中英混排校正与标点整理。"
-                            ))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(IdiolectTheme.textSecondary)
-                        }
-                    }
+                    ))
                     .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.small)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .obsidianCard(padding: 18)
 
                 // Card 5: External OpenAI-Compatible APIs (Collapsible Advanced Section)
@@ -409,6 +431,7 @@ struct SettingsModelsView: View {
             }
             .padding(28)
             .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .background(IdiolectTheme.canvasBg)
         .onAppear {
@@ -418,6 +441,24 @@ struct SettingsModelsView: View {
         }
         .task {
             await coordinator.refreshMLXStatus(verifyPython: true)
+        }
+        .alert(
+            coordinator.t("런타임과 모델을 모두 삭제할까요?", "Remove Runtime & Models?"),
+            isPresented: $showWipeConfirm
+        ) {
+            Button(coordinator.t("취소", "Cancel"), role: .cancel) {}
+            Button(coordinator.t("삭제", "Remove"), role: .destructive) {
+                isWipingMLX = true
+                Task {
+                    _ = await coordinator.wipeMLXRuntimeAndModels(includePersonalData: false)
+                    isWipingMLX = false
+                }
+            }
+        } message: {
+            Text(coordinator.t(
+                "Python 가상환경(runtime)과 다운로드된 모델 파일(Models)을 깔끔하게 지우고 Apple 기본 엔진으로 전환합니다. 단어장과 목소리 학습 데이터는 보존됩니다.",
+                "Removes the isolated Python runtime and downloaded model files and switches back to Apple Speech. Your vocabulary and voice adaptation data are kept."
+            ))
         }
     }
 

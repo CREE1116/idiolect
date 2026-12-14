@@ -577,6 +577,10 @@ final class FloatingHUDWindowController {
     }
 
     func show() {
+        if coordinator.hudPlacement == .menuBarOnly {
+            hide()
+            return
+        }
         hideWorkTask?.cancel()
         hideWorkTask = nil
 
@@ -598,6 +602,10 @@ final class FloatingHUDWindowController {
     }
 
     func repositionIfVisible() {
+        if coordinator.hudPlacement == .menuBarOnly {
+            hide()
+            return
+        }
         guard let p = panel, p.isVisible else { return }
         let screen = activeScreen()
         hudState.metrics = NotchMetrics.measure(for: screen)
@@ -664,6 +672,9 @@ final class FloatingHUDWindowController {
             let x = screen.visibleFrame.midX - (panel.frame.width / 2.0)
             let y = screen.visibleFrame.minY + 34
             panel.setFrameOrigin(NSPoint(x: x, y: y))
+
+        case .menuBarOnly:
+            return
         }
     }
 }
