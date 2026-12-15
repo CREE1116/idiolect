@@ -173,7 +173,6 @@ struct VoiceAdaptationView: View {
                 let step = status.personalTrainStep
                 let total = status.personalTrainTotalSteps
                 let pct = total > 0 ? Int(round(coordinator.personalTrainingProgress * 100)) : 0
-                let loss = status.personalTrainLoss
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -190,23 +189,18 @@ struct VoiceAdaptationView: View {
                             .foregroundStyle(IdiolectTheme.statusEmerald)
                         }
                         Spacer()
-                        if total > 0 {
-                            Text("\(step)/\(total) step · \(pct)%")
+                        if total > 0 && step > 0 {
+                            Text("\(pct)%")
                                 .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(IdiolectTheme.textPrimary)
-                            if loss > 0 {
-                                Text(String(format: "· loss %.3f", loss))
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(IdiolectTheme.textMuted)
-                            }
                         } else {
-                            Text(coordinator.t("학습 준비 중...", "Preparing...", ja: "準備中...", zh: "准备中..."))
+                            Text(coordinator.t("준비 중...", "Preparing...", ja: "準備中...", zh: "准备中..."))
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(IdiolectTheme.textSecondary)
                         }
                     }
 
-                    if total > 0 {
+                    if total > 0 && step > 0 {
                         ProgressView(value: coordinator.personalTrainingProgress, total: 1.0)
                             .tint(IdiolectTheme.statusEmerald)
                     } else {

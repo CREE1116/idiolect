@@ -498,6 +498,8 @@ struct IdiolectMlxEngine {
     std::unordered_map<std::string, mx::array> personal_audio_ln_W;
     std::string active_personal_audio_ln_path;
     std::atomic<bool> cancel_train{false};
+    std::atomic<int32_t> train_step{0};
+    std::atomic<int32_t> train_total{0};
     QwenTokenizer tokenizer;
     mx::array mel_filters = mx::array(0.0f);
     mx::array hann_win = mx::array(0.0f);
@@ -913,26 +915,40 @@ struct IdiolectMlxEngine {
         auto next_tok_arr = mx::argmax(mx::squeeze(logits), -1);
         mx::eval(next_tok_arr);
 
+        int effective_max = std::min(max_tokens, std::max(28, n_audio * 2 + 16));
         int offset = static_cast<int>(prompt_ids.size());
         std::vector<int32_t> generated;
-        generated.reserve(std::min(max_tokens, 256));
+        generated.reserve(std::min(effective_max, 256));
 
         int32_t cur_tok = next_tok_arr.item<int32_t>();
-        int repeat_run = 0;
-        int32_t prev_tok = -1;
 
-        for (int step = 0; step < max_tokens; ++step) {
+        for (int step = 0; step < effective_max; ++step) {
             if (cur_tok == TOK_IM_END || cur_tok == TOK_ENDOFTEXT) break;
             generated.push_back(cur_tok);
 
-            // Lightweight anti-repetition safety guard
-            if (cur_tok == prev_tok) {
-                repeat_run++;
-                if (repeat_run >= 10) break;
-            } else {
-                repeat_run = 0;
-                prev_tok = cur_tok;
+            // Multi-token N-gram loop guard (k = 1..12): halt immediately on 3x consecutive repeat
+            // and trim the 2 extra hallucinated copies so decoder loops can never reach the user.
+            bool loop_detected = false;
+            size_t gn = generated.size();
+            size_t max_k = std::min<size_t>(12, gn / 3);
+            for (size_t k = 1; k <= max_k; ++k) {
+                bool match = true;
+                for (size_t j = 0; j < k; ++j) {
+                    int32_t a = generated[gn - 3 * k + j];
+                    int32_t b = generated[gn - 2 * k + j];
+                    int32_t c = generated[gn - k + j];
+                    if (a != b || b != c) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match) {
+                    generated.resize(gn - 2 * k);
+                    loop_detected = true;
+                    break;
+                }
             }
+            if (loop_detected) break;
 
             auto step_emb = embed_lookup({cur_tok});
             logits = decoder_forward(step_emb, k_cache, v_cache, offset);
@@ -1251,6 +1267,8 @@ struct IdiolectMlxEngine {
         const float eps = 1e-8f;
         const float weight_decay = 0.02f;
         const float max_grad_norm = 1.0f;
+        train_total.store(max_steps, std::memory_order_relaxed);
+        train_step.store(0, std::memory_order_relaxed);
 
         for (int step = 0; step < max_steps; ++step) {
             if (cancel_train.load(std::memory_order_relaxed)) {
@@ -1303,6 +1321,7 @@ struct IdiolectMlxEngine {
             }
             mx::eval(eval_list);
             res.steps_run = step + 1;
+            train_step.store(step + 1, std::memory_order_relaxed);
         }
 
         // 5. Keep / Discard Safety Gate
@@ -1559,6 +1578,8 @@ struct IdiolectMlxEngine {
         const float beta1 = 0.9f, beta2 = 0.999f, eps = 1e-8f;
         const float lambda_l2 = 2.0f;
         const float max_grad_norm = 1.0f;
+        train_total.store(max_steps, std::memory_order_relaxed);
+        train_step.store(0, std::memory_order_relaxed);
 
         for (int step = 0; step < max_steps; ++step) {
             if (cancel_train.load(std::memory_order_relaxed)) {
@@ -1605,6 +1626,7 @@ struct IdiolectMlxEngine {
             }
             mx::eval(eval_list);
             res.steps_run = step + 1;
+            train_step.store(step + 1, std::memory_order_relaxed);
         }
 
         // 4. Keep / Discard Safety Gate
@@ -1795,6 +1817,16 @@ int32_t idiolect_mlx_set_personal_lora(IdiolectMlxEngine* engine, const char* lo
 void idiolect_mlx_cancel_personal_train(IdiolectMlxEngine* engine) {
     if (!engine) return;
     engine->cancel_train.store(true, std::memory_order_relaxed);
+}
+
+void idiolect_mlx_get_train_progress(IdiolectMlxEngine* engine, int32_t* out_step, int32_t* out_total) {
+    if (!engine) {
+        if (out_step) *out_step = 0;
+        if (out_total) *out_total = 0;
+        return;
+    }
+    if (out_step) *out_step = engine->train_step.load(std::memory_order_relaxed);
+    if (out_total) *out_total = engine->train_total.load(std::memory_order_relaxed);
 }
 
 IdiolectPersonalTrainResult idiolect_mlx_train_personal_lora(

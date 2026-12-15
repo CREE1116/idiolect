@@ -71,6 +71,9 @@ int32_t idiolect_mlx_set_personal_lora(IdiolectMlxEngine* engine, const char* lo
 /// Safe to call from any thread (atomic flag checked every training step).
 void idiolect_mlx_cancel_personal_train(IdiolectMlxEngine* engine);
 
+/// Reads lock-free live training progress `(step, total)` from any thread while training is running.
+void idiolect_mlx_get_train_progress(IdiolectMlxEngine* engine, int32_t* out_step, int32_t* out_total);
+
 typedef struct IdiolectTrainSample {
     const float* audio_features;
     size_t num_frames;

@@ -1698,7 +1698,17 @@ final class DictationCoordinator {
         recentlyCompletedPersonalTraining = false
         personalTrainingCompletionTask?.cancel()
         mlxLastError = nil
-        defer { isStartingPersonalTraining = false }
+        let progressPoller = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard let self, !Task.isCancelled, self.isStartingPersonalTraining else { break }
+                self.mlxRuntimeStatus = await self.idiolectMLXSpeech.fetchStatus(verifyPython: false)
+            }
+        }
+        defer {
+            progressPoller.cancel()
+            isStartingPersonalTraining = false
+        }
         do {
             let outcome = try await idiolectMLXSpeech.triggerPersonalTraining(maxSteps: isAutomatic ? 24 : 28)
             await refreshMLXStatus()

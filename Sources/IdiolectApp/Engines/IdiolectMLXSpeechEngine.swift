@@ -302,6 +302,7 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             let lastAdapted = dreamMeta?.lastDreamLabel ?? (native?.lastAdaptedAtLabel ?? "")
             let hasLora = native?.hasPersonalLoRA ?? false
             let running = native?.isDreamRunning ?? false
+            let prog: (step: Int, total: Int) = running ? (native?.liveTrainProgress() ?? (step: 0, total: 0)) : (step: 0, total: 0)
             return IdiolectMLXRuntimeStatus(
                 runtimeInstalled: true,
                 pythonFound: true,
@@ -317,8 +318,8 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
                 personalPendingCount: epStats.pendingCorrections,
                 personalLoraActive: hasLora,
                 isTrainingPersonal: running,
-                personalTrainStep: 0,
-                personalTrainTotalSteps: 24,
+                personalTrainStep: prog.step,
+                personalTrainTotalSteps: prog.total,
                 personalTrainLoss: 0.0,
                 lastPersonalTrainAt: lastAdapted,
                 acousticRagCount: nativeRagTerms,

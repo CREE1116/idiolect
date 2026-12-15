@@ -137,6 +137,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private typealias FnSetLora = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, Float) -> Int32
     private typealias FnSetPersonalLora = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?, Float) -> Int32
     private typealias FnCancelPersonalTrain = @convention(c) (OpaquePointer?) -> Void
+    private typealias FnGetTrainProgress = @convention(c) (OpaquePointer?, UnsafeMutablePointer<Int32>?, UnsafeMutablePointer<Int32>?) -> Void
     private typealias FnTrainPersonalLoraFlat = @convention(c) (
         OpaquePointer?,
         UnsafePointer<UnsafePointer<Float>?>?,
@@ -190,6 +191,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private let fnSetLora: FnSetLora?
     private let fnSetPersonalLora: FnSetPersonalLora?
     private let fnCancelPersonalTrain: FnCancelPersonalTrain?
+    private let fnGetTrainProgress: FnGetTrainProgress?
     private let fnTrainPersonalLora: FnTrainPersonalLoraFlat?
     private let fnSetPersonalAudioLn: FnSetPersonalAudioLn?
     private let fnEncodeWithH0: FnEncodeWithH0?
@@ -365,6 +367,11 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         } else {
             self.fnCancelPersonalTrain = nil
         }
+        if let pProg = dlsym(h, "idiolect_mlx_get_train_progress") {
+            self.fnGetTrainProgress = unsafeBitCast(pProg, to: FnGetTrainProgress.self)
+        } else {
+            self.fnGetTrainProgress = nil
+        }
         if let pTrain = dlsym(h, "idiolect_mlx_train_personal_lora_flat") {
             self.fnTrainPersonalLora = unsafeBitCast(pTrain, to: FnTrainPersonalLoraFlat.self)
         } else {
@@ -421,7 +428,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     }
 
     var isModelLoaded: Bool {
-        worker.sync { self.enginePtr != nil }
+        enginePtrLock.withLock { self.enginePtr != nil }
     }
 
     var uniqueTermCount: Int {
@@ -633,7 +640,11 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     ) -> (acousticVectors: Int, uniqueTerms: Int)? {
         guard !pcm16k.isEmpty, let h = harness else { return nil }
         let targetTerms = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard !targetTerms.isEmpty else { return nil }
+        let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Corrections require extracted target terms; unedited confirmed anchors (`isCorrection == false`)
+        // are still recorded as clean replay anchors even when they contain no special vocab terms.
+        if isCorrection && targetTerms.isEmpty { return nil }
+        if !isCorrection && cleanText.count < 4 { return nil }
 
         // If Korean GEC altered the last transcript and the user simply reverted it back
         // to the pre-GEC ASR output, ASR was already right — do not penalize ASR or record a correction episode.
@@ -682,18 +693,20 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
 
             let afArray = Array(UnsafeBufferPointer(start: afPtr, count: frames * 1024))
             let h0Array: [Float]? = h0Ptr.map { Array(UnsafeBufferPointer(start: $0, count: frames * 896)) }
-            h.learn(
-                audioFeatures: afArray,
-                frames: frames,
-                dim: 1024,
-                text: text,
-                terms: targetTerms,
-                isCorrection: isCorrection,
-                misheardTerm: misheardTerm,
-                app: appBundleId,
-                lang: language
-            )
-            _ = h.save(to: self.harnessStatePath)
+            if !targetTerms.isEmpty {
+                h.learn(
+                    audioFeatures: afArray,
+                    frames: frames,
+                    dim: 1024,
+                    text: text,
+                    terms: targetTerms,
+                    isCorrection: isCorrection,
+                    misheardTerm: misheardTerm,
+                    app: appBundleId,
+                    lang: language
+                )
+                _ = h.save(to: self.harnessStatePath)
+            }
 
             // Save lightweight fp16 audio features (`af` + pre-encoder `h0`) for idle Auto-Adaptation (zero raw audio)
             let cleanTarget = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -866,6 +879,19 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         if let data = try? JSONEncoder().encode(meta) {
             try? data.write(to: Self.defaultDreamMetaURL, options: .atomic)
         }
+    }
+
+    /// Thread-safe lock-free read of active C++ MLX training progress `(step, total)`.
+    func liveTrainProgress() -> (step: Int, total: Int) {
+        guard isDreamRunning,
+              let ptr = enginePtrLock.withLock({ enginePtr }),
+              let progFn = fnGetTrainProgress else {
+            return (0, 0)
+        }
+        var s: Int32 = 0
+        var t: Int32 = 0
+        progFn(ptr, &s, &t)
+        return (Int(s), Int(t))
     }
 
     /// Thread-safe instant preemption: aborts an active C++ MLX Dreaming LoRA run within <200ms.
@@ -1132,9 +1158,14 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         }
 
         // Stage 2B: Native C++ MLX Personal LoRA training (upper 10 decoder layers, r=4, 646 KB)
+        // Safety guard against few-shot decoder overfitting / repetition loops:
+        // Only train Decoder Personal LoRA once we have >= 4 distinct correction sentences AND >= 2 confirmed anchors.
+        // (Stage 1 Rust pruning/clustering and Stage 2A 18-Layer Encoder LN with L2 Anchor remain safe even with fewer samples.)
+        let uniqueCorrTexts = Set(loadedCorr.map { $0.meta.targetText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        let canTrainDecoderLora = (uniqueCorrTexts.count >= 4 && loadedAnc.count >= 2)
         var outSteps: Int32 = 0
         var outMetrics: [Float] = [0, 0, 0, 0]
-        let cStatus: Int32 = worker.sync {
+        let cStatus: Int32 = !canTrainDecoderLora ? 0 : worker.sync {
             guard let ptr = self.loadModelOnWorkerLocked(modelDir: modelDir) else {
                 return -2
             }
