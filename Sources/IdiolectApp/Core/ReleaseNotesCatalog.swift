@@ -14,6 +14,15 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.7",
+            date: "2026-12-18",
+            headline: "받아쓰기 종료 후 정제 지연 단축 · 문장 기호 개인화 학습 지원",
+            highlights: [
+                "전용 음성 엔진 사용 시 녹음 종료 직후 불필요한 라이브 프리뷰 준비 대기를 즉시 취소하고, 앱 시작 시 Metal 셰이더와 맞춤법 보정기를 미리 예열해 정제 지연을 크게 줄였습니다",
+                "받아쓰기 후 물음표(?), 느낌표(!), 괄호 물음표((?)), 쉼표(,) 등 문장 기호만 고친 수정도 단어장을 오염시키지 않고 빈 시간 자동 학습에 반영되도록 개선했습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.6",
             date: "2026-12-15",
             headline: "반복 출력 방지 안전장치 · 목소리 학습 실시간 진행률 표시 개선",

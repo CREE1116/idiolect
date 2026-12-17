@@ -1035,7 +1035,9 @@ final class DictationCoordinator {
         phase = .refining
         audioStartTask?.cancel()
         audioStartTask = nil
+        let stopClock = ContinuousClock.now
         let rawPCM = audioCapture.stopAndCollectPCM()
+        let stopPcmMs = Int(stopClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
         let anchor = activeAnchor ?? OriginTargetAnchor.captureCurrent()
         let speechEngine = activeSpeechEngine
         let refineEngine = activeRefinementEngine
@@ -1043,12 +1045,21 @@ final class DictationCoordinator {
         let timeoutMs = refinementTimeoutMs
         let prepTask = startSessionTask
         startSessionTask = nil
+        let isNativeMLXFastPath = (self.speechEngineKind == .idiolectMLX && NativeMLXSpeechEngine.isRuntimeAvailable)
+        if isNativeMLXFastPath {
+            // Native MLX does not use Apple Speech's liveDraft for routing or final output —
+            // cancel live preview setup immediately instead of blocking "정제 중..." on SpeechAnalyzer.prepareToAnalyze.
+            prepTask?.cancel()
+            self.appleSpeech.cancel()
+        }
 
         Task { @MainActor [weak self] in
             guard let self else { return }
-            if let prepTask {
+            let prepClock = ContinuousClock.now
+            if !isNativeMLXFastPath, let prepTask {
                 await prepTask.value
             }
+            let prepWaitMs = Int(prepClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
             self.audioPrerollQueue?.clear()
             self.audioPrerollQueue = nil
             do {
@@ -1066,6 +1077,7 @@ final class DictationCoordinator {
                     compactedSilences: 0,
                     cadence: .initial
                 ))
+                let compactMs = Int(sttClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
 
                 // In Hybrid Advanced Mode, use Apple Speech's 0ms live preview + Rust phonetic scorer (<0.5ms)
                 // to inject ONLY the Top-5 phonetically matching vocab terms into Idiolect-ASR 0.6B!
@@ -1181,6 +1193,7 @@ final class DictationCoordinator {
                     self.scheduleHudDismiss(after: .milliseconds(220))
                 }
                 let injectMs = Int(injectClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
+                dictationLogger.notice("Finalize timing: stopPCM=\(stopPcmMs)ms prepWait=\(prepWaitMs)ms compact=\(compactMs)ms stt=\(sttMs)ms inject=\(injectMs)ms rawSamples=\(rawPCM.count) compacted=\(compactedPCM.count) chars=\(finalText.count)")
 
                 let summary = LastDictationSummary(
                     rawText: trimmedRecognized,
@@ -1257,42 +1270,64 @@ final class DictationCoordinator {
                         }
                     ) { [weak self] injected, edited, origin in
                         guard let self else { return }
-                        if let ev = self.submitCorrection(
+                        let ev = self.submitCorrection(
                             injectedText: injected,
                             editedText: edited,
                             category: origin.bundleId != nil ? profile.category : .general,
                             bundleId: origin.bundleId,
                             appName: origin.appName
-                        ) {
+                        )
+                        if let ev,
+                           ev.decision == .autoApplied,
+                           !self.transientLastPCM.isEmpty {
                             // Silently feed audio_tower features into Personal LoRA ONLY when confirmed as autoApplied
                             // (never train on unconfirmed pendingCandidate or rejected thought changes).
-                            if ev.decision == .autoApplied,
-                               !self.transientLastPCM.isEmpty {
-                                let pcmCopy = self.transientLastPCM
-                                var vocabCopy = self.transientLastVocab
-                                let learnedTerm = ev.afterTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if !learnedTerm.isEmpty,
-                                   !vocabCopy.contains(where: { $0.caseInsensitiveCompare(learnedTerm) == .orderedSame }) {
-                                    vocabCopy.insert(learnedTerm, at: 0)
-                                }
-                                let langName = self.dictationLanguage.mlxLanguageName
-                                let appBundle = origin.bundleId ?? ""
-                                let misheardCopy = ev.beforeTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-                                self.transientLastPCM = []
-                                self.transientPCMClearTask?.cancel()
-                                Task { [weak self] in
-                                    await self?.idiolectMLXSpeech.captureCorrection(
-                                        pcm16k: pcmCopy,
-                                        correctedText: edited,
-                                        vocab: vocabCopy,
-                                        language: langName,
-                                        appBundle: appBundle,
-                                        sampleKind: "correction",
-                                        misheardTerm: misheardCopy
-                                    )
-                                    await self?.refreshMLXStatus()
-                                    self?.schedulePostCaptureTrainingCheck()
-                                }
+                            let pcmCopy = self.transientLastPCM
+                            var vocabCopy = self.transientLastVocab
+                            let learnedTerm = ev.afterTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !learnedTerm.isEmpty,
+                               !vocabCopy.contains(where: { $0.caseInsensitiveCompare(learnedTerm) == .orderedSame }) {
+                                vocabCopy.insert(learnedTerm, at: 0)
+                            }
+                            let langName = self.dictationLanguage.mlxLanguageName
+                            let appBundle = origin.bundleId ?? ""
+                            let misheardCopy = ev.beforeTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+                            self.transientLastPCM = []
+                            self.transientPCMClearTask?.cancel()
+                            Task { [weak self] in
+                                await self?.idiolectMLXSpeech.captureCorrection(
+                                    pcm16k: pcmCopy,
+                                    correctedText: edited,
+                                    vocab: vocabCopy,
+                                    language: langName,
+                                    appBundle: appBundle,
+                                    sampleKind: "correction",
+                                    misheardTerm: misheardCopy
+                                )
+                                await self?.refreshMLXStatus()
+                                self?.schedulePostCaptureTrainingCheck()
+                            }
+                        } else if Self.isPunctuationOnlyEdit(injected: injected, edited: edited),
+                                  !self.transientLastPCM.isEmpty {
+                            // Pure punctuation edit (e.g. adding `?`, `!`, `(?)`, or fixing `,`):
+                            // Never pollute Lexicon/Vocab/AcousticRAG — feed ONLY into idle decoder/intonation adaptation.
+                            let pcmCopy = self.transientLastPCM
+                            let langName = self.dictationLanguage.mlxLanguageName
+                            let appBundle = origin.bundleId ?? ""
+                            self.transientLastPCM = []
+                            self.transientPCMClearTask?.cancel()
+                            dictationLogger.notice("Captured punctuation-only edit for decoder style adaptation")
+                            Task { [weak self] in
+                                await self?.idiolectMLXSpeech.captureCorrection(
+                                    pcm16k: pcmCopy,
+                                    correctedText: edited,
+                                    vocab: [],
+                                    language: langName,
+                                    appBundle: appBundle,
+                                    sampleKind: "punctuation_correction"
+                                )
+                                await self?.refreshMLXStatus()
+                                self?.schedulePostCaptureTrainingCheck()
                             }
                         }
                     }
@@ -1310,6 +1345,23 @@ final class DictationCoordinator {
                 }
             }
         }
+    }
+
+    /// Detects edits where the spoken words are 100% identical and only punctuation
+    /// (e.g. `?`, `!`, `(?)`, `,`, `.`, `~`) was added, removed, or changed.
+    private static func isPunctuationOnlyEdit(injected: String, edited: String) -> Bool {
+        let a = injected.trimmingCharacters(in: .whitespacesAndNewlines)
+        let b = edited.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard a != b, b.count >= 4, abs(b.count - a.count) <= 6 else { return false }
+        let punctAndSpace = CharacterSet.punctuationCharacters
+            .union(.whitespacesAndNewlines)
+            .union(CharacterSet(charactersIn: "~…·"))
+        let strip = { (s: String) -> String in
+            String(s.unicodeScalars.filter { !punctAndSpace.contains($0) })
+        }
+        let coreA = strip(a)
+        let coreB = strip(b)
+        return coreA.count >= 3 && coreA == coreB
     }
 
     private func scheduleHudDismiss(after delay: Duration) {

@@ -864,19 +864,21 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
             }
             let targetTerms = matchedVocab.isEmpty ? Array(vocab.prefix(4)) : matchedVocab
             let modelPath = modelDir.path
-            let isCorr = (sampleKind == "correction")
-            let misheard = isCorr ? misheardTerm.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            let isPunctEdit = (sampleKind == "punctuation_correction")
+            let isCorr = (sampleKind == "correction" || isPunctEdit)
+            let misheard = (sampleKind == "correction") ? misheardTerm.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 DispatchQueue.global(qos: .utility).async {
                     if let res = native.learn(
                         pcm16k: pcm16k,
                         modelDir: modelPath,
                         text: trimmedText,
-                        terms: targetTerms,
+                        terms: isPunctEdit ? [] : targetTerms,
                         isCorrection: isCorr,
                         misheardTerm: misheard,
                         appBundleId: appBundle,
-                        language: language
+                        language: language,
+                        isPunctuationEdit: isPunctEdit
                     ) {
                         mlxLogger.info("Native Rust harness learned \(sampleKind) (lang=\(language), vectors=\(res.acousticVectors), terms=\(res.uniqueTerms))")
                     }

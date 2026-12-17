@@ -1,5 +1,8 @@
 import Darwin
 import Foundation
+import os
+
+private let nativeMlxLogger = Logger(subsystem: "com.leejongmin.idiolect", category: "native_mlx")
 
 enum DreamPolicy: String, CaseIterable, Codable, Identifiable, Sendable {
     case smartAuto = "smart_auto"
@@ -480,7 +483,39 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
 
     func ensureModelLoaded(modelDir: String) -> Bool {
         worker.sync {
-            self.loadModelOnWorkerLocked(modelDir: modelDir) != nil
+            let wasAlreadyLoaded = (self.enginePtr != nil && self.loadedModelDir == modelDir)
+            guard let ptr = self.loadModelOnWorkerLocked(modelDir: modelDir) else {
+                return false
+            }
+            // On cold load, pre-compile Metal shaders with a tiny 0.25s silent pass and preload Korean GEC
+            // so the very first real dictation doesn't eat ~1s of cold Metal compilation.
+            if !wasAlreadyLoaded {
+                let dummy = [Float](repeating: 0.0, count: 4000)
+                var frames: Int = 0
+                if let afPtr = dummy.withUnsafeBufferPointer({ buf in
+                    self.fnEncode(ptr, buf.baseAddress, dummy.count, &frames)
+                }), frames > 0 {
+                    if let cText = "Korean".withCString({ cLang in
+                        "mode=clean".withCString { cSp in
+                            self.fnDecode(ptr, afPtr, frames, cLang, cSp, 4)
+                        }
+                    }) {
+                        self.fnFreeStr(cText)
+                    }
+                    self.fnFreeFloats(afPtr)
+                }
+                if self.gecPtr == nil,
+                   let gLoad = self.fnGecLoad, let gRefine = self.fnGecRefine,
+                   let gecDir = Self.locateGecModelDirectory(),
+                   let loadedGec = gecDir.withCString({ gLoad($0) }) {
+                    self.gecPtr = loadedGec
+                    self.loadedGecDir = gecDir
+                    if let cRef = "안녕".withCString({ gRefine(loadedGec, $0, 8) }) {
+                        self.fnFreeStr(cRef)
+                    }
+                }
+            }
+            return true
         }
     }
 
@@ -519,15 +554,18 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         guard !pcm16k.isEmpty else { return nil }
 
         return worker.sync {
+            let tStart = CFAbsoluteTimeGetCurrent()
             guard let ptr = self.loadModelOnWorkerLocked(modelDir: modelDir) else {
                 return nil
             }
+            let tLoaded = CFAbsoluteTimeGetCurrent()
             var frames: Int = 0
             guard let afPtr = pcm16k.withUnsafeBufferPointer({ buf in
                 self.fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
             }), frames > 0 else {
                 return nil
             }
+            let tEncoded = CFAbsoluteTimeGetCurrent()
             defer { self.fnFreeFloats(afPtr) }
 
             let totalFloats = frames * 1024
@@ -549,6 +587,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                 hints = res.vocabHints
                 audioMatched = res.audioMatched
             }
+            let tRetrieved = CFAbsoluteTimeGetCurrent()
 
             let sysPrompt: String
             if hints.isEmpty {
@@ -574,6 +613,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             }) else {
                 return nil
             }
+            let tDecoded = CFAbsoluteTimeGetCurrent()
             defer { self.fnFreeStr(cText) }
             let rawDecoded = String(cString: cText).trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -615,6 +655,8 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                     }
                 }
             }
+            let tDone = CFAbsoluteTimeGetCurrent()
+            nativeMlxLogger.notice("Native MLX breakdown: load=\(Int((tLoaded - tStart) * 1000))ms encode=\(Int((tEncoded - tLoaded) * 1000))ms harness=\(Int((tRetrieved - tEncoded) * 1000))ms decode=\(Int((tDecoded - tRetrieved) * 1000))ms gec=\(Int((tDone - tDecoded) * 1000))ms total=\(Int((tDone - tStart) * 1000))ms frames=\(frames) chars=\(finalText.count)")
             self.episodeLock.withLock {
                 self.lastPreGecText = preGecText
                 self.lastGecApplied = gecApplied
@@ -636,25 +678,35 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         isCorrection: Bool,
         misheardTerm: String = "",
         appBundleId: String = "",
-        language: String = "Korean"
+        language: String = "Korean",
+        isPunctuationEdit: Bool = false
     ) -> (acousticVectors: Int, uniqueTerms: Int)? {
         guard !pcm16k.isEmpty, let h = harness else { return nil }
         let targetTerms = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Corrections require extracted target terms; unedited confirmed anchors (`isCorrection == false`)
-        // are still recorded as clean replay anchors even when they contain no special vocab terms.
-        if isCorrection && targetTerms.isEmpty { return nil }
-        if !isCorrection && cleanText.count < 4 { return nil }
+        // Word corrections require extracted target terms; punctuation-only edits and unedited confirmed anchors
+        // skip AcousticRAG/Vocab and are stored purely as decoder/intonation adaptation episodes.
+        if isCorrection && !isPunctuationEdit && targetTerms.isEmpty { return nil }
+        if (!isCorrection || isPunctuationEdit) && cleanText.count < 4 { return nil }
 
         // If Korean GEC altered the last transcript and the user simply reverted it back
         // to the pre-GEC ASR output, ASR was already right — do not penalize ASR or record a correction episode.
         if isCorrection {
             let isGecRevert: Bool = episodeLock.withLock {
                 guard lastGecApplied else { return false }
+                let preClean = lastPreGecText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !preClean.isEmpty else { return false }
+                if isPunctuationEdit {
+                    if cleanText == preClean {
+                        lastGecApplied = false
+                        return true
+                    }
+                    return false
+                }
                 let norm = { (s: String) in
                     s.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
                 }
-                if norm(text) == norm(lastPreGecText) && !lastPreGecText.isEmpty {
+                if norm(text) == norm(preClean) {
                     lastGecApplied = false
                     return true
                 }
