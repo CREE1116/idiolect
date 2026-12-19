@@ -2772,3 +2772,19 @@ footer a:hover {
     min-height: 272px;
   }
 }
+
+/* Promo film at the end of the page */
+.promo-film {
+  max-width: 1040px;
+  margin: 0 auto;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #f6f3ec;
+  box-shadow: var(--shadow);
+}
+.promo-film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
