@@ -2773,9 +2773,9 @@ footer a:hover {
   }
 }
 
-/* Promo film at the end of the page */
+/* Promo film below the hero: grows with the viewport width, wider than the 920px text stage */
 .promo-film {
-  max-width: 1040px;
+  width: min(92vw, 1280px);
   margin: 0 auto;
   border-radius: 20px;
   overflow: hidden;

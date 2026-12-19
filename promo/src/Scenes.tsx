@@ -1,28 +1,45 @@
 import React from 'react';
 import { useCurrentFrame } from 'remotion';
 import { Bg, Camera } from './Stage';
-import { AppIcon, C, Caption, Caret, Editor, FONT, HudPhase, Keycap, MacScreen, MONO, NotchHUD, life, mix, prog } from './ui';
+import { AppIcon, C, Caption, Caret, Dog, Editor, FONT, HudPhase, Keycap, MacScreen, MONO, NotchHUD, life, mix, prog } from './ui';
 
 const WIDE = { s: 0.8, fx: 720, fy: 450 };
 const lerpCam = (a: typeof WIDE, b: typeof WIDE, t: number) => ({ s: mix(a.s, b.s, t), fx: mix(a.fx, b.fx, t), fy: mix(a.fy, b.fy, t) });
 
 // ---------------------------------------------------------------- 1. Intro
+// Same greeting as the site hero (scrubHero phase 1): hop 14px, pop 6%, one head shake ±11°, smile, sound rings.
+// The bark sound is at BARK (audio/gen_audio.py: 0.47s).
+const BARK = 14;
 export const Intro: React.FC = () => {
 	const f = useCurrentFrame();
-	const a = prog(f, 4, 22);
-	const out = 1 - prog(f, 78, 12);
+	const appear = prog(f, 0, 10);
+	const b = Math.min(1, Math.max(0, (f - 8) / 30)); // greeting phase 0..1 over 1s
+	const env = Math.sin(b * Math.PI);
+	const wag = Math.sin(b * Math.PI * 2) * 11 * env;
+	const smile = prog(f, 10, 6) * (1 - prog(f, 40, 8));
+	const settle = prog(f, 40, 22);
+	const size = mix(340, 220, settle);
+	const out = 1 - prog(f, 80, 10);
 	return (
 		<>
 			<Bg />
 			<div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', opacity: out }}>
 				<div style={{ textAlign: 'center' }}>
-					<div style={{ transform: `scale(${mix(0.85, 1, a)})`, opacity: a, display: 'inline-block', borderRadius: 52, boxShadow: '0 30px 60px -24px rgba(20,20,19,0.3)' }}>
-						<AppIcon size={220} />
+					<div style={{ position: 'relative', display: 'inline-block', transform: `translateY(${-14 * env + mix(90, 0, settle)}px) scale(${(1 + 0.06 * env) * mix(0.9, 1, appear)})`, opacity: appear }}>
+						{[0, 1, 2].map((i) => {
+							const r = prog(f, BARK + i * 5, 36);
+							return (
+								<div key={i} style={{ position: 'absolute', inset: -44, borderRadius: '50%', border: '3px solid rgba(21,128,61,0.25)', opacity: r > 0 && r < 1 ? Math.min(1, r * 4) * (1 - r) * 0.9 : 0, transform: `scale(${mix(0.8, 1.36, r)})` }} />
+							);
+						})}
+						<div style={{ transform: `rotate(${wag}deg)`, borderRadius: size * 0.22, boxShadow: '0 30px 60px -24px rgba(20,20,19,0.3)', overflow: 'hidden' }}>
+							<Dog size={size} smile={smile} />
+						</div>
 					</div>
-					<div style={{ fontSize: 76, fontWeight: 700, letterSpacing: -2, color: C.ink, marginTop: 40, opacity: prog(f, 18, 18) }}>
+					<div style={{ fontSize: 76, fontWeight: 700, letterSpacing: -2, color: C.ink, marginTop: 40, opacity: prog(f, 48, 16) }}>
 						말하면, 내 말투 그대로.
 					</div>
-					<div style={{ fontSize: 30, color: C.ink2, marginTop: 18, opacity: prog(f, 30, 18) }}>
+					<div style={{ fontSize: 30, color: C.ink2, marginTop: 18, opacity: prog(f, 56, 16) }}>
 						Idiolect · 쓸수록 정확해지는 Mac 로컬 음성 입력
 					</div>
 				</div>
@@ -32,15 +49,15 @@ export const Intro: React.FC = () => {
 };
 
 // ---------------------------------------------------------------- 2. Dictation
-const SPEECH = ['음', '그러니까', '내일', '슈퍼베이스로', '아', '아니', '목요일에', '배포할게요'];
+const SPEECH = ['음…', '목요일에,', '어…', '슈퍼베이스로', '배포할게요'];
 
 export const Dictation: React.FC = () => {
 	const f = useCurrentFrame();
 	const PRESS = 36;
-	const RELEASE = 214;
-	const DONE = 232;
+	const RELEASE = 244;
+	const DONE = 262;
 	const zoomIn = prog(f, 26, 30);
-	const zoomOut = prog(f, 300, 34);
+	const zoomOut = prog(f, 330, 34);
 	const NOTCH = { s: 1.9, fx: 720, fy: 150 };
 	const cam = lerpCam(lerpCam(WIDE, NOTCH, zoomIn), { s: 1.06, fx: 720, fy: 330 }, zoomOut);
 
@@ -60,8 +77,8 @@ export const Dictation: React.FC = () => {
 	return (
 		<>
 			<Bg />
-			<Caption f={f} inAt={0} outAt={226} title="오른쪽 ⌥ Option을 누르고, 그냥 말하세요." sub="말하는 동안 노치에 실시간으로 보여요" />
-			<Caption f={f} inAt={238} outAt={348} title="추임새와 말 바꿈은 덜어내고" sub="한영 표기는 내가 쓰는 그대로, 커서 위치에 바로" />
+			<Caption f={f} inAt={0} outAt={256} title="오른쪽 ⌥ Option을 누르고, 그냥 말하세요." sub="말하는 동안 노치에 실시간으로 보여요" />
+			<Caption f={f} inAt={268} outAt={378} title="어, 음 같은 추임새는 덜어내고" sub="한영 표기는 내가 쓰는 그대로, 커서 위치에 바로" />
 			<Camera {...cam} clip={zoomIn * (1 - zoomOut * 0.6)}>
 				<MacScreen>
 					<NotchHUD f={f} phase={phase} committed={committed} volatile={volatile} tray={phase === 'recording' && words > 0} />
@@ -76,7 +93,7 @@ export const Dictation: React.FC = () => {
 					</Editor>
 				</MacScreen>
 			</Camera>
-			<Keycap pressed={f >= PRESS && f < RELEASE} opacity={life(f, 16, 236)} />
+			<Keycap pressed={f >= PRESS && f < RELEASE} opacity={life(f, 16, 266)} />
 		</>
 	);
 };

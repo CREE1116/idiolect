@@ -39,7 +39,10 @@ export const Camera: React.FC<{
 	);
 };
 
-export const Bg: React.FC = () => (
+// Scenes call <Bg/>; the real background is drawn once, full-frame, by FullBg in Root (outside the safe-area scale).
+export const Bg: React.FC = () => null;
+
+export const FullBg: React.FC = () => (
 	<div
 		style={{
 			position: 'absolute',

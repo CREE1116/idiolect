@@ -376,3 +376,33 @@ export const Keycap: React.FC<{ pressed: boolean; opacity: number }> = ({ presse
 		</div>
 	</div>
 );
+
+/** Mascot from site/index.html #dog-btn; `smile` 0..1 perks the ears and swaps to happy eyes (site .smiling). */
+export const Dog: React.FC<{ size: number; smile: number }> = ({ size, smile }) => (
+	<svg viewBox="0 0 1024 1024" width={size} height={size} style={{ display: 'block' }}>
+		<rect width="1024" height="1024" rx="224" fill={C.ivory} />
+		<g stroke={C.ink} strokeWidth="38" strokeLinecap="round" strokeLinejoin="round">
+			<path
+				d="M372 368 C274 392 230 472 236 556 C242 626 292 660 344 650 L376 590 Z"
+				fill={C.ink}
+				transform={`rotate(${-14 * smile} 512 368) translate(0 ${-18 * smile})`}
+			/>
+			<path
+				d="M652 368 C750 392 794 472 788 556 C782 626 732 660 680 650 L648 590 Z"
+				fill={C.ink}
+				transform={`rotate(${14 * smile} 512 368) translate(0 ${-18 * smile})`}
+			/>
+			<rect x="336" y="296" width="352" height="434" rx="176" ry="196" fill={C.ivory} />
+		</g>
+		<g opacity={1 - smile}>
+			<rect x="412" y="468" width="40" height="78" rx="20" fill={C.ink} />
+			<rect x="572" y="468" width="40" height="78" rx="20" fill={C.ink} />
+		</g>
+		<g opacity={smile} fill="none" stroke={C.ink} strokeWidth="30" strokeLinecap="round" strokeLinejoin="round">
+			<path d="M402 518 Q432 478 462 518" />
+			<path d="M562 518 Q592 478 622 518" />
+		</g>
+		<ellipse cx="512" cy="601" rx="38" ry="25" fill={C.ink} />
+		<line x1="512" y1="622" x2="512" y2="662" stroke={C.ink} strokeWidth="24" strokeLinecap="round" />
+	</svg>
+);
