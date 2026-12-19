@@ -2774,6 +2774,9 @@ footer a:hover {
 }
 
 /* Promo film below the hero: grows with the viewport width, wider than the 920px text stage */
+#film .stage {
+  max-width: none; /* film is wider than the 920px text column */
+}
 .promo-film {
   width: min(92vw, 1280px);
   margin: 0 auto;
