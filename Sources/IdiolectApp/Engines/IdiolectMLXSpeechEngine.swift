@@ -1033,6 +1033,53 @@ final class IdiolectMLXSpeechEngine: SpeechEngine, @unchecked Sendable {
         // PCM is accumulated by AudioCaptureService and passed in full on finishRecognition(compactedPCM16k:)
     }
 
+    func prewarmIfIdle() {
+        guard NativeMLXSpeechEngine.isRuntimeAvailable,
+              let modelDir = Self.resolveModelDirectory(),
+              let native = getOrCreateNativeEngine() else { return }
+        let modelPath = modelDir.path
+        DispatchQueue.global(qos: .userInitiated).async {
+            native.prewarmIfIdle(modelDir: modelPath, idleThresholdSeconds: 60.0)
+        }
+    }
+
+    /// Transcribes an intermediate breath-bounded audio chunk during live recording
+    /// so committed text appears in real time and key-up only decodes the short tail.
+    func transcribeChunk(
+        pcm16k: [Float],
+        vocab: [String],
+        localeIdentifier: String,
+        appBundleId: String
+    ) async -> String? {
+        guard pcm16k.count >= 3200,
+              NativeMLXSpeechEngine.isRuntimeAvailable,
+              let modelDir = Self.resolveModelDirectory(),
+              let native = getOrCreateNativeEngine() else { return nil }
+
+        let cfg = lock.withLock { self.config }
+        let langName = Self.mlxLanguageName(forLocale: localeIdentifier)
+        let modeName = cfg.removeFillersEnabled ? "clean" : "verbatim"
+        let vocabPool = cfg.vocabBiasingEnabled ? vocab : []
+        let modelPath = modelDir.path
+        let spellCheck = cfg.koreanSpellCheckEnabled
+
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let out = native.transcribe(
+                    pcm16k: pcm16k,
+                    modelDir: modelPath,
+                    language: langName,
+                    mode: modeName,
+                    vocabPool: vocabPool,
+                    appBundleId: appBundleId,
+                    maxTokens: 160,
+                    koreanSpellCheck: spellCheck
+                )
+                continuation.resume(returning: out?.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        }
+    }
+
     func finishRecognition(compactedPCM16k: [Float]) async throws -> String {
         guard compactedPCM16k.count >= 1600 else { return "" }
 

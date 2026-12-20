@@ -211,11 +211,22 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
     private let worker = DedicatedMLXThread()
     private let harness: RustPersonalHarnessHandle?
     private let harnessStatePath: String
+    private struct CachedEncodedFeatures {
+        let fingerprint: UInt64
+        let sampleCount: Int
+        let frames: Int
+        let af: [Float]
+        let h0: [Float]?
+        let capturedAt: CFAbsoluteTime
+    }
+
     private let episodeLock = NSLock()
     private var cleanAnchorCounter: Int = 0
     private var dreamRunning: Bool = false
     private var lastPreGecText: String = ""
     private var lastGecApplied: Bool = false
+    private var lastMLXActivityAt: CFAbsoluteTime = 0
+    private var lastEncodedCache: CachedEncodedFeatures? = nil
 
     static var defaultRuntimeDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -515,8 +526,50 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                     }
                 }
             }
+            self.episodeLock.withLock { self.lastMLXActivityAt = CFAbsoluteTimeGetCurrent() }
             return true
         }
+    }
+
+    /// Touch mmap'd model pages on the dedicated MLX thread when idle for >= `idleThresholdSeconds`,
+    /// pulling paged-out weights back into RAM while the user is speaking instead of after key-up.
+    func prewarmIfIdle(modelDir: String, idleThresholdSeconds: Double = 60.0) {
+        let now = CFAbsoluteTimeGetCurrent()
+        let lastActive = episodeLock.withLock { self.lastMLXActivityAt }
+        if isModelLoaded && lastActive > 0 && (now - lastActive) < idleThresholdSeconds {
+            return
+        }
+        worker.sync {
+            guard let ptr = self.loadModelOnWorkerLocked(modelDir: modelDir) else { return }
+            let dummy = [Float](repeating: 0.0, count: 2000)
+            var frames: Int = 0
+            if let afPtr = dummy.withUnsafeBufferPointer({ buf in
+                self.fnEncode(ptr, buf.baseAddress, dummy.count, &frames)
+            }), frames > 0 {
+                if let cText = "Korean".withCString({ cLang in
+                    "mode=clean".withCString { cSp in
+                        self.fnDecode(ptr, afPtr, frames, cLang, cSp, 2)
+                    }
+                }) {
+                    self.fnFreeStr(cText)
+                }
+                self.fnFreeFloats(afPtr)
+            }
+            self.episodeLock.withLock { self.lastMLXActivityAt = CFAbsoluteTimeGetCurrent() }
+        }
+    }
+
+    private static func pcmFingerprint(_ pcm: [Float]) -> UInt64 {
+        var h: UInt64 = UInt64(pcm.count) &* 0x9E3779B97F4A7C15
+        guard !pcm.isEmpty else { return h }
+        let strideStep = max(1, pcm.count / 32)
+        var i = 0
+        while i < pcm.count {
+            h ^= UInt64(pcm[i].bitPattern) &+ 0x517CC1B727220A95 &+ (h << 6) &+ (h >> 2)
+            i += strideStep
+        }
+        h ^= UInt64(pcm[pcm.count - 1].bitPattern)
+        return h
     }
 
     /// Extracts all ASCII Latin/alphanumeric tokens so Korean GEC can never corrupt English words or units.
@@ -560,16 +613,41 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             }
             let tLoaded = CFAbsoluteTimeGetCurrent()
             var frames: Int = 0
-            guard let afPtr = pcm16k.withUnsafeBufferPointer({ buf in
-                self.fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
-            }), frames > 0 else {
+            var h0Ptr: UnsafeMutablePointer<Float>? = nil
+            let afPtrOpt: UnsafeMutablePointer<Float>?
+            if let encH0 = self.fnEncodeWithH0 {
+                afPtrOpt = pcm16k.withUnsafeBufferPointer { buf in
+                    encH0(ptr, buf.baseAddress, pcm16k.count, &frames, &h0Ptr)
+                }
+            } else {
+                afPtrOpt = pcm16k.withUnsafeBufferPointer { buf in
+                    self.fnEncode(ptr, buf.baseAddress, pcm16k.count, &frames)
+                }
+            }
+            guard let afPtr = afPtrOpt, frames > 0 else {
+                if let h0Ptr { self.fnFreeFloats(h0Ptr) }
                 return nil
             }
             let tEncoded = CFAbsoluteTimeGetCurrent()
-            defer { self.fnFreeFloats(afPtr) }
+            defer {
+                self.fnFreeFloats(afPtr)
+                if let h0Ptr { self.fnFreeFloats(h0Ptr) }
+            }
 
             let totalFloats = frames * 1024
             let afArray = Array(UnsafeBufferPointer(start: afPtr, count: totalFloats))
+            let h0Array: [Float]? = h0Ptr.map { Array(UnsafeBufferPointer(start: $0, count: frames * 896)) }
+            let fp = Self.pcmFingerprint(pcm16k)
+            self.episodeLock.withLock {
+                self.lastEncodedCache = CachedEncodedFeatures(
+                    fingerprint: fp,
+                    sampleCount: pcm16k.count,
+                    frames: frames,
+                    af: afArray,
+                    h0: h0Array,
+                    capturedAt: tEncoded
+                )
+            }
 
             // 2. Rust PersonalHarness retrieval (<1.2ms, zero Python — runs AcousticRAG even if vocabPool is empty)
             var hints: [String] = []
@@ -660,6 +738,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             self.episodeLock.withLock {
                 self.lastPreGecText = preGecText
                 self.lastGecApplied = gecApplied
+                self.lastMLXActivityAt = tDone
             }
             // Note: Do NOT record anchors inside transcribe() before PostEditWatcher confirms
             // no user edit occurred, otherwise misrecognitions can poison Personal LoRA replay anchors.
@@ -718,6 +797,59 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             }
         }
 
+        // Fast-path: reuse cached af + h0 from transcribe() without acquiring the MLX worker thread!
+        let fp = Self.pcmFingerprint(pcm16k)
+        let now = CFAbsoluteTimeGetCurrent()
+        let cached: CachedEncodedFeatures? = episodeLock.withLock {
+            if let c = self.lastEncodedCache,
+               c.sampleCount == pcm16k.count,
+               c.fingerprint == fp,
+               (now - c.capturedAt) <= 40.0 {
+                return c
+            }
+            return nil
+        }
+
+        let applyLearnedFeatures: (Int, [Float], [Float]?) -> (acousticVectors: Int, uniqueTerms: Int) = { frames, afArray, h0Array in
+            if !targetTerms.isEmpty {
+                h.learn(
+                    audioFeatures: afArray,
+                    frames: frames,
+                    dim: 1024,
+                    text: text,
+                    terms: targetTerms,
+                    isCorrection: isCorrection,
+                    misheardTerm: misheardTerm,
+                    app: appBundleId,
+                    lang: language
+                )
+                _ = h.save(to: self.harnessStatePath)
+            }
+
+            let cleanTarget = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if frames >= 3 && frames <= 400 && !cleanTarget.isEmpty {
+                let sysPrompt = targetTerms.isEmpty
+                    ? "mode=clean"
+                    : "mode=clean | vocab=\(targetTerms.prefix(4).joined(separator: ", "))"
+                self.recordEpisode(
+                    audioFeatures: afArray,
+                    h0Features: h0Array,
+                    frames: frames,
+                    language: language,
+                    systemPrompt: sysPrompt,
+                    targetText: cleanTarget,
+                    isAnchor: !isCorrection
+                )
+            }
+
+            let st = h.stats()
+            return (st.acousticVectors, st.uniqueTerms)
+        }
+
+        if let cached {
+            return applyLearnedFeatures(cached.frames, cached.af, cached.h0)
+        }
+
         return worker.sync {
             guard let ptr = self.loadModelOnWorkerLocked(modelDir: modelDir) else {
                 return nil
@@ -745,40 +877,7 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
 
             let afArray = Array(UnsafeBufferPointer(start: afPtr, count: frames * 1024))
             let h0Array: [Float]? = h0Ptr.map { Array(UnsafeBufferPointer(start: $0, count: frames * 896)) }
-            if !targetTerms.isEmpty {
-                h.learn(
-                    audioFeatures: afArray,
-                    frames: frames,
-                    dim: 1024,
-                    text: text,
-                    terms: targetTerms,
-                    isCorrection: isCorrection,
-                    misheardTerm: misheardTerm,
-                    app: appBundleId,
-                    lang: language
-                )
-                _ = h.save(to: self.harnessStatePath)
-            }
-
-            // Save lightweight fp16 audio features (`af` + pre-encoder `h0`) for idle Auto-Adaptation (zero raw audio)
-            let cleanTarget = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if frames >= 3 && frames <= 400 && !cleanTarget.isEmpty {
-                let sysPrompt = targetTerms.isEmpty
-                    ? "mode=clean"
-                    : "mode=clean | vocab=\(targetTerms.prefix(4).joined(separator: ", "))"
-                self.recordEpisode(
-                    audioFeatures: afArray,
-                    h0Features: h0Array,
-                    frames: frames,
-                    language: language,
-                    systemPrompt: sysPrompt,
-                    targetText: cleanTarget,
-                    isAnchor: !isCorrection
-                )
-            }
-
-            let st = h.stats()
-            return (st.acousticVectors, st.uniqueTerms)
+            return applyLearnedFeatures(frames, afArray, h0Array)
         }
     }
 

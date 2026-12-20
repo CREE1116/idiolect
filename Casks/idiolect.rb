@@ -1,6 +1,6 @@
 cask "idiolect" do
-  version "0.6.7"
-  sha256 "b134e03480befc21ec54c346847ecc1aee318c1a33989201e81fe1cf2f33f859"
+  version "0.6.8"
+  sha256 "540cd4eb6b4dc03617c1ea8fd5b5162062ebbc8c81627c2a25ac7258848feb2e"
 
   url "https://github.com/CREE1116/idiolect/releases/download/v#{version}/Idiolect-#{version}-macos-arm64.zip"
   name "Idiolect"

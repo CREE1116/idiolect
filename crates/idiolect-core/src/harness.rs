@@ -666,9 +666,43 @@ impl PersonalHarness {
             .to_string();
         }
 
-        // Deterministic 2D random-orthogonal projection of normalized vectors into [0.1, 0.9]
+        // Mean-center acoustic vectors to remove shared single-speaker anisotropy so only
+        // genuine phonetic similarity remains (otherwise all words from the same speaker have raw cos > 0.5).
+        let dim = items[0].1.len();
+        let mut mean_vec = vec![0.0f32; dim];
+        if n >= 2 {
+            for (_, v, _) in &items {
+                for (m, &val) in mean_vec.iter_mut().zip(v.iter()) {
+                    *m += val;
+                }
+            }
+            let inv_n = 1.0f32 / (n as f32);
+            for m in &mut mean_vec {
+                *m *= inv_n;
+            }
+        }
+        let centered: Vec<Vec<f32>> = items
+            .iter()
+            .map(|(_, v, _)| {
+                if n < 2 {
+                    return v.clone();
+                }
+                let mut c: Vec<f32> = v.iter().zip(mean_vec.iter()).map(|(&a, &b)| a - b).collect();
+                let norm = c.iter().map(|x| x * x).sum::<f32>().sqrt();
+                if norm > 1e-6 {
+                    for x in &mut c {
+                        *x /= norm;
+                    }
+                    c
+                } else {
+                    v.clone()
+                }
+            })
+            .collect();
+
+        // Deterministic 2D random-orthogonal projection of centered vectors into [0.1, 0.9]
         let mut raw_xy: Vec<(f32, f32)> = Vec::with_capacity(n);
-        for (_, v, _) in &items {
+        for v in &centered {
             let mut sx = 0.0f32;
             let mut sy = 0.0f32;
             for (i, &val) in v.iter().enumerate() {
@@ -685,33 +719,57 @@ impl PersonalHarness {
         let span_x = (max_x - min_x).max(1e-5);
         let span_y = (max_y - min_y).max(1e-5);
 
-        let mut nodes_json: Vec<JsonValue> = Vec::with_capacity(n);
-        let mut edges_json: Vec<JsonValue> = Vec::new();
+        // Compute centered similarities and keep only sparse, genuinely related phonetic edges
+        // (at most top-2 neighbors per node with centered cosine >= 0.35).
+        let mut all_sims: Vec<Vec<(usize, f32)>> = Vec::with_capacity(n);
+        let mut edge_pairs: std::collections::BTreeMap<(usize, usize), f32> =
+            std::collections::BTreeMap::new();
         for i in 0..n {
-            let (ref term_i, ref vec_i, cnt_i) = items[i];
-            let mut sims: Vec<(usize, f32)> = Vec::new();
+            let mut sims: Vec<(usize, f32)> = Vec::with_capacity(n.saturating_sub(1));
             for j in 0..n {
                 if i == j {
                     continue;
                 }
-                let s = dot(vec_i, &items[j].1);
-                sims.push((j, s));
-                if j > i && s >= 0.45 {
-                    edges_json.push(obj(vec![
-                        ("from", JsonValue::Number(i as f64)),
-                        ("to", JsonValue::Number(j as f64)),
-                        ("similarity", JsonValue::Number(s as f64)),
-                    ]));
-                }
+                let s_centered = dot(&centered[i], &centered[j]);
+                sims.push((j, s_centered));
             }
             sims.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-            let neighbors: Vec<JsonValue> = sims
-                .into_iter()
+            for &(j, sc) in sims.iter().take(2) {
+                if sc >= 0.35 {
+                    let key = if i < j { (i, j) } else { (j, i) };
+                    let display_sim = (0.5 + 0.5 * sc).clamp(0.0, 1.0);
+                    edge_pairs
+                        .entry(key)
+                        .and_modify(|v| *v = v.max(display_sim))
+                        .or_insert(display_sim);
+                }
+            }
+            all_sims.push(sims);
+        }
+
+        let edges_json: Vec<JsonValue> = edge_pairs
+            .into_iter()
+            .map(|((i, j), sim)| {
+                obj(vec![
+                    ("from", JsonValue::Number(i as f64)),
+                    ("to", JsonValue::Number(j as f64)),
+                    ("similarity", JsonValue::Number(sim as f64)),
+                ])
+            })
+            .collect();
+
+        let mut nodes_json: Vec<JsonValue> = Vec::with_capacity(n);
+        for i in 0..n {
+            let (ref term_i, _, cnt_i) = items[i];
+            let neighbors: Vec<JsonValue> = all_sims[i]
+                .iter()
+                .filter(|&&(_, sc)| sc >= 0.25)
                 .take(3)
-                .map(|(j, s)| {
+                .map(|&(j, sc)| {
+                    let display_sim = (0.5 + 0.5 * sc).clamp(0.0, 1.0);
                     obj(vec![
                         ("term", JsonValue::String(items[j].0.clone())),
-                        ("similarity", JsonValue::Number(s as f64)),
+                        ("similarity", JsonValue::Number(display_sim as f64)),
                     ])
                 })
                 .collect();

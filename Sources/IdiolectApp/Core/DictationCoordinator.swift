@@ -68,6 +68,10 @@ final class DictationCoordinator {
     private let openAIRefineEngine: OpenAICompatibleRefinementEngine
 
     private var hudController: FloatingHUDWindowController?
+    private var incrementalMLXTask: Task<Void, Never>?
+    private var mlxInFlightChunkTask: Task<Void, Never>?
+    private var mlxCommittedSegments: [String] = []
+    private var mlxCommittedSampleCursor: Int = 0
 
     // UI-bound state
     var phase: DictationPhase = .idle
@@ -849,8 +853,16 @@ final class DictationCoordinator {
         dismissHudTask?.cancel()
         startSessionTask?.cancel()
         audioStartTask?.cancel()
+        incrementalMLXTask?.cancel()
+        incrementalMLXTask = nil
+        mlxInFlightChunkTask = nil
+        mlxCommittedSegments = []
+        mlxCommittedSampleCursor = 0
         postEditWatcher.flushAndCancel()
         idiolectMLXSpeech.cancelDreamIfRunning()
+        if speechEngineKind == .idiolectMLX && NativeMLXSpeechEngine.isRuntimeAvailable {
+            idiolectMLXSpeech.prewarmIfIdle()
+        }
 
         let sessionId = UUID()
         activeSessionId = sessionId
@@ -940,8 +952,15 @@ final class DictationCoordinator {
                     try? await self.appleSpeech.startStreaming { [weak self] update in
                         Task { @MainActor [weak self] in
                             guard let self, self.activeSessionId == sessionId else { return }
-                            self.committedTranscript = update.committedText
-                            self.volatileTranscript = update.volatileText
+                            if self.mlxCommittedSegments.isEmpty {
+                                self.committedTranscript = update.committedText
+                                self.volatileTranscript = update.volatileText
+                            } else {
+                                // Once Qwen3-ASR has committed earlier breath-bounded segments,
+                                // keep white text strictly from Qwen3-ASR and show only the live gray tail.
+                                self.committedTranscript = self.mlxCommittedSegments.joined(separator: " ")
+                                self.volatileTranscript = update.volatileText
+                            }
                         }
                     }
                     queue.markEngineReady(self.appleSpeech)
@@ -989,6 +1008,151 @@ final class DictationCoordinator {
         }
         phase = .recording
         hudController?.show()
+        if speechEngineKind == .idiolectMLX && NativeMLXSpeechEngine.isRuntimeAvailable,
+           let sessionId = activeSessionId {
+            startIncrementalMLXLoop(sessionId: sessionId)
+        }
+    }
+
+    /// Runs breath-boundary incremental Qwen3-ASR decoding in the background while the user is speaking.
+    /// When the user pauses briefly (>= 480ms silence after >= 2.5s of speech), that earlier segment is
+    /// committed by Qwen3-ASR immediately so white text updates live and key-up only decodes the short tail.
+    private func startIncrementalMLXLoop(sessionId: UUID) {
+        incrementalMLXTask?.cancel()
+        let localeId = dictationLanguage.speechLocaleId
+        let appBundle = activeAnchor?.bundleId ?? ""
+
+        incrementalMLXTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled, self.activeSessionId == sessionId else { break }
+                guard case .recording = self.phase else { break }
+
+                let cursor = self.mlxCommittedSampleCursor
+                let (tail, _) = self.audioCapture.snapshotPCM(from: cursor)
+                guard let cutOffset = Self.findIncrementalBreathSplit(in: tail) else {
+                    continue
+                }
+
+                let chunkPCM = Array(tail[0..<cutOffset])
+                let nextCursor = cursor + cutOffset
+                let vocabPool = Array(self.transientLastVocab.prefix(120))
+                let compactedChunk = (try? self.bridge.analyzeAndCompactPCM(
+                    samples: chunkPCM,
+                    sampleRate: 16000,
+                    updateCadence: false
+                ).0) ?? chunkPCM
+
+                let chunkTask = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let text = await self.idiolectMLXSpeech.transcribeChunk(
+                        pcm16k: compactedChunk,
+                        vocab: vocabPool,
+                        localeIdentifier: localeId,
+                        appBundleId: appBundle
+                    )
+                    guard self.activeSessionId == sessionId else { return }
+                    self.mlxCommittedSampleCursor = nextCursor
+                    if let text, !text.isEmpty {
+                        self.mlxCommittedSegments.append(text)
+                        self.committedTranscript = self.mlxCommittedSegments.joined(separator: " ")
+                        self.volatileTranscript = ""
+                        dictationLogger.notice("Incremental Qwen3-ASR committed chunk (\(chunkPCM.count / 16)ms): chars=\(text.count), totalSegments=\(self.mlxCommittedSegments.count)")
+                    }
+                }
+                self.mlxInFlightChunkTask = chunkTask
+                await chunkTask.value
+                if self.activeSessionId == sessionId {
+                    self.mlxInFlightChunkTask = nil
+                }
+            }
+        }
+    }
+
+    /// Finds a natural breath/silence split point (in 16kHz samples) inside `tail` for incremental Qwen3-ASR.
+    /// Returns nil for short continuous utterances (< 2.5s) so short dictation runs in one shot untouched.
+    private static func findIncrementalBreathSplit(in tail: [Float]) -> Int? {
+        let sr = 16000
+        let minChunkSamples = Int(2.5 * Double(sr))      // 40,000 samples (2.5s)
+        let forceSplitSamples = Int(12.0 * Double(sr))   // 192,000 samples (12.0s)
+        let silenceWindow = Int(0.48 * Double(sr))       // 7,680 samples (480ms trailing pause)
+        let frameSize = 1280                             // 80ms frame
+        let voiceThreshold: Float = 0.015
+        let silenceThreshold: Float = 0.010
+
+        guard tail.count >= minChunkSamples + silenceWindow else { return nil }
+
+        // Require at least 0.5s (6 frames) of real speech inside the candidate region before splitting.
+        let candidateEnd = tail.count - silenceWindow
+        var voiceFrames = 0
+        var i = 0
+        while i + frameSize <= candidateEnd {
+            if rms(tail, start: i, count: frameSize) >= voiceThreshold {
+                voiceFrames += 1
+            }
+            i += frameSize
+        }
+        guard voiceFrames >= 6 else { return nil }
+
+        // Case 1: Clean trailing breath pause (>= 480ms quiet at the end of `tail`)
+        var trailingQuiet = true
+        var j = candidateEnd
+        while j + frameSize <= tail.count {
+            if rms(tail, start: j, count: frameSize) >= silenceThreshold {
+                trailingQuiet = false
+                break
+            }
+            j += frameSize
+        }
+        if trailingQuiet {
+            // Leave ~160ms of trailing silence as a clean edge
+            return min(tail.count, candidateEnd + 2560)
+        }
+
+        // Case 2: Long non-stop speech (> 12s) — split at the quietest 240ms valley in [6s .. tail-1.5s]
+        if tail.count >= forceSplitSamples {
+            let searchStart = Int(6.0 * Double(sr))
+            let searchEnd = tail.count - Int(1.5 * Double(sr))
+            let valleyWin = 3840 // 240ms
+            var bestPos = searchStart
+            var bestRms: Float = .greatestFiniteMagnitude
+            var p = searchStart
+            while p + valleyWin <= searchEnd {
+                let r = rms(tail, start: p, count: valleyWin)
+                if r < bestRms {
+                    bestRms = r
+                    bestPos = p + valleyWin / 2
+                }
+                p += frameSize
+            }
+            return bestPos
+        }
+        return nil
+    }
+
+    private static func hasVoiceEnergy(_ samples: [Float]) -> Bool {
+        let frameSize = 1280
+        guard samples.count >= frameSize else { return false }
+        var voiceFrames = 0
+        var i = 0
+        while i + frameSize <= samples.count {
+            if rms(samples, start: i, count: frameSize) >= 0.013 {
+                voiceFrames += 1
+                if voiceFrames >= 2 { return true }
+            }
+            i += frameSize
+        }
+        return false
+    }
+
+    private static func rms(_ samples: [Float], start: Int, count: Int) -> Float {
+        guard count > 0, start >= 0, start + count <= samples.count else { return 0 }
+        var sum: Float = 0
+        for k in start..<(start + count) {
+            let v = samples[k]
+            sum += v * v
+        }
+        return sqrtf(sum / Float(count))
     }
 
     private func handleAbortArmed() {
@@ -998,6 +1162,11 @@ final class DictationCoordinator {
         startSessionTask = nil
         audioStartTask?.cancel()
         audioStartTask = nil
+        incrementalMLXTask?.cancel()
+        incrementalMLXTask = nil
+        mlxInFlightChunkTask = nil
+        mlxCommittedSegments = []
+        mlxCommittedSampleCursor = 0
         audioPrerollQueue?.clear()
         audioPrerollQueue = nil
         audioCapture.cancelCapture()
@@ -1016,6 +1185,11 @@ final class DictationCoordinator {
         startSessionTask = nil
         audioStartTask?.cancel()
         audioStartTask = nil
+        incrementalMLXTask?.cancel()
+        incrementalMLXTask = nil
+        mlxInFlightChunkTask = nil
+        mlxCommittedSegments = []
+        mlxCommittedSampleCursor = 0
         audioPrerollQueue?.clear()
         audioPrerollQueue = nil
         dismissHudTask?.cancel()
@@ -1045,6 +1219,9 @@ final class DictationCoordinator {
         let timeoutMs = refinementTimeoutMs
         let prepTask = startSessionTask
         startSessionTask = nil
+        incrementalMLXTask?.cancel()
+        incrementalMLXTask = nil
+        let inFlightChunk = mlxInFlightChunkTask
         let isNativeMLXFastPath = (self.speechEngineKind == .idiolectMLX && NativeMLXSpeechEngine.isRuntimeAvailable)
         if isNativeMLXFastPath {
             // Native MLX does not use Apple Speech's liveDraft for routing or final output —
@@ -1059,6 +1236,14 @@ final class DictationCoordinator {
             if !isNativeMLXFastPath, let prepTask {
                 await prepTask.value
             }
+            if isNativeMLXFastPath, let inFlightChunk {
+                await inFlightChunk.value
+            }
+            let committedCursor = self.mlxCommittedSampleCursor
+            let committedPrefix = self.mlxCommittedSegments.joined(separator: " ")
+            self.mlxInFlightChunkTask = nil
+            self.mlxCommittedSegments = []
+            self.mlxCommittedSampleCursor = 0
             let prepWaitMs = Int(prepClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
             self.audioPrerollQueue?.clear()
             self.audioPrerollQueue = nil
@@ -1122,7 +1307,26 @@ final class DictationCoordinator {
                     dictationLogger.info("Hybrid MLX router: draftChars=\(liveDraft.count) routed=\(routedVocab.count) style=\(styleName.isEmpty ? "formal" : styleName) ctx=\(prevCtx.count)c")
                 }
 
-                let recognized = try await speechEngine.finishRecognition(compactedPCM16k: compactedPCM)
+                let recognized: String
+                if isNativeMLXFastPath && committedCursor > 0 && committedCursor <= rawPCM.count {
+                    let tailPCM = Array(rawPCM[committedCursor...])
+                    if tailPCM.count >= 2400 && Self.hasVoiceEnergy(tailPCM) {
+                        let compactedTail = (try? self.bridge.analyzeAndCompactPCM(
+                            samples: tailPCM,
+                            sampleRate: 16000,
+                            updateCadence: false
+                        ).0) ?? tailPCM
+                        let tailText = (try await speechEngine.finishRecognition(compactedPCM16k: compactedTail))
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        recognized = [committedPrefix, tailText]
+                            .filter { !$0.isEmpty }
+                            .joined(separator: " ")
+                    } else {
+                        recognized = committedPrefix
+                    }
+                } else {
+                    recognized = try await speechEngine.finishRecognition(compactedPCM16k: compactedPCM)
+                }
                 let sttMs = Int(sttClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
 
                 let trimmedRecognized = recognized.trimmingCharacters(in: .whitespacesAndNewlines)

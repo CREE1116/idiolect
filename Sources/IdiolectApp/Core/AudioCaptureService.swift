@@ -27,6 +27,16 @@ final class AudioSampleAccumulator: @unchecked Sendable {
         }
     }
 
+    func snapshot(from startIndex: Int) -> (samples: [Float], totalCount: Int) {
+        lock.withLock {
+            let total = samples.count
+            guard startIndex >= 0, startIndex < total else {
+                return ([], total)
+            }
+            return (Array(samples[startIndex..<total]), total)
+        }
+    }
+
     func stopAndDrain() -> [Float] {
         lock.withLock {
             isBuffering = false
@@ -616,6 +626,10 @@ final class AudioCaptureService: @unchecked Sendable {
                 lvlCb(Self.compute7BarLevels(finalSlice))
             }
         }
+    }
+
+    func snapshotPCM(from startIndex: Int) -> (samples: [Float], totalCount: Int) {
+        accumulator.snapshot(from: startIndex)
     }
 
     func stopAndCollectPCM() -> [Float] {
