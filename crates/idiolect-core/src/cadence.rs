@@ -115,7 +115,8 @@ pub fn analyze_and_compact_pcm(
     let mut sorted_rms = frame_rms.clone();
     sorted_rms.sort_by(|a, b| a.total_cmp(b));
     let p15 = sorted_rms[(sorted_rms.len() * 15) / 100];
-    let threshold = (p15 * 2.4).clamp(0.008, 0.045);
+    // Cap upper threshold at 0.018 so continuous short utterances never misclassify soft onset syllables as silence.
+    let threshold = (p15 * 2.2).clamp(0.006, 0.018);
 
     // 120ms hangover (6 frames of 20ms)
     let hangover_frames = 6usize;
@@ -182,8 +183,15 @@ pub fn analyze_and_compact_pcm(
             };
 
             if frames_to_keep > 0 {
-                let start = run_start * frame_len;
-                let end = ((run_start + frames_to_keep) * frame_len).min(samples.len());
+                // For leading silence, keep the frames immediately BEFORE speech onset (`i - frames_to_keep .. i`),
+                // never the distant start of the buffer, so soft plosive onsets aren't separated from speech.
+                let (start_frame, end_frame) = if is_leading {
+                    (i.saturating_sub(frames_to_keep), i)
+                } else {
+                    (run_start, run_start + frames_to_keep)
+                };
+                let start = start_frame * frame_len;
+                let end = (end_frame * frame_len).min(samples.len());
                 compacted.extend_from_slice(&samples[start..end]);
             }
         }

@@ -272,6 +272,30 @@ struct VoiceAdaptationView: View {
                 .frame(width: 255)
             }
 
+            // Optional Notch Toast for Edit Learning (OFF by default)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(coordinator.t("수정 학습 시 노치 알림", "Notch Alert on Edit Learning", ja: "修正学習時にノッチ通知", zh: "纠错学习时刘海提醒"))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IdiolectTheme.textPrimary)
+                    Text(coordinator.t(
+                        "받아쓰기 후 단어를 고쳐 학습되면 노치에 짧게 알려줍니다.",
+                        "Briefly shows learned corrections in the notch when idle.",
+                        ja: "修正が学習されたときにノッチへ短く通知します。",
+                        zh: "修正被学习时在刘海区域短暂提示。"
+                    ))
+                    .font(.system(size: 11))
+                    .foregroundStyle(IdiolectTheme.textMuted)
+                }
+
+                Spacer(minLength: 10)
+
+                Toggle("", isOn: $coordinator.showLearnedNotchAlert)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.small)
+            }
+
             if !coordinator.lastDreamSummary.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "moon.stars.fill")

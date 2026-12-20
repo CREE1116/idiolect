@@ -116,6 +116,9 @@ pub struct AutoNoiseSuppressor {
     noise_floor_rms: f32,
     wet_mix: f32,
     frame_count: u64,
+    prev_hop_rms: f32,
+    steady_frames: u32,
+    noise_initialized: bool,
 }
 
 impl Default for AutoNoiseSuppressor {
@@ -150,6 +153,9 @@ impl AutoNoiseSuppressor {
             noise_floor_rms: 0.0,
             wet_mix: 0.0,
             frame_count: 0,
+            prev_hop_rms: 0.0,
+            steady_frames: 0,
+            noise_initialized: false,
         }
     }
 
@@ -166,6 +172,9 @@ impl AutoNoiseSuppressor {
         self.noise_floor_rms = 0.0;
         self.wet_mix = 0.0;
         self.frame_count = 0;
+        self.prev_hop_rms = 0.0;
+        self.steady_frames = 0;
+        self.noise_initialized = false;
     }
 
     /// Returns whether background noise suppression is currently engaged (`wet_mix > 0.05`).
@@ -215,20 +224,32 @@ impl AutoNoiseSuppressor {
         self.prev_in_hop = hp_hop;
         fft_in_place(&mut spec, false);
 
-        // 3. Update noise floor tracker (bootstrap on first 4 frames, then asymmetric min-tracking)
+        // 3. Update noise floor tracker without ever mistaking immediate Push-to-Talk speech onset for noise.
+        //    Stationary room noise stays energy-steady across consecutive frames (< 0.08 RMS, <= 35% frame-to-frame delta);
+        //    immediate voice onset fluctuates rapidly and never bootstraps the noise floor.
         self.frame_count += 1;
-        if self.frame_count <= 4 {
-            let alpha = 1.0 / (self.frame_count as f32);
-            self.noise_floor_rms = self.noise_floor_rms * (1.0 - alpha) + hop_rms * alpha;
-            for k in 0..NUM_BINS {
-                let p = spec[k].norm_sq();
-                self.noise_psd[k] = self.noise_psd[k] * (1.0 - alpha) + p * alpha;
+        let max_adj = hop_rms.max(self.prev_hop_rms).max(1e-6);
+        let rel_delta = (hop_rms - self.prev_hop_rms).abs() / max_adj;
+        if hop_rms < 0.08 && (self.frame_count == 1 || rel_delta <= 0.35) {
+            self.steady_frames = self.steady_frames.saturating_add(1);
+        } else {
+            self.steady_frames = 0;
+        }
+        self.prev_hop_rms = hop_rms;
+
+        if !self.noise_initialized {
+            if self.steady_frames >= 5 {
+                self.noise_initialized = true;
+                self.noise_floor_rms = hop_rms;
+                for k in 0..NUM_BINS {
+                    self.noise_psd[k] = spec[k].norm_sq();
+                }
             }
         } else {
-            // Fast downward tracking when room gets quieter; very slow upward tracking only on near-floor frames
+            // Fast downward tracking when room gets quieter; very slow upward tracking only on steady near-floor frames
             if hop_rms < self.noise_floor_rms {
                 self.noise_floor_rms = 0.88 * self.noise_floor_rms + 0.12 * hop_rms;
-            } else if hop_rms < self.noise_floor_rms * 1.45 {
+            } else if self.steady_frames >= 4 && hop_rms < self.noise_floor_rms * 1.45 {
                 self.noise_floor_rms = 0.985 * self.noise_floor_rms + 0.015 * hop_rms;
             }
 

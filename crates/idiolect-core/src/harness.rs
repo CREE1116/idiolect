@@ -179,7 +179,9 @@ impl PersonalHarness {
                 + self.rank_w[2] * fm_p
                 + self.rank_w[3] * hist_s;
 
-            if audio_s > 0.0 || fm_p >= 0.52 {
+            // Only inject vocab hints when the current utterance's audio actually matched the term
+            // (never force unrelated terms into the decoder prompt based solely on prior app frequency).
+            if audio_s > 0.0 {
                 scored.push((term, total));
             }
         }
@@ -719,11 +721,10 @@ impl PersonalHarness {
         let span_x = (max_x - min_x).max(1e-5);
         let span_y = (max_y - min_y).max(1e-5);
 
-        // Compute centered similarities and keep only sparse, genuinely related phonetic edges
-        // (at most top-2 neighbors per node with centered cosine >= 0.35).
+        // Compute centered similarities and adaptively keep only sparse, genuinely related phonetic edges
+        // using the distribution's upper tail (mean + 0.75 * std, min 0.25) and at most top-2 per node.
         let mut all_sims: Vec<Vec<(usize, f32)>> = Vec::with_capacity(n);
-        let mut edge_pairs: std::collections::BTreeMap<(usize, usize), f32> =
-            std::collections::BTreeMap::new();
+        let mut pair_vals: Vec<f32> = Vec::new();
         for i in 0..n {
             let mut sims: Vec<(usize, f32)> = Vec::with_capacity(n.saturating_sub(1));
             for j in 0..n {
@@ -732,10 +733,34 @@ impl PersonalHarness {
                 }
                 let s_centered = dot(&centered[i], &centered[j]);
                 sims.push((j, s_centered));
+                if j > i {
+                    pair_vals.push(s_centered);
+                }
             }
             sims.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            all_sims.push(sims);
+        }
+
+        let adaptive_edge_cutoff: f32 = if pair_vals.is_empty() {
+            0.35
+        } else {
+            let mean = pair_vals.iter().sum::<f32>() / (pair_vals.len() as f32);
+            let var = pair_vals
+                .iter()
+                .map(|&v| {
+                    let d = v - mean;
+                    d * d
+                })
+                .sum::<f32>()
+                / (pair_vals.len() as f32);
+            (mean + 0.75 * var.sqrt()).max(0.25)
+        };
+
+        let mut edge_pairs: std::collections::BTreeMap<(usize, usize), f32> =
+            std::collections::BTreeMap::new();
+        for (i, sims) in all_sims.iter().enumerate() {
             for &(j, sc) in sims.iter().take(2) {
-                if sc >= 0.35 {
+                if sc >= adaptive_edge_cutoff {
                     let key = if i < j { (i, j) } else { (j, i) };
                     let display_sim = (0.5 + 0.5 * sc).clamp(0.0, 1.0);
                     edge_pairs
@@ -744,7 +769,6 @@ impl PersonalHarness {
                         .or_insert(display_sim);
                 }
             }
-            all_sims.push(sims);
         }
 
         let edges_json: Vec<JsonValue> = edge_pairs

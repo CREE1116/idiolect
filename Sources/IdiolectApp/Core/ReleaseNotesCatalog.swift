@@ -14,6 +14,17 @@ enum ReleaseNotesCatalog {
 
     static let all: [ReleaseNoteEntry] = [
         ReleaseNoteEntry(
+            version: "0.6.9",
+            date: "2026-12-20",
+            headline: "오디오 전처리 개선 · 무손실 PCM 전달 · 자기 오염 차단 · 선택형 수정 학습 노치 알림",
+            highlights: [
+                "Push-to-Talk 시작 직후 첫 64ms 목소리를 배경 소음으로 오인하던 노이즈 제거기 버그와 앞 무음 컷 버그를 고치고, Native MLX 경로에서는 무음을 자르지 않고 원본 16kHz PCM을 무손실 전달해 조용한 발화·첫 음절 인식률을 크게 높였습니다",
+                "단축키를 뗀 직후 120ms 여유 버퍼를 수집하고 적응형 노이즈 플로어(SNR) 기반 꼬리 판정을 적용해 끝말 잘림을 방지했습니다",
+                "원문 단어를 변형시키던 별도 한국어 BART 맞춤법 보정기, 일반 어절 단어장 자동 오염, 문장 전체 LoRA 자기 오염 경로를 제거하고 오디오 음향 매칭 단어만 힌트로 주입하도록 정리했습니다",
+                "목소리 학습 화면에 '수정 학습 시 노치 알림' 선택 토글(기본 OFF)을 추가해 원할 때만 노치 알림을 켜고 확인할 수 있습니다"
+            ]
+        ),
+        ReleaseNoteEntry(
             version: "0.6.8",
             date: "2026-12-20",
             headline: "호흡 경계 실시간 Qwen3-ASR 확정 · 메모리 프리패치 · 발음 지도 희소 연결",

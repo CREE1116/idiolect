@@ -427,6 +427,12 @@ final class DictationCoordinator {
         }
     }
 
+    var showLearnedNotchAlert: Bool {
+        didSet {
+            UserDefaults.standard.set(showLearnedNotchAlert, forKey: "idiolect.show_learned_notch_alert")
+        }
+    }
+
     var compactCLIConfig: CompactLocalCLIConfig {
         didSet {
             saveJSON(compactCLIConfig, key: "idiolect.compact_cli")
@@ -541,6 +547,7 @@ final class DictationCoordinator {
         self.clipboardRestoreDelayMs = savedClipboardDelayMs
         self.hudPlacement = savedHudPlacement
         self.systemEchoCancellationEnabled = savedAecEnabled
+        self.showLearnedNotchAlert = UserDefaults.standard.bool(forKey: "idiolect.show_learned_notch_alert")
         self.hotkeyManager.modifierGracePeriodMs = Double(savedGraceMs) / 1000.0
         self.textInjector.clipboardRestoreDelayMs = savedClipboardDelayMs
         self.audioCapture.setSpeakerAecEnabled(savedAecEnabled)
@@ -1037,16 +1044,11 @@ final class DictationCoordinator {
                 let chunkPCM = Array(tail[0..<cutOffset])
                 let nextCursor = cursor + cutOffset
                 let vocabPool = Array(self.transientLastVocab.prefix(120))
-                let compactedChunk = (try? self.bridge.analyzeAndCompactPCM(
-                    samples: chunkPCM,
-                    sampleRate: 16000,
-                    updateCadence: false
-                ).0) ?? chunkPCM
 
                 let chunkTask = Task { @MainActor [weak self] in
                     guard let self else { return }
                     let text = await self.idiolectMLXSpeech.transcribeChunk(
-                        pcm16k: compactedChunk,
+                        pcm16k: chunkPCM,
                         vocab: vocabPool,
                         localeIdentifier: localeId,
                         appBundleId: appBundle
@@ -1070,79 +1072,85 @@ final class DictationCoordinator {
     }
 
     /// Finds a natural breath/silence split point (in 16kHz samples) inside `tail` for incremental Qwen3-ASR.
-    /// Returns nil for short continuous utterances (< 2.5s) so short dictation runs in one shot untouched.
+    /// Uses an adaptive noise floor (15th-percentile frame RMS) instead of hardcoded absolute RMS thresholds.
     private static func findIncrementalBreathSplit(in tail: [Float]) -> Int? {
         let sr = 16000
-        let minChunkSamples = Int(2.5 * Double(sr))      // 40,000 samples (2.5s)
-        let forceSplitSamples = Int(12.0 * Double(sr))   // 192,000 samples (12.0s)
-        let silenceWindow = Int(0.48 * Double(sr))       // 7,680 samples (480ms trailing pause)
+        let minChunkSamples = Int(3.0 * Double(sr))      // 3.0s minimum utterance before splitting
+        let forceSplitSamples = Int(15.0 * Double(sr))   // 15.0s cap for non-stop speech
+        let silenceWindow = Int(0.60 * Double(sr))       // 600ms breath pause
         let frameSize = 1280                             // 80ms frame
-        let voiceThreshold: Float = 0.015
-        let silenceThreshold: Float = 0.010
 
         guard tail.count >= minChunkSamples + silenceWindow else { return nil }
 
-        // Require at least 0.5s (6 frames) of real speech inside the candidate region before splitting.
-        let candidateEnd = tail.count - silenceWindow
+        let frameCount = tail.count / frameSize
+        guard frameCount >= 10 else { return nil }
+        var frameRms = [Float](repeating: 0, count: frameCount)
+        for idx in 0..<frameCount {
+            frameRms[idx] = rms(tail, start: idx * frameSize, count: frameSize)
+        }
+        let sorted = frameRms.sorted()
+        let noiseFloor = sorted[max(0, (sorted.count * 15) / 100)]
+        let voiceThreshold = max(noiseFloor * 2.5, 0.006)
+        let silenceThreshold = max(noiseFloor * 1.4, 0.004)
+
+        let candidateFrames = (tail.count - silenceWindow) / frameSize
         var voiceFrames = 0
-        var i = 0
-        while i + frameSize <= candidateEnd {
-            if rms(tail, start: i, count: frameSize) >= voiceThreshold {
-                voiceFrames += 1
-            }
-            i += frameSize
+        for idx in 0..<candidateFrames where frameRms[idx] >= voiceThreshold {
+            voiceFrames += 1
         }
-        guard voiceFrames >= 6 else { return nil }
+        guard voiceFrames >= 8 else { return nil }
 
-        // Case 1: Clean trailing breath pause (>= 480ms quiet at the end of `tail`)
-        var trailingQuiet = true
-        var j = candidateEnd
-        while j + frameSize <= tail.count {
-            if rms(tail, start: j, count: frameSize) >= silenceThreshold {
-                trailingQuiet = false
-                break
-            }
-            j += frameSize
-        }
+        // Case 1: Clean trailing breath pause (>= 600ms quiet at the end of `tail`)
+        let trailingQuiet = (candidateFrames..<frameCount).allSatisfy { frameRms[$0] < silenceThreshold }
         if trailingQuiet {
-            // Leave ~160ms of trailing silence as a clean edge
-            return min(tail.count, candidateEnd + 2560)
+            return min(tail.count, candidateFrames * frameSize + 2560)
         }
 
-        // Case 2: Long non-stop speech (> 12s) — split at the quietest 240ms valley in [6s .. tail-1.5s]
+        // Case 2: Very long non-stop speech (> 15s) — split at the quietest 240ms valley
         if tail.count >= forceSplitSamples {
-            let searchStart = Int(6.0 * Double(sr))
-            let searchEnd = tail.count - Int(1.5 * Double(sr))
-            let valleyWin = 3840 // 240ms
-            var bestPos = searchStart
+            let searchStart = Int(8.0 * Double(sr)) / frameSize
+            let searchEnd = max(searchStart + 1, (tail.count - Int(1.8 * Double(sr))) / frameSize)
+            var bestFrame = searchStart
             var bestRms: Float = .greatestFiniteMagnitude
-            var p = searchStart
-            while p + valleyWin <= searchEnd {
-                let r = rms(tail, start: p, count: valleyWin)
-                if r < bestRms {
-                    bestRms = r
-                    bestPos = p + valleyWin / 2
+            if searchEnd > searchStart + 2 {
+                for f in searchStart..<(searchEnd - 2) {
+                    let avg3 = (frameRms[f] + frameRms[f + 1] + frameRms[f + 2]) / 3.0
+                    if avg3 < bestRms {
+                        bestRms = avg3
+                        bestFrame = f + 1
+                    }
                 }
-                p += frameSize
             }
-            return bestPos
+            return bestFrame * frameSize
         }
         return nil
     }
 
-    private static func hasVoiceEnergy(_ samples: [Float]) -> Bool {
+    /// Adaptive voice energy check for the final tail after key-up using the session's noise floor.
+    private static func hasVoiceEnergy(_ samples: [Float], noiseFloor: Float = 0.003) -> Bool {
+        guard samples.count >= 640 else { return false }
+        let threshold = max(noiseFloor * 2.0, 0.005)
         let frameSize = 1280
-        guard samples.count >= frameSize else { return false }
-        var voiceFrames = 0
         var i = 0
         while i + frameSize <= samples.count {
-            if rms(samples, start: i, count: frameSize) >= 0.013 {
-                voiceFrames += 1
-                if voiceFrames >= 2 { return true }
+            if rms(samples, start: i, count: frameSize) >= threshold {
+                return true
             }
             i += frameSize
         }
-        return false
+        return rms(samples, start: 0, count: samples.count) >= threshold
+    }
+
+    private static func estimateNoiseFloor(_ samples: [Float]) -> Float {
+        let frameSize = 1280
+        let count = samples.count / frameSize
+        guard count >= 4 else { return 0.003 }
+        var vals = [Float](repeating: 0, count: count)
+        for idx in 0..<count {
+            vals[idx] = rms(samples, start: idx * frameSize, count: frameSize)
+        }
+        vals.sort()
+        return vals[max(0, (vals.count * 15) / 100)]
     }
 
     private static func rms(_ samples: [Float], start: Int, count: Int) -> Float {
@@ -1209,9 +1217,6 @@ final class DictationCoordinator {
         phase = .refining
         audioStartTask?.cancel()
         audioStartTask = nil
-        let stopClock = ContinuousClock.now
-        let rawPCM = audioCapture.stopAndCollectPCM()
-        let stopPcmMs = Int(stopClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
         let anchor = activeAnchor ?? OriginTargetAnchor.captureCurrent()
         let speechEngine = activeSpeechEngine
         let refineEngine = activeRefinementEngine
@@ -1232,6 +1237,11 @@ final class DictationCoordinator {
 
         Task { @MainActor [weak self] in
             guard let self else { return }
+            // Keep microphone open for 120ms after key-up so CoreAudio IO latency & final spoken syllables are never clipped.
+            try? await Task.sleep(for: .milliseconds(120))
+            let stopClock = ContinuousClock.now
+            let rawPCM = self.audioCapture.stopAndCollectPCM()
+            let stopPcmMs = Int(stopClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
             let prepClock = ContinuousClock.now
             if !isNativeMLXFastPath, let prepTask {
                 await prepTask.value
@@ -1249,19 +1259,18 @@ final class DictationCoordinator {
             self.audioPrerollQueue = nil
             do {
                 let sttClock = ContinuousClock.now
-                let (compactedPCM, _) = (try? self.bridge.analyzeAndCompactPCM(
-                    samples: rawPCM,
-                    sampleRate: 16000,
-                    updateCadence: true
-                )) ?? (rawPCM, PcmSummaryData(
-                    inputSamples: rawPCM.count,
-                    outputSamples: rawPCM.count,
-                    durationMs: 0,
-                    speechMs: 0,
-                    pauseSegments: [],
-                    compactedSilences: 0,
-                    cadence: .initial
-                ))
+                // Native MLX handles quiet/soft speech natively without needing RMS silence slicing;
+                // bypass `analyzeAndCompactPCM` on Native MLX so quiet syllables are never clipped.
+                let compactedPCM: [Float]
+                if isNativeMLXFastPath {
+                    compactedPCM = rawPCM
+                } else {
+                    compactedPCM = (try? self.bridge.analyzeAndCompactPCM(
+                        samples: rawPCM,
+                        sampleRate: 16000,
+                        updateCadence: true
+                    ).0) ?? rawPCM
+                }
                 let compactMs = Int(sttClock.duration(to: .now).components.attoseconds / 1_000_000_000_000_000)
 
                 // In Hybrid Advanced Mode, use Apple Speech's 0ms live preview + Rust phonetic scorer (<0.5ms)
@@ -1309,14 +1318,12 @@ final class DictationCoordinator {
 
                 let recognized: String
                 if isNativeMLXFastPath && committedCursor > 0 && committedCursor <= rawPCM.count {
-                    let tailPCM = Array(rawPCM[committedCursor...])
-                    if tailPCM.count >= 2400 && Self.hasVoiceEnergy(tailPCM) {
-                        let compactedTail = (try? self.bridge.analyzeAndCompactPCM(
-                            samples: tailPCM,
-                            sampleRate: 16000,
-                            updateCadence: false
-                        ).0) ?? tailPCM
-                        let tailText = (try await speechEngine.finishRecognition(compactedPCM16k: compactedTail))
+                    // Overlap 120ms before `committedCursor` so any consonant starting right on the boundary is never clipped.
+                    let tailStart = max(0, committedCursor - 1920)
+                    let tailPCM = Array(rawPCM[tailStart...])
+                    let sessionFloor = Self.estimateNoiseFloor(rawPCM)
+                    if tailPCM.count >= 1600 && Self.hasVoiceEnergy(tailPCM, noiseFloor: sessionFloor) {
+                        let tailText = (try await speechEngine.finishRecognition(compactedPCM16k: tailPCM))
                             .trimmingCharacters(in: .whitespacesAndNewlines)
                         recognized = [committedPrefix, tailText]
                             .filter { !$0.isEmpty }
@@ -1432,11 +1439,9 @@ final class DictationCoordinator {
                         self.scheduleHudDismiss(after: .milliseconds(220))
                     }
                     self.refreshSnapshot()
-                    self.autoDiscoverRecognitionVocab(
-                        from: finalText,
-                        bundleId: anchor.bundleId,
-                        appName: anchor.appName
-                    )
+                    // Do NOT auto-populate recognition_vocab from ordinary unedited dictation frequency
+                    // (otherwise common Korean words like "거야/있는/이게" pollute vocab biasing prompts).
+                    // Vocabulary grows strictly from explicit user entries and real post-edit corrections.
 
                     // Step 4: Silent post-edit anti-poisoning watcher + Personal LoRA feature capture
                     self.transientLastPCM = compactedPCM
@@ -1481,6 +1486,15 @@ final class DictationCoordinator {
                             bundleId: origin.bundleId,
                             appName: origin.appName
                         )
+                        if let ev,
+                           (ev.decision == .autoApplied || ev.decision == .pendingCandidate),
+                           self.showLearnedNotchAlert,
+                           self.hudPlacement != .menuBarOnly,
+                           case .idle = self.phase {
+                            self.phase = .learned(ev)
+                            self.hudController?.show()
+                            self.scheduleHudDismiss(after: .milliseconds(1800))
+                        }
                         if let ev,
                            ev.decision == .autoApplied,
                            !self.transientLastPCM.isEmpty {

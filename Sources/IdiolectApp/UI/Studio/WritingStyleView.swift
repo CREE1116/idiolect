@@ -87,24 +87,6 @@ struct WritingStyleView: View {
                         rowDivider
 
                         settingRow(
-                            title: coordinator.t("한국어 맞춤법 보정", "Korean Spell Refinement", ja: "韓国語スペル補正", zh: "韩语拼写微调"),
-                            hint: coordinator.t(
-                                "경량 온디바이스 모델(~30ms)로 자잘한 맞춤법과 띄어쓰기만 최소한으로 다듬습니다.",
-                                "Uses a lightweight local model (~30ms) for minimal Korean spelling & spacing polish."
-                            )
-                        ) {
-                            Toggle("", isOn: Binding(
-                                get: { coordinator.idiolectMLXConfig.koreanSpellCheckEnabled },
-                                set: { coordinator.idiolectMLXConfig.koreanSpellCheckEnabled = $0 }
-                            ))
-                            .toggleStyle(.switch)
-                            .labelsHidden()
-                            .controlSize(.small)
-                        }
-
-                        rowDivider
-
-                        settingRow(
                             title: coordinator.t("기본 말투", "Tone"),
                             hint: coordinator.t("구어체·간결은 메신저처럼 짧고 가볍게 정리합니다.", "Casual keeps sentences short like chat.")
                         ) {

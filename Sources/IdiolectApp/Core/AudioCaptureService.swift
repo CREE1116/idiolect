@@ -555,8 +555,14 @@ final class AudioCaptureService: @unchecked Sendable {
             }
         }
 
-        // Resample linearly from native mic rate (e.g. 48kHz) -> 16kHz mono
+        // Anti-aliased 3-tap low-pass + linear resample from native mic rate (e.g. 48kHz) -> 16kHz mono
         let ratio = micSourceSampleRate / 16000.0
+        var filteredSrc = monoSrc
+        if ratio > 1.5 && frameCount >= 3 {
+            for i in 1..<(frameCount - 1) {
+                filteredSrc[i] = 0.25 * monoSrc[i - 1] + 0.5 * monoSrc[i] + 0.25 * monoSrc[i + 1]
+            }
+        }
         var mic16k: [Float] = []
         mic16k.reserveCapacity(Int(Double(frameCount) / ratio) + 4)
 
@@ -564,8 +570,8 @@ final class AudioCaptureService: @unchecked Sendable {
         while phase < Double(frameCount) {
             let idx = Int(phase)
             let frac = Float(phase - Double(idx))
-            let s0 = monoSrc[idx]
-            let s1 = (idx + 1 < frameCount) ? monoSrc[idx + 1] : s0
+            let s0 = filteredSrc[idx]
+            let s1 = (idx + 1 < frameCount) ? filteredSrc[idx + 1] : s0
             mic16k.append(s0 + (s1 - s0) * frac)
             phase += ratio
         }

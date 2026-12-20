@@ -404,10 +404,17 @@ pub fn evaluate_post_edit(
     }
 
     // Guard 1: Multi-word rewrite or full thought replacement.
-    // Rescue ASR spacing-split misrecognitions (up to 6 tokens) when space-stripped phonetic similarity is strong!
-    let is_split_asr_phonetic_rescue = before_span.len() <= 6
-        && after_span.len() <= 6
-        && similarity >= 0.58;
+    // Unified thresholds (no scattered magic numbers):
+    //   - AUTO_APPLY_SIM (0.60): clear phonetic/script misrecognition -> auto-apply
+    //   - PENDING_MIN_SIM (0.45): borderline similarity -> require 2nd occurrence (or cross-script >= 0.50)
+    //   - MAX_REWRITE_RATIO (0.60): reject edits rewriting >60% of a 4+ word sentence unless phonetically strong
+    const AUTO_APPLY_SIM: f32 = 0.60;
+    const CROSS_SCRIPT_SIM: f32 = 0.50;
+    const PENDING_MIN_SIM: f32 = 0.45;
+    const MAX_REWRITE_RATIO: f32 = 0.60;
+
+    let is_split_asr_phonetic_rescue =
+        before_span.len() <= 6 && after_span.len() <= 6 && similarity >= AUTO_APPLY_SIM;
     if (before_span.len() > 3 || after_span.len() > 3) && !is_split_asr_phonetic_rescue {
         return EvaluatedCorrection {
             before_term,
@@ -421,7 +428,7 @@ pub fn evaluate_post_edit(
         };
     }
 
-    if edit_ratio > 0.60 && inj_tokens.len() >= 4 && similarity < 0.72 {
+    if edit_ratio > MAX_REWRITE_RATIO && inj_tokens.len() >= 4 && similarity < AUTO_APPLY_SIM {
         return EvaluatedCorrection {
             before_term,
             after_term,
@@ -461,10 +468,11 @@ pub fn evaluate_post_edit(
     let is_cross_script = (has_hangul(&before_term) && has_latin(&after_term))
         || (has_latin(&before_term) && has_hangul(&after_term));
 
-    if similarity >= 0.62
-        || (is_cross_script && similarity >= 0.50)
-        || (prior_same_correction_count >= 1 && similarity >= 0.45)
-    {
+    let auto_ok = similarity >= AUTO_APPLY_SIM
+        || (is_cross_script && similarity >= CROSS_SCRIPT_SIM)
+        || (prior_same_correction_count >= 1 && similarity >= PENDING_MIN_SIM);
+
+    if auto_ok {
         let reason = if has_hangul(&before_term) && has_latin(&after_term) {
             format!("한영 음차 일치도 {:.2} — 영문 표기 선호를 개인 사전에 자동 반영했습니다.", similarity)
         } else {
@@ -479,7 +487,7 @@ pub fn evaluate_post_edit(
             reason,
             proposed_entry: Some(candidate_entry),
         }
-    } else if similarity >= 0.45 {
+    } else if similarity >= PENDING_MIN_SIM {
         let mut pending = candidate_entry;
         pending.source = LexiconSource::Approved;
         EvaluatedCorrection {

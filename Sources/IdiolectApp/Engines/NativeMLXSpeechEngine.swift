@@ -498,8 +498,8 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             guard let ptr = self.loadModelOnWorkerLocked(modelDir: modelDir) else {
                 return false
             }
-            // On cold load, pre-compile Metal shaders with a tiny 0.25s silent pass and preload Korean GEC
-            // so the very first real dictation doesn't eat ~1s of cold Metal compilation.
+            // On cold load, pre-compile Metal shaders with a tiny 0.25s silent pass
+            // so the very first real dictation doesn't eat ~0.7s of cold Metal compilation.
             if !wasAlreadyLoaded {
                 let dummy = [Float](repeating: 0.0, count: 4000)
                 var frames: Int = 0
@@ -514,16 +514,6 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
                         self.fnFreeStr(cText)
                     }
                     self.fnFreeFloats(afPtr)
-                }
-                if self.gecPtr == nil,
-                   let gLoad = self.fnGecLoad, let gRefine = self.fnGecRefine,
-                   let gecDir = Self.locateGecModelDirectory(),
-                   let loadedGec = gecDir.withCString({ gLoad($0) }) {
-                    self.gecPtr = loadedGec
-                    self.loadedGecDir = gecDir
-                    if let cRef = "안녕".withCString({ gRefine(loadedGec, $0, 8) }) {
-                        self.fnFreeStr(cRef)
-                    }
                 }
             }
             self.episodeLock.withLock { self.lastMLXActivityAt = CFAbsoluteTimeGetCurrent() }
@@ -695,53 +685,14 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
             defer { self.fnFreeStr(cText) }
             let rawDecoded = String(cString: cText).trimmingCharacters(in: .whitespacesAndNewlines)
 
-            // 4. Pure neural decoder output (no post-hoc Post-Rescue string patching in MLX mode)
-            var finalText = rawDecoded
+            // 4. Pure neural decoder output (zero post-hoc GEC / Post-Rescue patching in MLX mode)
+            let finalText = rawDecoded
             let rescuedCount = 0
-
-            // 5. Optional lightweight Native MLX Korean BART GEC (~28ms on Metal GPU, zero Python)
-            let preGecText = finalText
-            var gecApplied = false
-            if koreanSpellCheck && mode == "clean" && language == "Korean",
-               finalText.count >= 2 && finalText.count <= 240,
-               finalText.unicodeScalars.contains(where: { $0.value >= 0xAC00 && $0.value <= 0xD7A3 }),
-               let gLoad = self.fnGecLoad, let gRefine = self.fnGecRefine,
-               let gecDir = Self.locateGecModelDirectory() {
-                if self.gecPtr == nil || self.loadedGecDir != gecDir {
-                    if let oldGec = self.gecPtr, let gFree = self.fnGecFree {
-                        gFree(oldGec)
-                        self.gecPtr = nil
-                    }
-                    if let loadedGec = gecDir.withCString({ gLoad($0) }) {
-                        self.gecPtr = loadedGec
-                        self.loadedGecDir = gecDir
-                    }
-                }
-                if let gPtr = self.gecPtr,
-                   let cRefined = finalText.withCString({ gRefine(gPtr, $0, 128) }) {
-                    defer { self.fnFreeStr(cRefined) }
-                    let refined = String(cString: cRefined).trimmingCharacters(in: .whitespacesAndNewlines)
-                    // Non-rewriting + English/code-token preservation guardrail:
-                    // Korean GEC must ONLY refine Korean Hangul orthography/spacing and NEVER alter English/alphanumeric tokens (e.g. `supabase` -> `suppbase`).
-                    let ratio = Double(refined.count) / Double(max(1, finalText.count))
-                    if !refined.isEmpty && ratio >= 0.75 && ratio <= 1.25 &&
-                       Self.latinTokens(in: refined) == Self.latinTokens(in: finalText) {
-                        if refined != finalText {
-                            gecApplied = true
-                        }
-                        finalText = refined
-                    }
-                }
-            }
             let tDone = CFAbsoluteTimeGetCurrent()
-            nativeMlxLogger.notice("Native MLX breakdown: load=\(Int((tLoaded - tStart) * 1000))ms encode=\(Int((tEncoded - tLoaded) * 1000))ms harness=\(Int((tRetrieved - tEncoded) * 1000))ms decode=\(Int((tDecoded - tRetrieved) * 1000))ms gec=\(Int((tDone - tDecoded) * 1000))ms total=\(Int((tDone - tStart) * 1000))ms frames=\(frames) chars=\(finalText.count)")
+            nativeMlxLogger.notice("Native MLX breakdown: load=\(Int((tLoaded - tStart) * 1000))ms encode=\(Int((tEncoded - tLoaded) * 1000))ms harness=\(Int((tRetrieved - tEncoded) * 1000))ms decode=\(Int((tDecoded - tRetrieved) * 1000))ms total=\(Int((tDone - tStart) * 1000))ms frames=\(frames) chars=\(finalText.count)")
             self.episodeLock.withLock {
-                self.lastPreGecText = preGecText
-                self.lastGecApplied = gecApplied
                 self.lastMLXActivityAt = tDone
             }
-            // Note: Do NOT record anchors inside transcribe() before PostEditWatcher confirms
-            // no user edit occurred, otherwise misrecognitions can poison Personal LoRA replay anchors.
             return (finalText, audioMatched, rescuedCount)
         }
     }
@@ -767,35 +718,6 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         // skip AcousticRAG/Vocab and are stored purely as decoder/intonation adaptation episodes.
         if isCorrection && !isPunctuationEdit && targetTerms.isEmpty { return nil }
         if (!isCorrection || isPunctuationEdit) && cleanText.count < 4 { return nil }
-
-        // If Korean GEC altered the last transcript and the user simply reverted it back
-        // to the pre-GEC ASR output, ASR was already right — do not penalize ASR or record a correction episode.
-        if isCorrection {
-            let isGecRevert: Bool = episodeLock.withLock {
-                guard lastGecApplied else { return false }
-                let preClean = lastPreGecText.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !preClean.isEmpty else { return false }
-                if isPunctuationEdit {
-                    if cleanText == preClean {
-                        lastGecApplied = false
-                        return true
-                    }
-                    return false
-                }
-                let norm = { (s: String) in
-                    s.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
-                }
-                if norm(text) == norm(preClean) {
-                    lastGecApplied = false
-                    return true
-                }
-                return false
-            }
-            if isGecRevert {
-                let st = h.stats()
-                return (st.acousticVectors, st.uniqueTerms)
-            }
-        }
 
         // Fast-path: reuse cached af + h0 from transcribe() without acquiring the MLX worker thread!
         let fp = Self.pcmFingerprint(pcm16k)
@@ -1116,10 +1038,57 @@ final class NativeMLXSpeechEngine: @unchecked Sendable {
         }
         defer { episodeLock.withLock { dreamRunning = false } }
 
-        // Stage 1: Rust PersonalHarness episodic hygiene
+        // Stage 1: Rust PersonalHarness episodic hygiene (cluster decay, noise pruning, K=3 K-means, phoneme tether)
+        // Note: Full-sentence CE weight fine-tuning (Audio-LN / Decoder LoRA) is intentionally disabled
+        // until masked diff-token loss is implemented, preventing self-poisoning on partially edited sentences.
         let (pruned, remaining) = harness?.dreamConsolidate(decay: 0.95, minWeight: 0.25) ?? (0, 0)
         _ = harness?.save(to: harnessStatePath)
 
+        episodeLock.withLock {
+            var list = loadEpisodesLocked()
+            for i in list.indices where !list[i].isAnchor {
+                list[i].consolidated = true
+            }
+            saveEpisodesLocked(list)
+        }
+        let elapsed = CFAbsoluteTimeGetCurrent() - t0
+        let msg = pruned > 0
+            ? "발음 기억 정리 완료 (노이즈 \(pruned)건 정리 · \(remaining)개 기억 유지)"
+            : "발음 기억 정리 완료 (\(remaining)개 기억 유지)"
+        let outcome = DreamOutcome(
+            status: .committed,
+            prunedClusters: pruned,
+            remainingVectors: remaining,
+            correctionsUsed: 0,
+            anchorsUsed: 0,
+            stepsRun: 0,
+            corrLossBefore: 0,
+            corrLossAfter: 0,
+            anchorLossBefore: 0,
+            anchorLossAfter: 0,
+            elapsedSeconds: elapsed,
+            summary: msg,
+            timestampLabel: nowLabel
+        )
+        saveDreamMeta(DreamMeta(
+            lastDreamAt: Date().timeIntervalSince1970,
+            lastDreamLabel: nowLabel,
+            lastStatus: outcome.status.rawValue,
+            lastSummary: outcome.summary
+        ))
+        return outcome
+    }
+
+    @available(*, deprecated, message: "Disabled pending masked diff-token loss")
+    private func runLegacyFullSentenceWeightDreaming(
+        modelDir: String,
+        maxSteps: Int,
+        learningRate: Float,
+        nowLabel: String,
+        t0: CFAbsoluteTime,
+        pruned: Int,
+        remaining: Int
+    ) -> DreamOutcome {
         // Gather up to 24 recent correction episodes + 16 anchor episodes
         let allEpisodes = episodeLock.withLock { loadEpisodesLocked() }
         let corrEpisodes = Array(allEpisodes.filter { !$0.isAnchor }.suffix(24))
